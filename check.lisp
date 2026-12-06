@@ -22,7 +22,7 @@
       (assert (= 2 (game-intensity game)))
       (dotimes (i 42) (tick :fire t))
       (assert (= 0 (machine-health crawler)))
-      (assert (= 1 (game-intensity game)))
+      (assert (= 0 (game-intensity game)))
       (tick :mouse-x 20)
       (assert (plusp (game-yaw game)))
       (tick :mouse-x -20)
@@ -109,7 +109,7 @@
     (multiple-value-bind (left right) (pan-warning game)
       (assert (> left right)))
     (setf (game-yaw game) 0.0 (game-intensity game) 2
-          (mixer-cursor mixer) (- (* 2 +beat-length+) 16))
+          (mixer-cursor mixer) (- +bar-length+ 16))
     (mix-block mixer game buffer)
     (assert (= 2 (mixer-bar-intensity mixer)))
     (assert (plusp (mixer-combat mixer)))

@@ -49,7 +49,7 @@ The HUD shows your objective and displays a prompt when a control is within reac
 
 The crawler warns as it approaches. The stationary sentinel gives a distinct ascending warning and lights up before firing. Leave its line of sight during the charge or destroy it.
 
-The score uses three synthesized stems with a shared sample clock. Layer gains follow encounter intensity at musical bar boundaries. The warning uses distance attenuation and stereo panning, and temporarily reduces the music level.
+The intake score uses an original eight-bar cue at 120 BPM. Its pad and melodic motif, tension pulses, and combat percussion are synthesized as three stems on a shared sample clock. Layer gains follow encounter intensity at musical bar boundaries. The warning uses distance attenuation and stereo panning, and temporarily reduces the music level.
 
 ## Verification
 

@@ -10,7 +10,7 @@
 (sb-alien:define-alien-routine lw-mouse-y sb-alien:float)
 (sb-alien:define-alien-routine lw-begin sb-alien:void
   (x sb-alien:float) (y sb-alien:float) (z sb-alien:float)
-  (yaw sb-alien:float) (pitch sb-alien:float) (zoom sb-alien:float))
+  (yaw sb-alien:float) (pitch sb-alien:float) (zoom sb-alien:float) (theme sb-alien:int))
 (sb-alien:define-alien-routine lw-box sb-alien:void
   (x sb-alien:float) (y sb-alien:float) (z sb-alien:float)
   (width sb-alien:float) (height sb-alien:float) (depth sb-alien:float)
@@ -23,6 +23,7 @@
   (weapon sb-alien:c-string) (rounds sb-alien:int) (reloading sb-alien:int))
 (sb-alien:define-alien-routine lw-hud-ok sb-alien:int)
 (sb-alien:define-alien-routine lw-scene-ok sb-alien:int)
+(sb-alien:define-alien-routine lw-finish-drawing sb-alien:void)
 (sb-alien:define-alien-routine lw-present sb-alien:int)
 (sb-alien:define-alien-routine lw-ticks-ns sb-alien:unsigned-long-long)
 (sb-alien:define-alien-routine lw-delay-ns sb-alien:void (delay sb-alien:unsigned-long-long))
@@ -75,12 +76,14 @@
 (defun render-game (game check-scene)
   (lw-begin (float (game-x game) 1.0) (float (eye-height game) 1.0)
             (float (game-z game) 1.0) (float (game-yaw game) 1.0)
-            (float (game-pitch game) 1.0) (float (game-aim game) 1.0))
+            (float (game-pitch game) 1.0) (float (game-aim game) 1.0)
+            (sector-theme (current-sector game)))
   (let ((sector (current-sector game)))
     (draw-block (sector-floor sector))
     (unless (game-gate-open game)
       (dolist (block (sector-water sector)) (draw-block block)))
     (dolist (block (sector-markers sector)) (draw-block block))
+    (dolist (block (sector-fittings sector)) (draw-block block))
     (dolist (wall (obstacles game)) (draw-block wall))
     (destructuring-bind (x z) (sector-panel sector)
       (lw-box x 0.27 z 0.38 0.54 0.24 8)
@@ -303,6 +306,8 @@
                          (when timing (lw-ticks-ns))))
                 (drawn (progn
                          (render-game game (and smoke (zerop frame)))
+                         ;; Bound pending software-renderer work during the accelerated walkthrough.
+                         (when (and smoke (>= frame 360)) (lw-finish-drawing))
                          (when timing (lw-ticks-ns))))
                 (presented (progn
                              (when (zerop (lw-present))

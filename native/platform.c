@@ -16,6 +16,7 @@ typedef struct { float x, y, r, g, b; } HudVertex;
 static HudVertex hud_vertices[4096];
 static size_t hud_vertex_count;
 static GLint eye, right_axis, up_axis, look_axis, aspect, center, size, color, view_model, zoom;
+static GLint air_color, surface_kind, surface_time;
 static int width, height;
 static float mouse_x, mouse_y;
 static unsigned int window_events;
@@ -24,7 +25,7 @@ static const char *vertex_source =
     "#version 330 core\n"
     "uniform vec3 eye, rightAxis, upAxis, lookAxis, center, size;\n"
     "uniform float aspect, zoom; uniform int viewModel;\n"
-    "out float shade; out vec3 world;\n"
+    "out float shade, distanceFromEye; out vec3 world;\n"
     "const vec3 p[8] = vec3[8](vec3(-1,-1,-1),vec3(1,-1,-1),"
     "vec3(1,1,-1),vec3(-1,1,-1),vec3(-1,-1,1),vec3(1,-1,1),"
     "vec3(1,1,1),vec3(-1,1,1));\n"
@@ -39,17 +40,31 @@ static const char *vertex_source =
     "  float focal = viewModel != 0 ? 1.43 : 1.43 + zoom * 0.60;\n"
     "  gl_Position = vec4(view.x*focal/aspect,"
     "      view.y*focal, 1.002*depth-.1001, depth);\n"
-    "  shade = light[gl_VertexID / 6];\n"
+    "  shade = light[gl_VertexID / 6]; distanceFromEye = depth;\n"
     "}\n";
 
 static const char *fragment_source =
     "#version 330 core\n"
-    "uniform vec3 color;\n"
-    "in float shade; in vec3 world; out vec4 pixel;\n"
+    "uniform vec3 color, airColor; uniform int surfaceKind, viewModel;\n"
+    "uniform float surfaceTime;\n"
+    "in float shade, distanceFromEye; in vec3 world; out vec4 pixel;\n"
     "void main() {\n"
-    "  vec3 edge = step(vec3(.96),fract(world));\n"
-    "  float grid = max(edge.x,max(edge.y,edge.z));\n"
-    "  pixel = vec4(color * shade * (1.0 - .19 * grid), 1.0);\n"
+    "  vec3 edge = step(vec3(.975),fract(world));\n"
+    "  float seam = max(edge.x,max(edge.y,edge.z));\n"
+    "  float grain = fract(dot(floor(world * 33.0), vec3(.187,.543,.791)));\n"
+    "  vec3 lit = color * shade * (.91 + .12 * grain - .16 * seam);\n"
+    "  if (surfaceKind == 6) {\n"
+    "    float ripple = sin(world.x * 2.1 + sin(world.z * 2.3 + surfaceTime) + surfaceTime * 1.8);\n"
+    "    lit = color * (.72 + .24 * ripple) + vec3(.07,.12,.12) * smoothstep(.88, 1.0, abs(ripple));\n"
+    "  } else if (surfaceKind == 3) {\n"
+    "    float stripe = step(.52, fract((world.x + world.y) * 1.7));\n"
+    "    float band = step(.20, world.y) - step(.54, world.y);\n"
+    "    lit *= 1.0 - .58 * stripe * band;\n"
+    "  } else if (surfaceKind == 5 || surfaceKind == 7 || surfaceKind == 12) {\n"
+    "    lit = color * (.79 + .20 * shade);\n"
+    "  }\n"
+    "  float haze = viewModel == 0 ? smoothstep(3.0, 43.0, distanceFromEye) * .75 : 0.0;\n"
+    "  pixel = vec4(mix(lit, airColor, haze), 1.0);\n"
     "}\n";
 
 static const char *hud_vertex_source =
@@ -124,6 +139,9 @@ static int setup_renderer(void) {
     aspect = glGetUniformLocation(program, "aspect");
     view_model = glGetUniformLocation(program, "viewModel");
     zoom = glGetUniformLocation(program, "zoom");
+    air_color = glGetUniformLocation(program, "airColor");
+    surface_kind = glGetUniformLocation(program, "surfaceKind");
+    surface_time = glGetUniformLocation(program, "surfaceTime");
     center = glGetUniformLocation(program, "center");
     size = glGetUniformLocation(program, "size");
     color = glGetUniformLocation(program, "color");
@@ -263,10 +281,16 @@ int lw_poll(void) {
 float lw_mouse_x(void) { return mouse_x; }
 float lw_mouse_y(void) { return mouse_y; }
 
-void lw_begin(float x, float y, float z, float yaw, float pitch, float aim) {
+void lw_begin(float x, float y, float z, float yaw, float pitch, float aim, int theme) {
+    static const float air[][3] = {
+        {.055f,.084f,.11f}, {.06f,.13f,.16f}, {.16f,.10f,.07f}, {.07f,.165f,.135f}
+    };
+    const float *fog = air[theme];
     SDL_GetWindowSizeInPixels(window, &width, &height);
     glViewport(0, 0, width, height);
-    glClearColor(.07f, .10f, .14f, 1.0f);
+    glClearColor(fog[0], fog[1], fog[2], 1.0f);
+    glUniform3fv(air_color, 1, fog);
+    glUniform1f(surface_time, (float)(SDL_GetTicks() % 1000000) * .001f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     float sy = sinf(yaw), cy = cosf(yaw), sp = sinf(pitch), cp = cosf(pitch);
     glUniform3f(eye, x, y, z);
@@ -281,11 +305,13 @@ void lw_box(float x, float y, float z, float w, float h, float d, int material) 
     static const float palette[][3] = {
         {.25f,.35f,.39f}, {.38f,.45f,.48f}, {.50f,.53f,.46f},
         {.81f,.45f,.14f}, {.79f,.22f,.15f}, {.22f,.82f,.68f},
-        {.10f,.28f,.35f}, {.85f,.70f,.23f}, {.25f,.29f,.25f}
+        {.10f,.28f,.35f}, {.85f,.70f,.23f}, {.25f,.29f,.25f},
+        {.34f,.51f,.56f}, {.55f,.37f,.26f}, {.29f,.47f,.39f}, {.82f,.38f,.17f}
     };
     glUniform3f(center, x, y, z);
     glUniform3f(size, w, h, d);
     glUniform3fv(color, 1, palette[material]);
+    glUniform1i(surface_kind, material);
     glDrawArrays(GL_TRIANGLES, 0, 36);
 }
 
@@ -423,6 +449,8 @@ int lw_scene_ok(void) {
     return glGetError() == GL_NO_ERROR && floor_pixel[1] > 35 &&
            wall_pixel[0] > wall_pixel[2] + 40;
 }
+
+void lw_finish_drawing(void) { glFinish(); }
 
 int lw_present(void) { return SDL_GL_SwapWindow(window); }
 unsigned long long lw_ticks_ns(void) { return SDL_GetTicksNS(); }

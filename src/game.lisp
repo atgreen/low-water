@@ -14,7 +14,7 @@
 
 (defstruct sector
   label objective approach prompt
-  walls gate floor water markers
+  (theme 0) walls gate floor water markers fittings
   start panel exit machines
   panel-route exit-route
   (seal-on-threats nil))
@@ -23,29 +23,40 @@
   (list (* 3.0 column) (* -3.0 row)))
 
 (defun sector-from-map (label objective approach prompt map panel-route exit-route
-                        &key seal-on-threats)
+                        &key (theme 1) seal-on-threats)
   (let* ((columns (length (first map)))
          (rows (length map))
          (floor (make-world-box :x (* 1.5 (1- columns)) :y -0.1 :z (* -1.5 (1- rows))
                                 :width (* 3.0 columns) :height 0.2 :depth (* 3.0 rows)
                                 :material 0))
-         walls gate start panel exit machines markers water)
+         walls gate start panel exit machines markers water fittings)
     (loop for line in map for row from 0
           do (assert (= (length line) columns))
              (loop for tile across line for column from 0
                    for point = (tile-point column row)
                    for (x z) = point do
                      (case tile
-                       (#\# (push (make-world-box :x x :y 1.6 :z z :width 3.0 :height 3.2
-                                                   :depth 3.0 :material 1) walls))
+                       (#\#
+                        (unless (and (plusp column) (char= (char line (1- column)) #\#))
+                          (let* ((end (or (position-if (lambda (c) (char/= c #\#)) line :start column)
+                                          columns))
+                                 (tiles (- end column)))
+                            (push (make-world-box :x (+ x (* 1.5 (1- tiles))) :y 1.6 :z z
+                                                  :width (* 3.0 tiles) :height 3.2
+                                                  :depth 3.0 :material (+ 8 theme)) walls))))
                        (#\G (setf gate (make-world-box :x x :y 1.6 :z z :width 3.0 :height 3.2
                                                         :depth 3.0 :material 3)))
                        (#\B (push (make-world-box :x x :y 0.60 :z z :width 1.9 :height 1.2
                                                    :depth 1.6 :material 2) walls))
                        (#\~ (push (make-world-box :x x :y 0.01 :z z :width 3.0 :height 0.02
                                                    :depth 3.0 :material 6) water))
-                       (#\+ (push (make-world-box :x x :y 0.029 :z z :width 0.26 :height 0.02
-                                                   :depth 0.63 :material 7) markers))
+                       (#\+
+                        (push (make-world-box :x x :y 0.029 :z z :width 0.26 :height 0.02
+                                              :depth 0.63 :material 7) markers)
+                        (when (evenp row)
+                          (push (make-world-box :x x :y 2.96 :z z :width 2.1 :height 0.13
+                                                :depth 0.20 :material (if (= theme 2) 12 5))
+                                fittings)))
                        (#\S (setf start point))
                        (#\P (setf panel point))
                        (#\X (setf exit point))
@@ -55,7 +66,8 @@
     (assert (and start panel gate exit))
     (make-sector :label label :objective objective :approach approach
                  :prompt (concatenate 'string "E  " prompt)
-                 :walls walls :gate gate :floor floor :water water :markers markers
+                 :theme theme :walls walls :gate gate :floor floor :water water :markers markers
+                 :fittings fittings
                  :start start :panel panel :exit exit :machines (nreverse machines)
                  :panel-route (mapcar (lambda (point) (apply #'tile-point point)) panel-route)
                  :exit-route (mapcar (lambda (point) (apply #'tile-point point)) exit-route)
@@ -114,7 +126,7 @@
       "#  +     B  #"
       "#  S        #"
       "#############")
-    '((3 8) (8 8) (8 6) (9 6)) '((6 6) (6 2) (6 1)))
+    '((3 8) (8 8) (8 6) (9 6)) '((6 6) (6 2) (6 1)) :theme 2)
    (sector-from-map
     "EVACUATION CONTROL" "POWER THE EVACUATION RELAY" "CLEAR THE CONTROL DECK" "POWER RELAY"
     '("#############"
@@ -127,7 +139,7 @@
       "#  +  B     #"
       "#  S        #"
       "#############")
-    '((3 6)) '((6 6) (6 4) (6 2) (6 1)) :seal-on-threats t)))
+    '((3 6)) '((6 6) (6 4) (6 2) (6 1)) :theme 3 :seal-on-threats t)))
 
 (defstruct game
   (x 4.0) (z -1.0) (yaw 0.0) (pitch 0.0)
@@ -213,19 +225,21 @@
 
 (defun ray-box (x y z dx dy dz box limit)
   (let ((near 0.0) (far limit))
-    (loop for origin in (list x y z)
-          for direction in (list dx dy dz)
-          for center in (list (world-box-x box) (world-box-y box) (world-box-z box))
-          for width in (list (world-box-width box) (world-box-height box) (world-box-depth box))
-          for minimum = (- center (* width 0.5))
-          for maximum = (+ center (* width 0.5))
-          do (if (< (abs direction) 1e-6)
-                 (unless (<= minimum origin maximum) (return-from ray-box nil))
-                 (let ((a (/ (- minimum origin) direction))
-                       (b (/ (- maximum origin) direction)))
-                   (setf near (max near (min a b)) far (min far (max a b)))
-                   (when (> near far) (return-from ray-box nil)))))
-    near))
+    (flet ((clip-axis (origin direction center width)
+             (let* ((half (* width 0.5))
+                    (minimum (- center half))
+                    (maximum (+ center half)))
+               (if (< (abs direction) 1e-6)
+                   (<= minimum origin maximum)
+                   (let ((a (/ (- minimum origin) direction))
+                         (b (/ (- maximum origin) direction)))
+                     (setf near (max near (min a b))
+                           far (min far (max a b)))
+                     (<= near far))))))
+      (when (and (clip-axis x dx (world-box-x box) (world-box-width box))
+                 (clip-axis y dy (world-box-y box) (world-box-height box))
+                 (clip-axis z dz (world-box-z box) (world-box-depth box)))
+        near))))
 
 (defun machine-block (machine)
   (ecase (machine-kind machine)
@@ -352,7 +366,7 @@
              (emit-warning game machine :sentinel-warning))))))
 
 (defun update-machines (game dt)
-  (setf (game-intensity game) (if (game-gate-open game) 1 0))
+  (setf (game-intensity game) 0)
   (when (game-gate-open game)
     (dolist (machine (game-machines game))
       (when (and (eq (game-status game) :playing) (plusp (machine-health machine)))
@@ -361,6 +375,8 @@
         (let* ((dx (- (game-x game) (machine-x machine)))
                (dz (- (game-z game) (machine-z machine)))
                (distance (sqrt (+ (* dx dx) (* dz dz)))))
+          (when (< distance 8.0)
+            (setf (game-intensity game) (max 1 (game-intensity game))))
           (ecase (machine-kind machine)
             (:crawler (update-crawler game machine dt dx dz distance))
             (:sentinel (update-sentinel game machine dx dz distance))))))))
