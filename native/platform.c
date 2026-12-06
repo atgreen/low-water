@@ -109,7 +109,7 @@ void lw_close(void) {
     SDL_Quit();
 }
 
-int lw_open(int smoke) {
+int lw_open(int smoke, int requested_interval) {
     if (!SDL_Init(SDL_INIT_VIDEO)) goto failure;
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
@@ -125,7 +125,14 @@ int lw_open(int smoke) {
         SDL_SetError("OpenGL renderer initialization failed");
         goto failure;
     }
-    SDL_GL_SetSwapInterval(smoke ? 0 : 1);
+    bool interval_set = SDL_GL_SetSwapInterval(requested_interval);
+    int swap_interval = interval_set ? requested_interval : 0;
+    int observed_interval;
+    if (SDL_GL_GetSwapInterval(&observed_interval)) swap_interval = observed_interval;
+    if (swap_interval != requested_interval) {
+        fprintf(stderr, "Low Water: requested swap interval %d, active interval %d\n",
+                requested_interval, swap_interval);
+    }
     if (!smoke && !SDL_SetWindowRelativeMouseMode(window, true)) goto failure;
     if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         SDL_AudioSpec spec = { SDL_AUDIO_F32, 2, 48000 };
@@ -142,7 +149,7 @@ int lw_open(int smoke) {
                glGetString(GL_RENDERER));
         fflush(stdout);
     }
-    return 1;
+    return swap_interval == 0 ? 1 : 2;
 failure:
     fprintf(stderr, "Low Water platform initialization failed: %s\n", SDL_GetError());
     lw_close();
@@ -233,7 +240,7 @@ int lw_scene_ok(void) {
 
 int lw_present(void) { return SDL_GL_SwapWindow(window); }
 unsigned long long lw_ticks_ns(void) { return SDL_GetTicksNS(); }
-void lw_delay(int milliseconds) { SDL_Delay((Uint32)milliseconds); }
+void lw_delay_ns(unsigned long long delay) { SDL_DelayPrecise(delay); }
 int lw_audio_queued(void) { return audio ? SDL_GetAudioStreamQueued(audio) : -1; }
 int lw_audio_push(const float *pcm, int bytes) {
     return audio && SDL_PutAudioStreamData(audio, pcm, bytes) &&

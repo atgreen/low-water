@@ -1,6 +1,7 @@
 (in-package #:low-water)
 
-(sb-alien:define-alien-routine lw-open sb-alien:int (smoke sb-alien:int))
+(sb-alien:define-alien-routine lw-open sb-alien:int
+  (smoke sb-alien:int) (requested-interval sb-alien:int))
 (sb-alien:define-alien-routine lw-close sb-alien:void)
 (sb-alien:define-alien-routine lw-poll sb-alien:int)
 (sb-alien:define-alien-routine lw-mouse-x sb-alien:float)
@@ -16,7 +17,7 @@
 (sb-alien:define-alien-routine lw-scene-ok sb-alien:int)
 (sb-alien:define-alien-routine lw-present sb-alien:int)
 (sb-alien:define-alien-routine lw-ticks-ns sb-alien:unsigned-long-long)
-(sb-alien:define-alien-routine lw-delay sb-alien:void (milliseconds sb-alien:int))
+(sb-alien:define-alien-routine lw-delay-ns sb-alien:void (delay sb-alien:unsigned-long-long))
 (sb-alien:define-alien-routine lw-audio-queued sb-alien:int)
 (sb-alien:define-alien-routine lw-audio-push sb-alien:int
   (pcm sb-alien:system-area-pointer) (bytes sb-alien:int))
@@ -69,14 +70,14 @@
 
 (defstruct frame-sample
   (frame 0) (intensity 0) (total 0) (update 0) (audio 0)
-  (draw 0) (swap 0) (pacing 0))
+  (draw 0) (swap 0) (pacing 0) (gc-cpu 0) (collections 0))
 
 (defun milliseconds (nanoseconds)
   (/ nanoseconds 1000000d0))
 
 (defun pace-frame (start presented)
-  (let ((delay (floor (- +frame-ns+ (- presented start)) 1000000)))
-    (when (plusp delay) (lw-delay delay))))
+  (let ((delay (- +frame-ns+ (- presented start))))
+    (when (plusp delay) (lw-delay-ns delay))))
 
 (defun fill-audio (mixer game buffer)
   (queue-effects mixer (game-events game))
@@ -89,8 +90,9 @@
                (warn "SDL could not queue the audio block.")
                (return)))))
 
-(defun print-frame-times (samples count)
-  (format t "~D post-warm-up frames (latest ~D retained). Times in ms.~%"
+(defun print-frame-times (samples count vsync)
+  (format t "Pacing: ~A.~%~D post-warm-up frames (latest ~D retained). Times in ms.~%"
+          (if vsync "VSync" "60 Hz software deadline")
           count (min count +timing-capacity+))
   (when (plusp count)
     (let* ((retained (subseq samples 0 (min count +timing-capacity+)))
@@ -102,20 +104,25 @@
                   (list "Audio" #'frame-sample-audio)
                   (list "Submit drawing" #'frame-sample-draw)
                   (list "Buffer swap" #'frame-sample-swap)
-                  (list "Pacing delay" #'frame-sample-pacing))
+                  (list "Pacing delay" #'frame-sample-pacing)
+                  (list "GC CPU" #'frame-sample-gc-cpu))
             for times = (sort (map 'vector reader retained) #'<)
             do (format t "~16A ~8,2F ~8,2F ~8,2F~%" label
                        (milliseconds (aref times (floor (length times) 2)))
                        (milliseconds (aref times p95))
                        (milliseconds (aref times (1- (length times))))))
-      (format t "Frames over 16.67 ms in retained sample: ~D/~D~%"
-              (count-if (lambda (sample) (> (frame-sample-total sample) +frame-ns+))
+      (format t "Frames more than 1 ms over the 60 Hz budget in retained sample: ~D/~D~%"
+              (count-if (lambda (sample) (> (frame-sample-total sample) (+ +frame-ns+ 1000000)))
                         retained)
               (length retained))
+      (format t "GC in retained sample: ~D collections across ~D frames, ~,2F ms CPU total.~%"
+              (reduce #'+ retained :key #'frame-sample-collections)
+              (count-if #'plusp retained :key #'frame-sample-collections)
+              (milliseconds (reduce #'+ retained :key #'frame-sample-gc-cpu)))
       (let ((slowest (sort retained #'> :key #'frame-sample-total)))
         (dotimes (index (min 3 (length slowest)))
           (let ((sample (aref slowest index)))
-            (format t "~&Frame ~D (~A), ~,2F ms [update ~,2F, audio ~,2F, draw ~,2F, swap ~,2F, pacing ~,2F]~%"
+            (format t "~&Frame ~D (~A), ~,2F ms [update ~,2F, audio ~,2F, draw ~,2F, swap ~,2F, pacing ~,2F, GC ~D / ~,2F CPU]~%"
                     (frame-sample-frame sample)
                     (aref #("exploration" "tension" "combat") (frame-sample-intensity sample))
                     (milliseconds (frame-sample-total sample))
@@ -123,7 +130,9 @@
                     (milliseconds (frame-sample-audio sample))
                     (milliseconds (frame-sample-draw sample))
                     (milliseconds (frame-sample-swap sample))
-                    (milliseconds (frame-sample-pacing sample)))))))))
+                    (milliseconds (frame-sample-pacing sample))
+                    (frame-sample-collections sample)
+                    (milliseconds (frame-sample-gc-cpu sample)))))))))
 
 (defun advance-smoke-encounter (game frame)
   ;; Exercise the same gameplay entry point as live input.
@@ -137,7 +146,7 @@
                (/ (- yaw (game-yaw game)) 0.0025) 0
                aim (or (= frame 60) (= frame 296)))))
 
-(defun desktop-loop (smoke timing)
+(defun run-frames (smoke timing vsync gc-count)
   (let ((game (make-game))
         (mixer (make-mixer))
         (buffer (make-array (* 2 +audio-block+) :element-type 'single-float))
@@ -146,6 +155,8 @@
         (previous (lw-ticks-ns)))
     (loop
       for start = (lw-ticks-ns)
+      for gc-start = sb-ext:*gc-run-time*
+      for collections-start = (aref gc-count 0)
       for dt = (min 0.05d0 (/ (- start previous) 1000000000d0))
       for input = (lw-poll)
       until (or (logbitp 7 input) (and smoke (= frame 360)))
@@ -170,7 +181,7 @@
                              (when (zerop (lw-present))
                                (error "SDL failed to swap the OpenGL window."))
                              (lw-ticks-ns))))
-           (pace-frame start presented)
+           (unless vsync (pace-frame start presented))
            (when (and timing (>= frame +timing-warmup+))
              (let* ((finished (lw-ticks-ns))
                     (sample (aref samples (mod sample-count +timing-capacity+))))
@@ -181,10 +192,14 @@
                      (frame-sample-audio sample) (- mixed updated)
                      (frame-sample-draw sample) (- drawn mixed)
                      (frame-sample-swap sample) (- presented drawn)
-                     (frame-sample-pacing sample) (- finished presented))
+                     (frame-sample-pacing sample) (if vsync 0 (- finished presented))
+                     (frame-sample-collections sample) (- (aref gc-count 0) collections-start)
+                     (frame-sample-gc-cpu sample)
+                     (* (- sb-ext:*gc-run-time* gc-start)
+                        (/ 1000000000 internal-time-units-per-second)))
                (incf sample-count))))
          (incf frame))
-    (when timing (print-frame-times samples sample-count))
+    (when timing (print-frame-times samples sample-count vsync))
     (when smoke
       (assert (= frame 360))
       (assert (= sample-count (- frame +timing-warmup+)))
@@ -196,6 +211,14 @@
       (assert mixed-combat)
       (format t "Offscreen framebuffer, encounter completion and SDL dummy audio passed.~%"))))
 
+(defun desktop-loop (smoke timing vsync)
+  (let* ((gc-count (vector 0))
+         (hook (lambda () (incf (aref gc-count 0)))))
+    (when timing (push hook sb-ext:*after-gc-hooks*))
+    (unwind-protect (run-frames smoke timing vsync gc-count)
+      (when timing
+        (setf sb-ext:*after-gc-hooks* (remove hook sb-ext:*after-gc-hooks*))))))
+
 (defvar *native-library* nil)
 
 (defun packaged-main ()
@@ -203,9 +226,9 @@
     (apply #'play (rest sb-ext:*posix-argv*))))
 
 (defun play (&rest arguments)
-  (unless (every (lambda (argument) (member argument '("--smoke" "--timing") :test #'equal))
+  (unless (every (lambda (argument) (member argument '("--smoke" "--timing" "--no-vsync") :test #'equal))
                  arguments)
-    (error "Usage: sbcl --script launch.lisp [--smoke] [--timing]"))
+    (error "Usage: sbcl --script launch.lisp [--smoke] [--timing] [--no-vsync]"))
   (let* ((smoke (member "--smoke" arguments :test #'equal))
          (timing (or smoke (member "--timing" arguments :test #'equal)))
          (library (or *native-library*
@@ -214,5 +237,8 @@
     (sb-alien:load-shared-object library)
     ;; Native graphics drivers assume the default C floating-point environment.
     (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
-      (when (zerop (lw-open (if smoke 1 0))) (error "Unable to start Low Water."))
-      (unwind-protect (desktop-loop smoke timing) (lw-close)))))
+      (let* ((requested-interval (if (or smoke (member "--no-vsync" arguments :test #'equal))
+                                     0 1))
+             (platform (lw-open (if smoke 1 0) requested-interval)))
+        (when (zerop platform) (error "Unable to start Low Water."))
+        (unwind-protect (desktop-loop smoke timing (= platform 2)) (lw-close))))))
