@@ -2,7 +2,7 @@
 
 An original single-player first-person shooter written in Common Lisp. A storm is battering a coastal flood barrier, and rogue maintenance machines have overrun its intake station. Fight through six flooded sectors, drain the galleries, and open the evacuation channel.
 
-The game is rendered with lit, procedurally textured geometry, HDR bloom, fog and storm lightning. Its score was composed in [Gloopy](https://github.com/atgreen/gloopy).
+The game is rendered with lit, procedurally textured geometry, HDR bloom, fog and storm lightning. Its orchestral score was composed in [Gloopy](https://github.com/atgreen/gloopy) with public-domain samples.
 
 ## Run the Linux build
 
@@ -57,17 +57,17 @@ Crawlers chirp and skitter as they approach. Amber chevrons around the crosshair
 
 ### Score and sound
 
-The score is composed in Gloopy. The projects are in `music/`: `mission` (D minor, 100 BPM, 16 bars), `title` (80 BPM) and `stingers` (victory and defeat). The mission cue has three synchronized stems, exploration, tension and combat, that follow encounter intensity and change only at bar boundaries. Every instrument is an SFZ patch using only sfizz oscillators, and all effects are Gloopy's own, so the score contains no third-party samples.
+The orchestral score is composed in Gloopy. The projects are in `music/`: `mission` (C minor, 90 BPM, 16 bars), `title` (72 BPM) and `stingers` (victory and defeat). The mission cue has three synchronized layers that follow encounter intensity and change only at bar boundaries. Exploration uses hushed strings, harp and woodwinds. Tension adds spiccato low strings, tremolo violas and a timpani heartbeat. Combat brings driving violins, horns and trumpets on the theme, and heavy percussion. The instruments are SFZ mappings of the [Versilian Community Sample Library (VSCO 2 CE)](https://github.com/sgossner/VSCO-2-CE), which is public domain (CC0). `music/orchestra.lisp` generated the mappings and the initial projects; edit the projects in Gloopy from now on.
 
-The rendered 48 kHz stems are committed in `assets/music/` and are built into the executable, so the game does not need Gloopy at runtime. Weapon, machine, water and storm effects and the per-sector ambience are synthesized in Lisp at startup. Positional sounds are panned and attenuated relative to the listener, and warnings duck the music.
+The rendered 48 kHz stems are committed in `assets/music/` and are built into the executable, so the game needs neither Gloopy nor the samples at runtime. Weapon, machine, water and storm effects and the per-sector ambience are synthesized in Lisp at startup. Positional sounds are panned and attenuated relative to the listener, and warnings duck the music.
 
 To edit the score, open a project in `music/` in Gloopy, then re-render the game assets:
 
 ```sh
-make score            # runs tools/render-score.sh; set GLOOPY_ROOT to override Gloopy's location
+make score    # fetch the samples (about 1.3 GB, pinned), then render; GLOOPY_ROOT and VSCO_ROOT override locations
 ```
 
-The render takes several minutes on one CPU. `tools/score-post.lisp` resamples Gloopy's 44.1 kHz output to 48 kHz, wraps the reverb tails into seamless loops, and trims the stingers.
+`tools/fetch-orchestra.sh` sparse-clones the sample library to `~/.local/share/low-water/samples/` and links it as `music/sfz/VSCO-2-CE`, which git ignores. The render takes about six minutes on one CPU. `tools/score-post.lisp` resamples Gloopy's 44.1 kHz output to 48 kHz, wraps the reverb tails into seamless loops, and trims the stingers.
 
 ## Verification
 

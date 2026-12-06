@@ -50,9 +50,10 @@ $(BINARY_DIR)/docs/multigr8.md: docs/multigr8.md
 gallery: all | deps
 	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --gallery build/gallery
 
-# Re-render assets/music/ from the Gloopy projects in music/ (needs Gloopy; see docs/multigr8.md).
+# Re-render assets/music/ from the Gloopy projects in music/. Needs Gloopy (see
+# docs/multigr8.md) and fetches the public-domain VSCO 2 CE orchestral samples.
 score:
-	tools/render-score.sh
+	tools/fetch-orchestra.sh && tools/render-score.sh
 
 clean:
 	rm -rf build/low-water-native.so $(BINARY_DIR) build/low-water-linux-x86_64.tar.gz
