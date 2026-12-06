@@ -19,7 +19,7 @@
     (when (plusp delay) (lw-delay-ns delay))))
 
 (defun fill-audio (mixer game buffer events)
-  (handler-case (queue-effects mixer events) (error () nil))
+  (queue-effects mixer events)
   (loop with bytes = (* 4 (length buffer))
         for queued = (lw-audio-queued)
         while (<= 0 queued (* bytes 3))
@@ -160,17 +160,21 @@
   (outcome-time 0.0) (sway-x 0.0) (sway-y 0.0) (fx (make-fx)) (clock 0.0)
   (quit nil))
 
-(defparameter +title-sector+ 3)
+(defparameter +title-sector+ 0)
 
 (defun make-title-game ()
   (let ((sector (aref *intake-route* +title-sector+)))
-    (make-game :sector-index +title-sector+
-               :machines (mapcar #'copy-machine (sector-machines sector)))))
+    (declare (ignore sector))
+    ;; The service lock with its floodgate raised: a flooded pool and two idle machines.
+    (let ((game (make-game :sector-index +title-sector+ :gate-open t :gate-time 5.0
+                           :water-level 1.0)))
+      (setf (machine-yaw (first (game-machines game))) 2.6
+            (machine-yaw (second (game-machines game))) -2.7)
+      game)))
 
 (defun set-music-cue (mixer cue)
-  ;; Compatibility until the Gloopy-scored mixer lands.
-  (when (fboundp '(setf mixer-cue))
-    (funcall (fdefinition '(setf mixer-cue)) cue mixer)))
+  (unless (eq (mixer-cue mixer) cue)
+    (setf (mixer-cue mixer) cue)))
 
 (defun start-mission (session)
   (setf (session-mode session) :play (session-game session) (make-game)
@@ -194,8 +198,9 @@
       (:machine-death (incf (session-kills session))))))
 
 (defun title-camera (time)
-  (values (+ 18.0 (* 7.0 (sin (* time 0.06)))) 1.35 (+ -13.5 (* 0.4 (sin (* time 0.11))))
-          (+ pi (* 0.35 (sin (* time 0.045)))) (+ -0.10 (* 0.03 (sin (* time 0.09))))))
+  (values (+ 4.0 (* 0.6 (sin (* time 0.07)))) (+ 1.5 (* 0.08 (sin (* time 0.13))))
+          (+ -0.45 (* 0.15 (sin (* time 0.05))))
+          (* 0.12 (sin (* time 0.06))) (+ -0.12 (* 0.03 (sin (* time 0.09))))))
 
 (defun render-frame (session check)
   (let* ((title (eq (session-mode session) :title))
@@ -229,7 +234,7 @@
                                      (if low (* 0.35 (+ 1 (sin (* 6 time)))) 0.0)))))
              (lost (and (not title) (eq (game-status game) :lost))))
         (lw-end-scene (float damage 1.0) (float (session-fade session) 1.0)
-                      (if title 1.15 1.0)
+                      (if title 0.85 1.0)
                       (if lost (float (min 0.85 (session-outcome-time session)) 1.0) 0.0)))
       (when (and check (zerop (lw-scene-ok)))
         (error "OpenGL failed to draw the first scene."))
@@ -239,7 +244,8 @@
         (:title (draw-title-screen time (session-mode-time session)))
         (t (when (and (eq (game-status game) :won) (> (session-outcome-time session) 1.5))
              (setf (session-fade session) 0.0))
-           (draw-game-hud game)
+           (unless (and (eq (game-status game) :won) (> (session-outcome-time session) 1.2))
+             (draw-game-hud game))
            (case (game-status game)
              (:lost (draw-lost-screen game (session-outcome-time session)))
              (:won (when (> (session-outcome-time session) 1.2)
@@ -264,7 +270,7 @@
         (:title
          (cond ((pressed +input-escape+) (setf (session-quit session) t))
                ((or (pressed +input-enter+) (pressed +input-click+))
-                (handler-case (queue-effects mixer (list :ui-select)) (error () nil))
+                (queue-effects mixer (list :ui-select))
                 (start-mission session))))
         (:paused
          (cond ((or (pressed +input-escape+) (pressed +input-click+))
@@ -276,7 +282,7 @@
          (case (game-status game)
            (:playing
             (when (or (pressed +input-escape+) (pressed +input-focus-lost+))
-              (handler-case (queue-effects mixer (list :ui-move)) (error () nil))
+              (queue-effects mixer (list :ui-move))
               (setf (session-mode session) :paused)
               (lw-capture-mouse 0)))
            (:lost
@@ -493,7 +499,12 @@
     (apply #'play (rest sb-ext:*posix-argv*))))
 
 (defun play (&rest arguments)
-  (let* ((screenshots (let ((tail (member "--screenshots" arguments :test #'equal)))
+  (let* ((gallery (let ((tail (member "--gallery" arguments :test #'equal)))
+                    (when tail
+                      (prog1 (second tail)
+                        (setf arguments (remove (second tail) (remove "--gallery" arguments :test #'equal)
+                                                :test #'equal :count 1))))))
+         (screenshots (let ((tail (member "--screenshots" arguments :test #'equal)))
                         (when tail
                           (unless (second tail) (error "--screenshots needs a directory."))
                           (prog1 (second tail)
@@ -515,6 +526,9 @@
            (library (or *native-library*
                         (asdf:system-relative-pathname "low-water" "build/low-water-native.so"))))
       (when screenshots (ensure-directories-exist (uiop:ensure-directory-pathname screenshots)))
+      (when gallery
+        (ensure-directories-exist (uiop:ensure-directory-pathname gallery))
+        (setf smoke t))
       (unless (probe-file library) (error "Run make before launching Low Water."))
       (sb-alien:load-shared-object library)
       ;; Native graphics drivers assume the default C floating-point environment.
@@ -525,5 +539,78 @@
           (unwind-protect
                (progn
                  (when timing (lw-print-graphics-info))
-                 (desktop-loop smoke timing (= platform 2) playtest screenshots))
+                 (if gallery
+                     (run-gallery gallery)
+                     (desktop-loop smoke timing (= platform 2) playtest screenshots)))
             (lw-close)))))))
+
+;;; ---------------------------------------------------------------- gallery
+
+(defun gallery-shot (session directory label setup &key (frames 12) (mode :play))
+  "Stage a scene with SETUP, settle it for FRAMES, then save DIRECTORY/LABEL.ppm."
+  (setf (session-mode session) mode (session-fade session) 0.0
+        (session-mode-time session) 3.0)
+  (funcall setup)
+  (dotimes (i frames)
+    (incf (session-clock session) (/ 1.0 30))
+    (let ((game (if (eq mode :title) (session-title-game session) (session-game session))))
+      (when (eq mode :play)
+        (setf (game-events game) nil (game-effects game) nil)
+        (update-world game (/ 1.0 30)))
+      (update-fx (session-fx session) game (/ 1.0 30) (list nil))
+      (render-frame session nil)
+      (lw-present)))
+  (lw-screenshot (format nil "~A/~A.ppm" directory label)))
+
+(defun sector-game (index &key (open nil) (at :start) (yaw pi) (pitch 0.0))
+  (let* ((sector (aref *intake-route* index))
+         (game (make-game :sector-index index :gate-open open
+                          :water-level (if open 0.0 1.0) :gate-time (if open 5.0 0.0)
+                          :machines (mapcar #'copy-machine (sector-machines sector))
+                          :has-scatter (>= index +scatter-sector+)
+                          :weapon (if (>= index +scatter-sector+) :scatter :carbine)
+                          :sector-time 10.0)))
+    (destructuring-bind (x z) (if (consp at) at (ecase at
+                                                   (:start (sector-start sector))
+                                                   (:panel (sector-panel sector))
+                                                   (:exit (sector-exit sector))))
+      (setf (game-x game) x (game-z game) z (game-yaw game) yaw (game-pitch game) pitch))
+    game))
+
+(defun run-gallery (directory)
+  (let ((session (make-session)))
+    (setf (session-title-game session) (make-title-game))
+    (gallery-shot session directory "00-title" (lambda ()) :mode :title :frames 40)
+    (flet ((shot (label game &rest options)
+             (apply #'gallery-shot session directory label
+                    (lambda () (setf (session-game session) game)) options)))
+      (shot "01-lock" (sector-game 0 :yaw 0.0))
+      (let ((game (sector-game 0 :open t :at '(4.0 -5.2) :yaw 0.35)))
+        (setf (machine-x (first (game-machines game))) 4.6 (machine-z (first (game-machines game))) -7.3
+              (machine-yaw (first (game-machines game))) 2.8
+              (machine-charging (second (game-machines game))) t
+              (machine-charge-x (second (game-machines game))) 4.0
+              (machine-charge-z (second (game-machines game))) -5.2
+              (machine-yaw (second (game-machines game))) -2.4)
+        (shot "02-lock-fight" game))
+      (shot "03-filter" (sector-game 1))
+      (shot "04-filter-far" (sector-game 1 :open t :at '(15.0 -14.0) :yaw pi))
+      (shot "05-racks" (sector-game 2))
+      (shot "06-surge" (sector-game 3 :at '(9.0 -21.0) :yaw (* 0.8 pi)))
+      (shot "07-surge-water" (sector-game 3 :open nil :at '(16.0 -13.4) :yaw (* 0.9 pi) :pitch -0.15))
+      (shot "08-manifold" (sector-game 4))
+      (shot "09-evac" (sector-game 5 :open t :at '(18.0 -19.5) :yaw pi))
+      (let ((game (sector-game 5 :open t :at '(18.0 -14.0) :yaw pi)))
+        (setf (game-status game) :won (session-outcome-time session) 4.0
+              (session-elapsed session) 842d0 (session-kills session) 16
+              (session-shots session) 61 (session-hits session) 38)
+        (shot "10-results" game :frames 4))
+      (let ((game (sector-game 2 :open t)))
+        (setf (game-status game) :lost (session-outcome-time session) 1.5
+              (game-checkpoint game) (copy-game game))
+        (shot "11-lost" game :frames 4))
+      (let ((game (sector-game 3)))
+        (setf (game-health game) 30 (game-damage-time game) 0.8
+              (game-damage-x game) 20.0 (game-damage-z game) -22.0)
+        (shot "12-hurt" game)))
+    (format t "Gallery written to ~A~%" directory)))

@@ -258,8 +258,9 @@
   (let* ((scale (hud-scale))
          (alpha (min 1.0 fade-in))
          (top (floor *hud-height* 5)))
-    (lw-hud-gradient 0.0 0.0 (float *hud-width* 1.0) (float *hud-height* 1.0)
-                     0.0 0.0 0.0 0.65 0.0 0.0 0.0 0.15)
+    (let ((h (float *hud-height* 1.0)) (w (float *hud-width* 1.0)))
+      (lw-hud-gradient 0.0 (* 0.55 h) w (* 0.45 h) 0.0 0.0 0.0 0.0 0.0 0.01 0.02 0.78)
+      (lw-hud-gradient 0.0 0.0 w (* 0.5 h) 0.0 0.01 0.02 0.8 0.0 0.0 0.0 0.0))
     (let ((bottom (draw-logo top alpha time)))
       (centered-text (+ bottom (* 6 scale)) scale "THE BARRIER IS FAILING.  THE CHANNEL MUST OPEN."
                      +dim+ alpha)
@@ -330,7 +331,7 @@
                        (list "ACCURACY" (format nil "~D%" (round (* 100 accuracy))))
                        (list "SIGNAL LOSSES" (format nil "~D" deaths))
                        (list "RATING" (run-rank seconds deaths accuracy))))
-           (w (* 70 scale)) (x (floor (- *hud-width* w) 2))
+           (w (* 6 scale 34)) (x (floor (- *hud-width* w) 2))
            (row-top (+ top (* 56 scale))))
       (panel (- x 20) (- row-top 14) (+ w 40) (+ (* (length rows) 12 scale) 20) (* 0.7 alpha))
       (loop for (label value) in rows for i from 0

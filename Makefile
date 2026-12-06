@@ -1,9 +1,9 @@
-.PHONY: all deps binary play check smoke package score-stems clean
+.PHONY: all deps binary play check smoke gallery package score clean
 
 SBCL ?= sbcl
 OCICL ?= ocicl
 BINARY_DIR := build/low-water-linux-x86_64
-LISP_SOURCES := $(wildcard src/*.lisp) low-water.asd bootstrap.lisp ocicl.csv
+LISP_SOURCES := $(wildcard src/*.lisp) $(wildcard assets/music/*.wav) low-water.asd bootstrap.lisp ocicl.csv
 
 all: build/low-water-native.so
 
@@ -47,8 +47,12 @@ $(BINARY_DIR)/docs/multigr8.md: docs/multigr8.md
 	mkdir -p $(@D)
 	cp $< $@
 
-score-stems: | deps
-	$(SBCL) --noinform --script tools/score-stems.lisp build/intake-score
+gallery: all | deps
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --gallery build/gallery
+
+# Re-render assets/music/ from the Gloopy projects in music/ (needs Gloopy; see docs/multigr8.md).
+score:
+	tools/render-score.sh
 
 clean:
 	rm -rf build/low-water-native.so $(BINARY_DIR) build/low-water-linux-x86_64.tar.gz

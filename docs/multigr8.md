@@ -81,7 +81,7 @@ gh release download v0.6.1 --repo atgreen/gloopy --pattern "$rpm_name" --dir "$t
 digest=$(gh api repos/atgreen/gloopy/releases/tags/v0.6.1 \
     --jq '.assets[] | select(.name == "gloopy-0.6.1-1.fc44.x86_64.rpm") | .digest')
 printf '%s  %s\n' "${digest#sha256:}" "$tools/$rpm_name" | sha256sum -c &&
-    rpm2archive -n - < "$tools/$rpm_name" | tar -C "$gloopy_root" -xf - ./usr/bin/gloopy
+    rpm2archive -n - < "$tools/$rpm_name" | tar -C "$gloopy_root" -xf -
 
 dnf --setopt="persistdir=$PWD/build/dnf/state" \
     --setopt="system_cachedir=$PWD/build/dnf/system" \
@@ -94,16 +94,16 @@ for package in build/gloopy-rpms/*.rpm; do
 done
 ```
 
-Use Gloopy’s library path only for Gloopy. Build the editable session, validate it, and render a reference mix:
+Extract the whole RPM: the score uses Gloopy's bundled sfizz player and effects data, not only the binary. If `gh` is refused for the release (an HTTP 403 from api.github.com), download the same asset with `curl -L` from `https://github.com/atgreen/gloopy/releases/download/v0.6.1/$rpm_name` and fetch the digest from `https://api.github.com/repos/atgreen/gloopy/releases/tags/v0.6.1`. Keep the sha256 check either way.
+
+Use Gloopy’s library path only for Gloopy. The score projects are `music/mission`, `music/title` and `music/stingers`. Validate one and re-render all of them into `assets/music/`:
 
 ```sh
-make score-stems
 gloopy_root="$HOME/.local/share/low-water/tools/gloopy-0.6.1"
-LD_LIBRARY_PATH="$gloopy_root/usr/lib64" "$gloopy_root/usr/bin/gloopy" validate build/intake-score
-LD_LIBRARY_PATH="$gloopy_root/usr/lib64" "$gloopy_root/usr/bin/gloopy" \
-    render build/intake-score build/intake-score-reference.wav --range 0 32
+LD_LIBRARY_PATH="$gloopy_root/usr/lib64" "$gloopy_root/usr/bin/gloopy" validate music/mission
+make score
 ```
 
-Headless export can print an ALSA warning about `/dev/snd/seq` and still render successfully. The aligned game stems are in `build/intake-score/assets/audio/`. Gloopy 0.6.1 renders these audio tracks in a mix and skips them in its instrument-only stem exporter.
+`make score` runs `tools/render-score.sh`, which validates each project, exports the mission stems and renders the title and stingers into `build/score-render/`. It then runs `tools/score-post.lisp` to write the 48 kHz loops into `assets/music/`. A full render takes about six minutes on one CPU. Headless rendering can print an ALSA warning about `/dev/snd/seq` and still succeed.
 
 The tests and Gloopy commands above were exercised with the staged libraries. If you need to reclaim disk space, the downloaded RPMs and DNF cache under `build/` can be removed after extraction. Retain the sysroot and the Gloopy runtime for the next session.

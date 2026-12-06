@@ -1160,13 +1160,7 @@ in the world. Unknown or malformed events are ignored."
       (setf paused nil))
     (render-music mixer intensity frames)
     (render-ambience mixer theme frames)
-    ;; Occasional distant thunder while the mission plays.
-    (when (and (eq (mixer-active mixer) :mission) (not paused))
-      (decf (mixer-thunder mixer) frames)
-      (when (<= (mixer-thunder mixer) 0)
-        (let* ((state (mixer-random mixer)) (pan (- (random 0.8 state) 0.4)))
-          (start-voice mixer (gethash :thunder *effects*) (- 1.0 pan) (+ 1.0 pan) :gain (+ 0.25 (random 0.2 state)))
-          (setf (mixer-thunder mixer) (+ (* 25 +sample-rate+) (random (* 25 +sample-rate+) state))))))
+    ;; Thunder arrives as :thunder events, synchronized with lightning on screen.
     (render-voices mixer (float (game-x game) 1.0) (float (game-z game) 1.0) (cos yaw) (sin yaw) frames)
     (let* ((music (mixer-music mixer)) (bed (mixer-bed mixer)) (fx (mixer-fx mixer))
            (p0 (mixer-pause mixer))

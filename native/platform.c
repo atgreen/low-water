@@ -107,7 +107,7 @@ static const char *scene_fragment_source =
     "      albedo = mix(albedo, vec3(.012), stripe);\n"
     "    }\n"
     "    float wear = 1.0 - smoothstep(.0, .025 + .05*n1, edge);\n"
-    "    wear = max(wear, step(.83, n2*n1*1.6));\n"
+    "    wear = max(wear, step(.9, noise(uv*38.0)) * step(.55, n1));\n"
     "    albedo = mix(albedo*(.85+.3*n1), lin(vec3(.52,.53,.55)), wear*.8);\n"
     "    float grime = smoothstep(.0, -.5, vLocal.y / max(vSize.y, .001)) ;\n"
     "    albedo *= 1.0 - .4*grime*n1;\n"
@@ -665,11 +665,11 @@ void lw_set_render_scale(float scale) {
 /* ------------------------------------------------------------------- scene */
 
 static const struct { float fog[3], sky[3], ground[3], density, tide; } themes[] = {
-    {{.016f,.026f,.034f}, {.060f,.075f,.090f}, {.030f,.030f,.032f}, .055f, 1.05f},
-    {{.012f,.030f,.036f}, {.050f,.085f,.095f}, {.026f,.034f,.034f}, .060f, 1.25f},
-    {{.034f,.020f,.014f}, {.090f,.065f,.050f}, {.036f,.026f,.022f}, .065f, 1.40f},
-    {{.016f,.034f,.026f}, {.055f,.090f,.072f}, {.028f,.036f,.030f}, .055f, 0.90f},
-    {{.010f,.012f,.018f}, {.030f,.034f,.046f}, {.012f,.012f,.016f}, .050f, 1.05f},
+    {{0.016f,0.026f,0.034f}, {0.087f,0.109f,0.131f}, {0.043f,0.043f,0.046f}, .055f, 1.05f},
+    {{0.012f,0.030f,0.036f}, {0.072f,0.123f,0.138f}, {0.038f,0.049f,0.049f}, .060f, 1.25f},
+    {{0.034f,0.020f,0.014f}, {0.131f,0.094f,0.072f}, {0.052f,0.038f,0.032f}, .065f, 1.40f},
+    {{0.016f,0.034f,0.026f}, {0.080f,0.131f,0.104f}, {0.041f,0.052f,0.043f}, .055f, 0.90f},
+    {{0.010f,0.012f,0.018f}, {0.043f,0.049f,0.067f}, {0.017f,0.017f,0.023f}, .050f, 1.05f},
 };
 static float cam[3], cam_right[3], cam_up[3], cam_look[3], cam_focal, cam_aspect;
 static int scene_theme;

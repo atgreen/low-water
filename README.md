@@ -1,6 +1,8 @@
 # Low Water
 
-A graybox prototype of an original single-player Common Lisp FPS. Enter the intake station, drain the flooded gallery, and reach the evacuation controls.
+An original single-player first-person shooter written in Common Lisp. A storm is battering a coastal flood barrier, and rogue maintenance machines have overrun its intake station. Fight through six flooded sectors, drain the galleries, and open the evacuation channel.
+
+The game is rendered with lit, procedurally textured geometry, HDR bloom, fog and storm lightning. Its score was composed in [Gloopy](https://github.com/atgreen/gloopy).
 
 ## Run the Linux build
 
@@ -32,6 +34,8 @@ For the rootless Fedora build and audio workflow, see [Developing in multigr8](d
 
 ## Controls and objective
 
+The game opens on the title screen. Press **Enter** or click to begin.
+
 | Input | Action |
 | --- | --- |
 | Mouse | Look and aim |
@@ -39,29 +43,31 @@ For the rootless Fedora build and audio workflow, see [Developing in multigr8](d
 | Left mouse | Fire |
 | Right mouse (hold) | Aim down sights |
 | Shift (hold) | Sprint forward |
-| Ctrl (hold) | Crouch |
+| Ctrl or C (hold) | Crouch |
 | Space | Jump |
 | E | Use a nearby panel |
-| 1, 2 | Select sidearm or burst carbine |
+| 1, 2, 3 or mouse wheel | Sidearm, burst carbine, scattergun |
 | R | Reload, or retry from the checkpoint after a loss |
-| Backspace | Restart the mission |
-| Escape | Quit |
+| Escape | Pause (Escape resumes, Backspace restarts, Q returns to the title) |
+| F11 | Toggle fullscreen |
 
-The HUD shows your objective and displays a prompt when a control is within reach. Use **E** at the amber floodgate control to drain the intake, then cross to the green bulkhead control. Follow the marked paths through the filter hall and screen racks to the surge gallery. Reset the west and east breakers in order, then use the isolator and vent the relief manifold to reach evacuation control. At the final relay, clear the first machines, reload during the audible surge purge, then defend against the reserve machines before opening the channel. The game sets checkpoints when you enter a sector and when you open its route.
+The HUD shows your sector, objective, integrity and ammunition, and shows a prompt when a control is within reach. Use **E** at the amber floodgate control to drain the intake, then cross to the bulkhead control. Follow the pulsing amber floor markers through the filter hall and screen racks. You recover the scattergun on entering the screen racks. In the surge gallery, reset the west and east breakers in order, then use the isolator and vent the relief manifold to reach evacuation control. At the final relay, clear the first machines, reload during the surge purge while the deck floods, then defend against the reserve machines before opening the channel. Checkpoints are set when you enter a sector and when you open its route. Integrity recovers slowly after a few seconds out of combat. The results screen rates your time, accuracy and losses.
 
-The crawler warns as it approaches. The stationary sentinel gives a distinct ascending warning and lights up before firing. Leave its line of sight during the charge or destroy it.
+Crawlers chirp and skitter as they approach. Amber chevrons around the crosshair point toward a nearby crawler. Sentinels whine as they charge and paint you with a red targeting laser, and red chevrons mark them. Break line of sight during the charge or destroy the sentinel. Red markers also show the direction of any damage you take.
 
-The intake score uses an original eight-bar cue at 120 BPM. Its pad and melodic motif, tension pulses, and combat percussion are synthesized as three stems on a shared sample clock. Layer gains follow encounter intensity at musical bar boundaries. The warning uses distance attenuation and stereo panning, and temporarily reduces the music level.
+### Score and sound
 
-### Edit or audition the score
+The score is composed in Gloopy. The projects are in `music/`: `mission` (D minor, 100 BPM, 16 bars), `title` (80 BPM) and `stingers` (victory and defeat). The mission cue has three synchronized stems, exploration, tension and combat, that follow encounter intensity and change only at bar boundaries. Every instrument is an SFZ patch using only sfizz oscillators, and all effects are Gloopy's own, so the score contains no third-party samples.
 
-Run `make score-stems` to generate the three aligned 48 kHz, 16-second WAVs and a Gloopy session in `build/intake-score/`. Open that directory in Gloopy to audition and edit their arrangement. To render a full-layer reference mix headlessly:
+The rendered 48 kHz stems are committed in `assets/music/` and are built into the executable, so the game does not need Gloopy at runtime. Weapon, machine, water and storm effects and the per-sector ambience are synthesized in Lisp at startup. Positional sounds are panned and attenuated relative to the listener, and warnings duck the music.
+
+To edit the score, open a project in `music/` in Gloopy, then re-render the game assets:
 
 ```sh
-gloopy render build/intake-score build/intake-score-reference.wav --range 0 32
+make score            # runs tools/render-score.sh; set GLOOPY_ROOT to override Gloopy's location
 ```
 
-Gloopy 0.6.1's reference render adds a two-second tail. Its `export-stems` command skips audio tracks. Use the aligned WAVs in `build/intake-score/assets/audio/` for the unmodified stems. The game builds the same score in Lisp and runs without Gloopy.
+The render takes several minutes on one CPU. `tools/score-post.lisp` resamples Gloopy's 44.1 kHz output to 48 kHz, wraps the reverb tails into seamless loops, and trims the stingers.
 
 ## Verification
 
@@ -70,7 +76,7 @@ make check
 make smoke
 ```
 
-`make check` runs headlessly and checks collision, wall-blocked shots, the gate, combat, both mission outcomes, bar-aligned audio changes, and left/right warning placement. `make smoke` uses SDL's offscreen video and dummy audio drivers with Mesa software rendering. It checks pixels from the first frame, drives the entire intake route through normal game updates, and requires victory, both warning types, both machine types defeated in the opening, and an active combat stem. For the extracted executable, the equivalent is:
+`make check` runs headlessly and checks collision, wall-blocked shots, the gate, combat, both mission outcomes, bar-aligned audio changes, and left/right warning placement. `make smoke` uses SDL's offscreen video and dummy audio drivers with Mesa software rendering. It checks pixels from the first frame, drives the entire intake route through normal game updates, and requires victory, both warning types, both machine types defeated in the opening, and an active combat stem. `make gallery` renders the title, each sector, combat, and the results, defeat and damage screens to `build/gallery/` as PPM images for art review. `--screenshots DIR` captures frames during the full smoke route instead. For the extracted executable, the smoke equivalent is:
 
 ```sh
 SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 ./low-water --smoke
@@ -78,8 +84,6 @@ SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 ./low-
 
 The offscreen smoke test renders at 960×540 and records timing for the opening sector only. Later sectors run without the frame limiter for route verification. Timing skips the first 60 frames and retains the latest 3,600 samples. The report shows median, p95, and maximum durations for the whole frame, input and update, audio, drawing submission, buffer swap, and the pacing delay. It also shows the stage breakdown and encounter intensity of the three slowest retained frames. SBCL garbage collections and GC CPU time are reported separately, including for those slowest frames. GC CPU time can overlap with any stage and is distinct from wall time. OpenGL can defer graphics work until the swap, so these CPU-side measurements can show where the thread waited but do not measure GPU execution time.
 
-For a desktop pass, run `./low-water --timing` (or `sbcl --noinform --script launch.lisp --timing` from source). Check mouse capture and resizing, play the encounter through, and listen with stereo headphones. Turn toward and away from the machine to check that the warning moves between channels and remains distinct as the combat layer comes in. Quit with Escape to see frame timings. The prototype defaults to a 60 Hz software deadline. Run the same route with `./low-water --timing --vsync` to compare VSync. The existing `--no-vsync` flag explicitly selects the default. Software pacing may show tearing, and a compositor or graphics driver can still block a swap with VSync disabled. The report identifies the SDL video driver, OpenGL renderer, and any SDL window events recorded on or immediately adjacent to each of the three slowest frames. Physical audio, interactive focus and input, and GPU performance still need this desktop pass.
-
-The sandbox lacks `~/git/LispIndex` and `~/git/gloopy`. The prototype uses SBCL's native interface and generates its audio in Lisp.
+For a desktop pass, run `./low-water --timing` (or `sbcl --noinform --script launch.lisp --timing` from source). Check mouse capture and resizing, play the encounter through, and listen with stereo headphones. Turn toward and away from the machine to check that the warning moves between channels and remains distinct as the combat layer comes in. Quit with Escape to see frame timings. The game defaults to a 60 Hz software deadline. Run the same route with `./low-water --timing --vsync` to compare VSync. The existing `--no-vsync` flag explicitly selects the default. Software pacing may show tearing, and a compositor or graphics driver can still block a swap with VSync disabled. The report identifies the SDL video driver, OpenGL renderer, and any SDL window events recorded on or immediately adjacent to each of the three slowest frames. Physical audio, interactive focus and input, and GPU performance still need this desktop pass.
 
 For a human intake playtest, run `./low-water --playtest` and save the terminal output after quitting. It reports sector splits, active run time, deaths, and the outcome. Time on the death screen is excluded. The walkthrough can also emit splits with `--smoke --playtest` and labels those times as simulated.
