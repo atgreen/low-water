@@ -77,14 +77,19 @@
   (dolist (wall (obstacles game)) (draw-block wall))
   (lw-box 3.1 1.3 -3.73 0.3 0.36 0.16 (if (game-gate-open game) 5 7))
   (lw-box 4.0 1.1 -9.73 0.6 0.57 0.20 5)
-  (let ((enemy (enemy-block game)))
-    (if (plusp (game-enemy-health game))
-        (progn
-          (draw-block enemy)
-          (lw-box (float (world-box-x enemy) 1.0) 1.35 (float (world-box-z enemy) 1.0)
-                  0.92 0.16 0.92 7))
-        (lw-box (float (world-box-x enemy) 1.0) 0.13 (float (world-box-z enemy) 1.0)
-                0.85 0.26 0.85 8)))
+  (dolist (machine (game-machines game))
+    (let ((x (float (machine-x machine) 1.0))
+          (z (float (machine-z machine) 1.0)))
+      (cond
+        ((not (plusp (machine-health machine)))
+         (lw-box x 0.13 z 0.85 0.26 0.85 8))
+        ((eq (machine-kind machine) :sentinel)
+         (draw-block (machine-block machine))
+         (lw-box x 0.15 z 1.10 0.30 0.86 2)
+         (lw-box x 1.60 z 1.04 0.14 0.90 (if (machine-charging machine) 7 5)))
+        (t
+         (draw-block (machine-block machine))
+         (lw-box x 1.35 z 0.92 0.16 0.92 7)))))
   (when (and check-scene (zerop (lw-scene-ok)))
     (error "OpenGL framebuffer did not show the expected closed gate and floor."))
   (unless (eq (game-status game) :lost) (draw-weapon game))
@@ -185,15 +190,17 @@
 
 (defun advance-smoke-encounter (game frame)
   ;; Exercise the same gameplay entry point as live input.
-  (let* ((aim (<= 135 frame 197))
-         (yaw (if aim
-                  (atan (- (game-enemy-x game) (game-x game))
-                        (- (game-z game) (game-enemy-z game)))
+  (let* ((target (when (<= 135 frame 217)
+                   (find-if (lambda (machine) (plusp (machine-health machine)))
+                            (game-machines game))))
+         (yaw (if target
+                  (atan (- (machine-x target) (game-x game))
+                        (- (game-z game) (machine-z target)))
                   0.0)))
     (step-game game (/ 1.0 60)
-               (if (or (<= 1 frame 59) (<= 61 frame 73) (<= 198 frame 295)) 1 0) 0
+               (if (or (<= 1 frame 59) (<= 61 frame 88) (<= 218 frame 315)) 1 0) 0
                (/ (- yaw (game-yaw game)) 0.0025) 0
-               aim (or (= frame 60) (= frame 296))
+               target (or (= frame 60) (= frame 316))
                :weapon (when (= frame 125) :carbine))))
 
 (defun run-frames (smoke timing vsync gc-count)
@@ -201,7 +208,7 @@
         (mixer (make-mixer))
         (buffer (make-array (* 2 +audio-block+) :element-type 'single-float))
         (samples (when timing (map-into (make-array +timing-capacity+) #'make-frame-sample)))
-        (frame 0) (sample-count 0) heard-warning mixed-combat
+        (frame 0) (sample-count 0) heard-warning heard-sentinel-warning mixed-combat
         (previous (lw-ticks-ns)))
     (loop
       for start = (lw-ticks-ns)
@@ -222,6 +229,7 @@
                                       ((logbitp 9 input) :carbine))
                         :reload (logbitp 6 input)))
          (when (member :warning (game-events game)) (setf heard-warning t))
+         (when (member :sentinel-warning (game-events game)) (setf heard-sentinel-warning t))
          (let* ((updated (when timing (lw-ticks-ns)))
                 (mixed (progn
                          (fill-audio mixer game buffer)
@@ -258,10 +266,12 @@
       (assert (= frame 360))
       (assert (= sample-count (- frame +timing-warmup+)))
       (assert (game-gate-open game))
-      (assert (zerop (game-enemy-health game)))
+      (assert (every (lambda (machine) (zerop (machine-health machine)))
+                     (game-machines game)))
       (assert (< (game-carbine-rounds game) 18))
       (assert (eq :won (game-status game)))
       (assert heard-warning)
+      (assert heard-sentinel-warning)
       (assert (plusp (mixer-cursor mixer)))
       (assert mixed-combat)
       (format t "Offscreen framebuffer, encounter completion and SDL dummy audio passed.~%"))))

@@ -44,7 +44,7 @@
                          (oscillator hz (/ remaining (float +sample-rate+)))))))
 
 (declaim (type (simple-array single-float (*))
-               *warning-wave* *shot-wave* *carbine-wave* *reload-wave*
+               *warning-wave* *sentinel-wave* *shot-wave* *carbine-wave* *reload-wave*
                *dry-wave* *impact-wave* *gate-wave*))
 
 (defparameter *warning-wave*
@@ -54,6 +54,12 @@
                         (* 0.46 (min 1.0 (* 100 time)) (/ remaining 12000.0)
                            (+ (* 0.7 (oscillator 740.0 time))
                               (* 0.3 (oscillator 1110.0 time))))))))
+(defparameter *sentinel-wave*
+  (make-effect-wave 16000
+                    (lambda (remaining)
+                      (let ((time (/ (- 16000 remaining) (float +sample-rate+))))
+                        (* 0.46 (min 1.0 (* 90 time)) (/ remaining 16000.0)
+                           (oscillator (+ 380.0 (* 400.0 time)) time))))))
 (defparameter *shot-wave* (make-decay-wave 4200 0.19 91.0))
 (defparameter *carbine-wave* (make-decay-wave 2800 0.26 124.0))
 (defparameter *reload-wave* (make-decay-wave 3750 0.09 337.0))
@@ -66,12 +72,13 @@
   (cursor 0 :type fixnum) (bar-intensity 0 :type fixnum)
   (tension 0.0 :type single-float) (combat 0.0 :type single-float)
   (warning 0 :type fixnum) (shot 0 :type fixnum)
+  (warning-wave *warning-wave* :type (simple-array single-float (*)))
   (weapon-wave *shot-wave* :type (simple-array single-float (*)))
   (impact 0 :type fixnum) (gate 0 :type fixnum))
 
 (defun pan-warning (game)
-  (let* ((dx (- (game-enemy-x game) (game-x game)))
-         (dz (- (game-enemy-z game) (game-z game)))
+  (let* ((dx (- (game-warning-x game) (game-x game)))
+         (dz (- (game-warning-z game) (game-z game)))
          (distance (sqrt (+ (* dx dx) (* dz dz))))
          (right (+ (* dx (cos (game-yaw game))) (* dz (sin (game-yaw game)))))
          (pan (max -1.0 (min 1.0 (/ right (max 0.1 distance)))))
@@ -87,7 +94,10 @@
                      (:shot *shot-wave*) (:carbine-shot *carbine-wave*)
                      (:reload *reload-wave*) (:dry-fire *dry-wave*))))
          (setf (mixer-weapon-wave mixer) wave (mixer-shot mixer) (1- (length wave)))))
-      (:warning (setf (mixer-warning mixer) (1- (length *warning-wave*))))
+      ((:warning :sentinel-warning)
+       (let ((wave (if (eq event :warning) *warning-wave* *sentinel-wave*)))
+         (setf (mixer-warning-wave mixer) wave
+               (mixer-warning mixer) (1- (length wave)))))
       ((:hit :damage) (setf (mixer-impact mixer) (1- (length *impact-wave*))))
       (:gate (setf (mixer-gate mixer) (1- (length *gate-wave*)))))))
 
@@ -115,7 +125,7 @@
                  (shot-left (mixer-shot mixer))
                  (impact-left (mixer-impact mixer))
                  (gate-left (mixer-gate mixer))
-                 (warning (aref *warning-wave* warning-left))
+                 (warning (aref (mixer-warning-wave mixer) warning-left))
                  (music (* (if (plusp warning-left) 0.55 1.0)
                            (+ (aref exploration cursor)
                               (* (mixer-tension mixer) (aref tension cursor))

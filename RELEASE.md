@@ -7,6 +7,7 @@
 
 ## Intake first playable
 
+- [x] Verify the prototype encounter foundation on Fedora 44 x86-64. The HUD build at `10257cc` passed the framebuffer check for the in-game objective. The checkpoint at `99129ba` passed loss and repeated recovery checks. The weapons at `1739e93` passed burst, reload, and dry-fire checks. The two-machine build passed the offscreen route with both warning events, both machines defeated, and the evacuation control activated.
 - [ ] Complete and play the 12–18 minute intake mission through its normal entry point. Verify the HUD and objective flow, two weapons, two machines, the route change, the checkpoint, and the authored finale.
 - [ ] Run the PRD playtest with at least eight target players. Record unassisted finishes, responsiveness ratings, four offscreen warning trials with music, time to finish, deaths, and route confusion. Repeat with different encounter seeds and check the recovery periods before expanding the campaign.
 
