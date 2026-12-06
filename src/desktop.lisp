@@ -8,14 +8,16 @@
 (sb-alien:define-alien-routine lw-print-graphics-info sb-alien:void)
 (sb-alien:define-alien-routine lw-mouse-x sb-alien:float)
 (sb-alien:define-alien-routine lw-mouse-y sb-alien:float)
-(sb-alien:define-alien-routine lw-title sb-alien:void (title sb-alien:c-string))
 (sb-alien:define-alien-routine lw-begin sb-alien:void
   (x sb-alien:float) (z sb-alien:float) (yaw sb-alien:float) (pitch sb-alien:float))
 (sb-alien:define-alien-routine lw-box sb-alien:void
   (x sb-alien:float) (y sb-alien:float) (z sb-alien:float)
   (width sb-alien:float) (height sb-alien:float) (depth sb-alien:float)
   (material sb-alien:int))
-(sb-alien:define-alien-routine lw-hud sb-alien:void (health sb-alien:int) (flash sb-alien:int))
+(sb-alien:define-alien-routine lw-hud sb-alien:void
+  (health sb-alien:int) (flash sb-alien:int)
+  (objective sb-alien:c-string) (prompt sb-alien:c-string))
+(sb-alien:define-alien-routine lw-hud-ok sb-alien:int)
 (sb-alien:define-alien-routine lw-scene-ok sb-alien:int)
 (sb-alien:define-alien-routine lw-present sb-alien:int)
 (sb-alien:define-alien-routine lw-ticks-ns sb-alien:unsigned-long-long)
@@ -29,6 +31,17 @@
           (float (world-box-z block) 1.0) (float (world-box-width block) 1.0)
           (float (world-box-height block) 1.0) (float (world-box-depth block) 1.0)
           (world-box-material block)))
+
+(defun mission-hud (game)
+  (case (game-status game)
+    (:won (values "EVACUATION CHANNEL OPEN" "R  RESTART"))
+    (:lost (values "SIGNAL LOST" "R  RESTART"))
+    (otherwise
+     (values (if (game-gate-open game) "REACH EVACUATION CONTROL" "DRAIN THE INTAKE")
+             (case (available-panel game)
+               (:gate "E  CYCLE FLOODGATE")
+               (:evacuation "E  OPEN CHANNEL")
+               (otherwise ""))))))
 
 (defun render-game (game check-scene)
   (lw-begin (float (game-x game) 1.0) (float (game-z game) 1.0)
@@ -50,18 +63,11 @@
                 0.85 0.26 0.85 8)))
   (when (and check-scene (zerop (lw-scene-ok)))
     (error "OpenGL framebuffer did not show the expected closed gate and floor."))
-  (lw-hud (max 0 (game-health game)) (if (> (game-shot-time game) 0.18) 1 0)))
-
-(defun objective-title (game)
-  (format nil "Low Water | ~A | HP ~D"
-          (case (game-status game)
-            (:won "Evacuation channel open. R to restart")
-            (:lost "Signal lost. R to restart")
-            (otherwise
-             (if (game-gate-open game)
-                 "Reach the green panel and press E to open the evacuation channel"
-                 "Approach the amber gate panel and press E to drain the intake")))
-          (max 0 (game-health game))))
+  (multiple-value-bind (objective prompt) (mission-hud game)
+    (lw-hud (max 0 (game-health game)) (if (> (game-shot-time game) 0.18) 1 0)
+            objective prompt))
+  (when (and check-scene (zerop (lw-hud-ok)))
+    (error "OpenGL framebuffer did not show the mission objective.")))
 
 (defun input-axis (input positive negative)
   (- (if (logbitp positive input) 1 0) (if (logbitp negative input) 1 0)))
@@ -167,7 +173,7 @@
         (mixer (make-mixer))
         (buffer (make-array (* 2 +audio-block+) :element-type 'single-float))
         (samples (when timing (map-into (make-array +timing-capacity+) #'make-frame-sample)))
-        (frame 0) (sample-count 0) last-title heard-warning mixed-combat
+        (frame 0) (sample-count 0) heard-warning mixed-combat
         (previous (lw-ticks-ns)))
     (loop
       for start = (lw-ticks-ns)
@@ -183,8 +189,6 @@
              (step-game game dt (input-axis input 0 1) (input-axis input 2 3)
                         (lw-mouse-x) (lw-mouse-y) (logbitp 4 input) (logbitp 5 input)))
          (when (member :warning (game-events game)) (setf heard-warning t))
-         (let ((title (objective-title game)))
-           (unless (equal last-title title) (lw-title title) (setf last-title title)))
          (let* ((updated (when timing (lw-ticks-ns)))
                 (mixed (progn
                          (fill-audio mixer game buffer)

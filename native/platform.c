@@ -3,11 +3,18 @@
 #include <GL/gl.h>
 #include <math.h>
 #include <stdio.h>
+#include <stddef.h>
+#include <string.h>
 
 static SDL_Window *window;
 static SDL_GLContext context;
 static SDL_AudioStream *audio;
 static GLuint program, vao;
+static GLuint hud_program, hud_vao, hud_vbo;
+static GLint hud_viewport;
+typedef struct { float x, y, r, g, b; } HudVertex;
+static HudVertex hud_vertices[4096];
+static size_t hud_vertex_count;
 static GLint eye, right_axis, up_axis, look_axis, aspect, center, size, color;
 static int width, height;
 static float mouse_x, mouse_y;
@@ -43,6 +50,17 @@ static const char *fragment_source =
     "  pixel = vec4(color * shade * (1.0 - .19 * grid), 1.0);\n"
     "}\n";
 
+static const char *hud_vertex_source =
+    "#version 330 core\n"
+    "layout(location=0) in vec2 position; layout(location=1) in vec3 tint;\n"
+    "uniform vec2 viewport; out vec3 shade;\n"
+    "void main() { shade = tint; gl_Position = vec4(position / viewport * 2.0 - 1.0, 0.0, 1.0); }\n";
+
+static const char *hud_fragment_source =
+    "#version 330 core\n"
+    "in vec3 shade; out vec4 pixel;\n"
+    "void main() { pixel = vec4(shade, 1.0); }\n";
+
 static GLuint compile_shader(GLenum stage, const char *source) {
     GLuint shader = glCreateShader(stage);
     glShaderSource(shader, 1, &source, NULL);
@@ -57,28 +75,45 @@ static GLuint compile_shader(GLenum stage, const char *source) {
     return 0;
 }
 
-static int setup_renderer(void) {
-    GLuint vertex = compile_shader(GL_VERTEX_SHADER, vertex_source);
-    GLuint fragment = compile_shader(GL_FRAGMENT_SHADER, fragment_source);
+static GLuint link_program(const char *vertex_code, const char *fragment_code) {
+    GLuint vertex = compile_shader(GL_VERTEX_SHADER, vertex_code);
+    GLuint fragment = compile_shader(GL_FRAGMENT_SHADER, fragment_code);
     if (!vertex || !fragment) {
         glDeleteShader(vertex);
         glDeleteShader(fragment);
         return 0;
     }
-    program = glCreateProgram();
-    glAttachShader(program, vertex);
-    glAttachShader(program, fragment);
-    glLinkProgram(program);
+    GLuint linked = glCreateProgram();
+    glAttachShader(linked, vertex);
+    glAttachShader(linked, fragment);
+    glLinkProgram(linked);
     glDeleteShader(vertex);
     glDeleteShader(fragment);
     GLint ready;
-    glGetProgramiv(program, GL_LINK_STATUS, &ready);
-    if (!ready) {
-        char log[2048];
-        glGetProgramInfoLog(program, sizeof log, NULL, log);
-        fprintf(stderr, "Low Water renderer: %s\n", log);
-        return 0;
-    }
+    glGetProgramiv(linked, GL_LINK_STATUS, &ready);
+    if (ready) return linked;
+    char log[2048];
+    glGetProgramInfoLog(linked, sizeof log, NULL, log);
+    fprintf(stderr, "Low Water renderer: %s\n", log);
+    glDeleteProgram(linked);
+    return 0;
+}
+
+static int setup_renderer(void) {
+    program = link_program(vertex_source, fragment_source);
+    hud_program = link_program(hud_vertex_source, hud_fragment_source);
+    if (!program || !hud_program) return 0;
+
+    hud_viewport = glGetUniformLocation(hud_program, "viewport");
+    glGenVertexArrays(1, &hud_vao);
+    glBindVertexArray(hud_vao);
+    glGenBuffers(1, &hud_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, hud_vbo);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(HudVertex), NULL);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(HudVertex),
+                          (const void *)offsetof(HudVertex, r));
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
 
     eye = glGetUniformLocation(program, "eye");
     right_axis = glGetUniformLocation(program, "rightAxis");
@@ -98,6 +133,9 @@ static int setup_renderer(void) {
 void lw_close(void) {
     if (audio) SDL_DestroyAudioStream(audio);
     if (context) {
+        glDeleteBuffers(1, &hud_vbo);
+        glDeleteVertexArrays(1, &hud_vao);
+        glDeleteProgram(hud_program);
         glDeleteVertexArrays(1, &vao);
         glDeleteProgram(program);
         SDL_GL_DestroyContext(context);
@@ -106,7 +144,7 @@ void lw_close(void) {
     audio = NULL;
     context = NULL;
     window = NULL;
-    vao = program = 0;
+    vao = program = hud_vao = hud_program = hud_vbo = 0;
     SDL_Quit();
 }
 
@@ -213,8 +251,6 @@ int lw_poll(void) {
 float lw_mouse_x(void) { return mouse_x; }
 float lw_mouse_y(void) { return mouse_y; }
 
-void lw_title(const char *title) { SDL_SetWindowTitle(window, title); }
-
 void lw_begin(float x, float z, float yaw, float pitch) {
     SDL_GetWindowSizeInPixels(window, &width, &height);
     glViewport(0, 0, width, height);
@@ -240,20 +276,107 @@ void lw_box(float x, float y, float z, float w, float h, float d, int material) 
     glDrawArrays(GL_TRIANGLES, 0, 36);
 }
 
-static void hud_rect(int x, int y, int w, int h, float r, float g, float b) {
-    glScissor(x, y, w, h);
-    glClearColor(r, g, b, 1);
-    glClear(GL_COLOR_BUFFER_BIT);
+static void hud_flush(void) {
+    glBufferData(GL_ARRAY_BUFFER, hud_vertex_count * sizeof(HudVertex),
+                 hud_vertices, GL_STREAM_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)hud_vertex_count);
+    hud_vertex_count = 0;
 }
 
-void lw_hud(int health, int flash) {
-    glEnable(GL_SCISSOR_TEST);
+static void hud_rect(int x, int y, int w, int h, float r, float g, float b) {
+    if (hud_vertex_count + 6 > sizeof hud_vertices / sizeof hud_vertices[0])
+        hud_flush();
+    const HudVertex bottom_left = {x, y, r, g, b};
+    const HudVertex bottom_right = {x + w, y, r, g, b};
+    const HudVertex top_left = {x, y + h, r, g, b};
+    const HudVertex top_right = {x + w, y + h, r, g, b};
+    hud_vertices[hud_vertex_count++] = bottom_left;
+    hud_vertices[hud_vertex_count++] = bottom_right;
+    hud_vertices[hud_vertex_count++] = top_left;
+    hud_vertices[hud_vertex_count++] = top_left;
+    hud_vertices[hud_vertex_count++] = bottom_right;
+    hud_vertices[hud_vertex_count++] = top_right;
+}
+
+/* Five pixels wide, seven rows, most significant bit at the left edge. */
+static const unsigned char glyphs[26][7] = {
+    {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30},
+    {14,17,16,16,16,17,14}, {30,17,17,17,17,17,30},
+    {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16},
+    {14,17,16,23,17,17,15}, {17,17,17,31,17,17,17},
+    {31,4,4,4,4,4,31},     {7,2,2,2,18,18,12},
+    {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
+    {17,27,21,21,17,17,17}, {17,25,21,19,17,17,17},
+    {14,17,17,17,17,17,14}, {30,17,17,30,16,16,16},
+    {14,17,17,17,21,18,13}, {30,17,17,30,20,18,17},
+    {15,16,16,14,1,1,30},   {31,4,4,4,4,4,4},
+    {17,17,17,17,17,17,14}, {17,17,17,17,17,10,4},
+    {17,17,17,21,21,27,17}, {17,17,10,4,10,17,17},
+    {17,17,10,4,4,4,4},     {31,1,2,4,8,16,31}
+};
+
+static int hud_text_scale(void) {
+    if (height >= 960 && width >= 680) return 3;
+    return width >= 400 ? 2 : 1;
+}
+
+static void hud_text(int x, int y, int scale, const char *text) {
+    for (; *text; ++text, x += 6 * scale) {
+        if (*text < 'A' || *text > 'Z') continue;
+        const unsigned char *glyph = glyphs[*text - 'A'];
+        for (int row = 0; row < 7; ++row) {
+            int col = 0;
+            while (col < 5) {
+                if (!(glyph[row] & (16 >> col))) {
+                    ++col;
+                    continue;
+                }
+                int start = col++;
+                while (col < 5 && (glyph[row] & (16 >> col))) ++col;
+                hud_rect(x + start * scale, y + (6 - row) * scale,
+                         (col - start) * scale, scale, .92f, .96f, .98f);
+            }
+        }
+    }
+}
+
+void lw_hud(int health, int flash, const char *objective, const char *prompt) {
+    if (width <= 0 || height <= 0) return;
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(hud_program);
+    glBindVertexArray(hud_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, hud_vbo);
+    glUniform2f(hud_viewport, (float)width, (float)height);
     float white = flash ? .55f : .93f;
     hud_rect(width / 2 - 6, height / 2, 13, 1, .93f, white, white);
     hud_rect(width / 2, height / 2 - 6, 1, 13, .93f, white, white);
     hud_rect(16, 16, 104, 9, .13f, .16f, .19f);
     if (health > 0) hud_rect(18, 18, health, 5, .3f, .85f, .65f);
-    glDisable(GL_SCISSOR_TEST);
+    int scale = hud_text_scale();
+    int label_y = height - 20 - 7 * scale;
+    int label_w = (int)strlen(objective) * 6 * scale;
+    hud_rect(12, label_y - 5, label_w + 12, 7 * scale + 10, .07f, .11f, .14f);
+    hud_rect(12, label_y - 5, 2, 7 * scale + 10, .22f, .82f, .68f);
+    hud_text(18, label_y, scale, objective);
+    if (*prompt) {
+        int prompt_w = (int)strlen(prompt) * 6 * scale;
+        int prompt_x = (width - prompt_w) / 2;
+        int prompt_y = height / 2 - 24 - 7 * scale;
+        hud_rect(prompt_x - 8, prompt_y - 5, prompt_w + 16, 7 * scale + 10, .07f, .11f, .14f);
+        hud_text(prompt_x, prompt_y, scale, prompt);
+    }
+    hud_flush();
+    glBindVertexArray(vao);
+    glUseProgram(program);
+    glEnable(GL_DEPTH_TEST);
+}
+
+int lw_hud_ok(void) {
+    unsigned char pixel[4];
+    int scale = hud_text_scale();
+    /* Top-left pixel of the initial objective's D. */
+    glReadPixels(18, height - 20 - scale, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+    return glGetError() == GL_NO_ERROR && pixel[0] > 200 && pixel[1] > 200 && pixel[2] > 200;
 }
 
 int lw_scene_ok(void) {
