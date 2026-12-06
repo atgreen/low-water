@@ -1,0 +1,59 @@
+# Low Water
+
+A graybox prototype of an original single-player Common Lisp FPS. Enter the intake station, drain the flooded gallery, and reach the evacuation controls.
+
+## Run the Linux build
+
+The prebuilt Linux x86-64 archive targets Fedora 44. It contains an SBCL executable and the SDL3/OpenGL bridge. Keep both files in the same directory. The game runs offline and synthesizes its temporary score and effects at startup.
+
+On a clean Fedora 44 x86-64 desktop, install the runtime libraries and unpack the build:
+
+```sh
+sudo dnf install SDL3 libglvnd-glx mesa-dri-drivers mesa-libEGL
+tar -xzf low-water-linux-x86_64.tar.gz
+cd low-water-linux-x86_64
+./low-water
+```
+
+Other Linux systems can build from source with SBCL (including ASDF), make, a C11 compiler, pkg-config, SDL 3.2+ headers and libraries, and OpenGL development libraries. On Fedora 44:
+
+```sh
+sudo dnf install sbcl gcc make pkgconf-pkg-config SDL3-devel libglvnd-devel
+make play
+```
+
+Run `make package` on Linux x86-64 to regenerate `build/low-water-linux-x86_64.tar.gz`.
+
+## Controls and objective
+
+| Input | Action |
+| --- | --- |
+| Mouse | Look and aim |
+| W, A, S, D | Move |
+| Left mouse | Fire |
+| E | Use a nearby panel |
+| R | Restart |
+| Escape | Quit |
+
+The window title shows your current objective. Walk up to the **amber panel** by the floodgate and press **E**. The gallery drains and the gate opens. The machine sounds a warning as it approaches. Three hits stop it, or you can evade it. Follow the floor markings to the **green panel** at the back of the gallery and press **E** to open the evacuation channel.
+
+The score uses three synthesized stems with a shared sample clock. Layer gains follow encounter intensity at musical bar boundaries. The warning uses distance attenuation and stereo panning, and temporarily reduces the music level.
+
+## Verification
+
+```sh
+make check
+make smoke
+```
+
+`make check` runs with SBCL alone and checks collision, wall-blocked shots, the gate, combat, both mission outcomes, bar-aligned audio changes, and left/right warning placement. `make smoke` uses SDL's offscreen video and dummy audio drivers with Mesa software rendering. It checks pixels from the first frame, drives the encounter through normal game updates, and requires victory, a machine kill, a warning event, and an active combat stem. For the extracted executable, the equivalent is:
+
+```sh
+SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 ./low-water --smoke
+```
+
+The extracted x86-64 archive passed the smoke test in the Fedora 44 sandbox with SDL 3.4.20, Mesa 26.2.8 llvmpipe, and dummy audio. At 960×540, the 360 sampled frames took 1 ms median, 2 ms at the 95th percentile, and 48 ms maximum. The samples include the SDL buffer swap and exclude the explicit pacing delay. Desktop performance remains to be measured at the PRD's target resolution.
+
+For a desktop pass, run `./low-water --timing` (or `sbcl --noinform --script launch.lisp --timing` from source). Check mouse capture and resizing, play the encounter through, and listen with stereo headphones. Turn toward and away from the machine to check that the warning moves between channels and remains distinct as the combat layer comes in. Quit with Escape to see frame timings. Physical audio, interactive focus and input, and GPU performance still need this desktop pass.
+
+The sandbox lacks `~/git/LispIndex` and `~/git/gloopy`. The prototype uses SBCL's native interface and generates its audio in Lisp.
