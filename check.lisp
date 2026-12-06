@@ -1,6 +1,5 @@
-(require :asdf)
-(asdf:load-asd (merge-pathnames "low-water.asd" *load-truename*))
-(asdf:load-system "low-water")
+(load (merge-pathnames "bootstrap.lisp" *load-truename*))
+(load-low-water-system "low-water")
 (in-package #:low-water)
 
 (defun check-prototype ()

@@ -1,27 +1,47 @@
-.PHONY: all play check smoke package clean
+.PHONY: all deps binary play check smoke package clean
+
+SBCL ?= sbcl
+OCICL ?= ocicl
+BINARY_DIR := build/low-water-linux-x86_64
+LISP_SOURCES := $(wildcard src/*.lisp) low-water.asd bootstrap.lisp ocicl.csv
 
 all: build/low-water-native.so
+
+deps:
+	$(OCICL) install
 
 build/low-water-native.so: native/platform.c
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared -Wl,-z,defs $$(pkg-config --cflags sdl3 gl) $< -o $@ $(LDFLAGS) $$(pkg-config --libs sdl3 gl) -lm
 
-play: all
-	sbcl --noinform --script launch.lisp
+binary: $(BINARY_DIR)/low-water $(BINARY_DIR)/low-water-native.so
 
-check:
-	sbcl --noinform --script check.lisp
+$(BINARY_DIR)/low-water: package.lisp $(LISP_SOURCES) | deps
+	mkdir -p $(@D)
+	$(SBCL) --noinform --script $< $@.tmp
+	mv $@.tmp $@
 
-smoke: all
-	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 sbcl --noinform --script launch.lisp --smoke
+$(BINARY_DIR)/low-water-native.so: build/low-water-native.so
+	mkdir -p $(@D)
+	cp $< $@
+
+play: all | deps
+	$(SBCL) --noinform --script launch.lisp
+
+check: | deps
+	$(SBCL) --noinform --script check.lisp
+
+smoke: all | deps
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke
 
 package: build/low-water-linux-x86_64.tar.gz
 
-build/low-water-linux-x86_64.tar.gz: $(wildcard src/*.lisp) low-water.asd package.lisp build/low-water-native.so README.md
-	mkdir -p build/low-water-linux-x86_64
-	sbcl --noinform --script package.lisp
-	cp build/low-water-native.so README.md build/low-water-linux-x86_64/
-	tar -C build -czf $@ low-water-linux-x86_64
+build/low-water-linux-x86_64.tar.gz: $(BINARY_DIR)/low-water $(BINARY_DIR)/low-water-native.so $(BINARY_DIR)/README.md
+	tar -C build -czf $@ $(patsubst build/%,%,$^)
+
+$(BINARY_DIR)/README.md: README.md
+	mkdir -p $(@D)
+	cp $< $@
 
 clean:
-	rm -rf build/low-water-native.so build/low-water-linux-x86_64 build/low-water-linux-x86_64.tar.gz
+	rm -rf build/low-water-native.so $(BINARY_DIR) build/low-water-linux-x86_64.tar.gz

@@ -15,14 +15,18 @@ cd low-water-linux-x86_64
 ./low-water
 ```
 
-Other Linux systems can build from source with SBCL (including ASDF), make, a C11 compiler, pkg-config, SDL 3.2+ headers and libraries, and OpenGL development libraries. On Fedora 44:
+Other Linux systems can build from source with SBCL, ocicl, make, a C11 compiler, pkg-config, SDL 3.2+ headers and libraries, and OpenGL development libraries. Follow the [ocicl installation instructions](https://github.com/ocicl/ocicl#installation). On Fedora 44, install the other build dependencies and build the executable:
 
 ```sh
 sudo dnf install sbcl gcc make pkgconf-pkg-config SDL3-devel libglvnd-devel
-make play
+ocicl setup
+make binary
+./build/low-water-linux-x86_64/low-water
 ```
 
-Run `make package` on Linux x86-64 to regenerate `build/low-water-linux-x86_64.tar.gz`.
+`make binary` builds the executable and its adjacent native library. Run `make play` to launch directly from source or `make package` to create `build/low-water-linux-x86_64.tar.gz`.
+
+The Lisp build and test targets run `make deps` to install the versions pinned in `ocicl.csv`. The manifest is empty because Low Water currently has no third-party Lisp systems. Commit future changes to `ocicl.csv` and keep the downloaded `ocicl/` directory local.
 
 ## Controls and objective
 
@@ -46,7 +50,7 @@ make check
 make smoke
 ```
 
-`make check` runs with SBCL alone and checks collision, wall-blocked shots, the gate, combat, both mission outcomes, bar-aligned audio changes, and left/right warning placement. `make smoke` uses SDL's offscreen video and dummy audio drivers with Mesa software rendering. It checks pixels from the first frame, drives the encounter through normal game updates, and requires victory, a machine kill, a warning event, and an active combat stem. For the extracted executable, the equivalent is:
+`make check` runs headlessly and checks collision, wall-blocked shots, the gate, combat, both mission outcomes, bar-aligned audio changes, and left/right warning placement. `make smoke` uses SDL's offscreen video and dummy audio drivers with Mesa software rendering. It checks pixels from the first frame, drives the encounter through normal game updates, and requires victory, a machine kill, a warning event, and an active combat stem. For the extracted executable, the equivalent is:
 
 ```sh
 SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 ./low-water --smoke

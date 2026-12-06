@@ -1,5 +1,4 @@
-(require :asdf)
-(asdf:load-asd (merge-pathnames "low-water.asd" *load-truename*))
-(asdf:load-system "low-water/desktop")
-(sb-ext:save-lisp-and-die "build/low-water-linux-x86_64/low-water"
+(load (merge-pathnames "bootstrap.lisp" *load-truename*))
+(load-low-water-system "low-water/desktop")
+(sb-ext:save-lisp-and-die (first (uiop:command-line-arguments))
                          :executable t :toplevel #'low-water::packaged-main)
