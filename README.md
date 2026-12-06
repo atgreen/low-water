@@ -45,7 +45,7 @@ The Lisp build and test targets run `make deps` to install the versions pinned i
 | Backspace | Restart the mission |
 | Escape | Quit |
 
-The HUD shows your objective and displays a prompt when a control is within reach. Use **E** at the amber floodgate control to drain the intake, then cross to the green bulkhead control. Follow the marked paths through the filter hall and surge gallery to evacuation control. At the final relay, clear the first machines, reload during the audible surge purge, then defend against the reserve machines before opening the channel. The game sets checkpoints when you enter a sector and when you open its route.
+The HUD shows your objective and displays a prompt when a control is within reach. Use **E** at the amber floodgate control to drain the intake, then cross to the green bulkhead control. Follow the marked paths through the filter hall to the surge gallery. Reset the west and east breakers in order, then use the isolator to reach evacuation control. At the final relay, clear the first machines, reload during the audible surge purge, then defend against the reserve machines before opening the channel. The game sets checkpoints when you enter a sector and when you open its route.
 
 The crawler warns as it approaches. The stationary sentinel gives a distinct ascending warning and lights up before firing. Leave its line of sight during the charge or destroy it.
 

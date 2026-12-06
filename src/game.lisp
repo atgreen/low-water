@@ -17,7 +17,7 @@
   (theme 0) walls gate floor water markers fittings
   start panel exit machines
   panel-route exit-route
-  reserves)
+  reserves breakers)
 
 (defun tile-point (column row)
   (list (* 3.0 column) (* -3.0 row)))
@@ -29,7 +29,7 @@
          (floor (make-world-box :x (* 1.5 (1- columns)) :y -0.1 :z (* -1.5 (1- rows))
                                 :width (* 3.0 columns) :height 0.2 :depth (* 3.0 rows)
                                 :material 0))
-         walls gate start panel exit machines markers water fittings reserves)
+         walls gate start panel exit machines markers water fittings reserves breakers)
     (loop for line in map for row from 0
           do (assert (= (length line) columns))
              (loop for tile across line for column from 0
@@ -60,6 +60,7 @@
                        (#\S (setf start point))
                        (#\P (setf panel point))
                        (#\X (setf exit point))
+                       (#\K (push point breakers))
                        (#\r (push (make-machine :x x :z z :health 4) reserves))
                        (#\c (push (make-machine :x x :z z) machines))
                        (#\s (push (make-machine :kind :sentinel :x x :z z :health 5
@@ -72,7 +73,7 @@
                  :start start :panel panel :exit exit :machines (nreverse machines)
                  :panel-route (mapcar (lambda (point) (apply #'tile-point point)) panel-route)
                  :exit-route (mapcar (lambda (point) (apply #'tile-point point)) exit-route)
-                 :reserves (nreverse reserves))))
+                 :reserves (nreverse reserves) :breakers (nreverse breakers))))
 
 (defparameter *walls*
   (list (make-world-box :x 0 :y 1.5 :z -5 :width 0.4 :height 3 :depth 10 :material 1)
@@ -124,7 +125,7 @@
       "######G######"
       "#     +  P  #"
       "# BBB    +  #"
-      "#  +     B  #"
+      "#  K    KB  #"
       "#  S        #"
       "#############")
     '((3 8) (8 8) (8 6) (9 6)) '((6 6) (6 2) (6 1)) :theme 2)
@@ -145,7 +146,7 @@
 (defstruct game
   (x 4.0) (z -1.0) (yaw 0.0) (pitch 0.0)
   (feet 0.0) (rise-speed 0.0) (stance 1.45) (aim 0.0) sprinting
-  (sector-index 0)
+  (sector-index 0) (breakers-reset 0)
   (health 100) (machines (intake-machines))
   (warning-x 5.6) (warning-z -8.1)
   gate-open (status :playing) (shot-time 0.0)
@@ -202,7 +203,8 @@
           (destructuring-bind (x z) (sector-start sector)
             (setf (game-x game) x (game-z game) z))
           (setf (game-machines game) (mapcar #'copy-machine (sector-machines sector))
-                (game-gate-open game) nil (game-finale-phase game) nil (game-purge-time game) 0.0
+                (game-gate-open game) nil (game-breakers-reset game) 0
+                (game-finale-phase game) nil (game-purge-time game) 0.0
                 (game-yaw game) 0.0 (game-pitch game) 0.0 (game-intensity game) 0
                 (game-feet game) 0.0 (game-rise-speed game) 0.0
                 (game-aim game) 0.0 (game-stance game) 1.45
@@ -411,15 +413,20 @@
         (expt (- (game-z game) z) 2))
      (* radius radius)))
 
+(defun next-breaker (game)
+  (nth (game-breakers-reset game) (sector-breakers (current-sector game))))
+
 (defun available-panel (game)
   (when (eq (game-status game) :playing)
-    (let ((sector (current-sector game)))
-      (destructuring-bind (x z) (if (game-gate-open game) (sector-exit sector)
-                                  (sector-panel sector))
-        (when (near-panel-p game x z 1.6)
-          (cond ((not (game-gate-open game)) :gate)
-                ((finale-locked-p game) :sealed)
-                (t :evacuation)))))))
+    (let* ((sector (current-sector game))
+           (breaker (next-breaker game))
+           (point (if (game-gate-open game) (sector-exit sector) (sector-panel sector))))
+      (cond
+        ((and breaker (near-panel-p game (first breaker) (second breaker) 1.6)) :breaker)
+        ((near-panel-p game (first point) (second point) 1.6)
+         (cond ((not (game-gate-open game)) (if breaker :gate-locked :gate))
+               ((finale-locked-p game) :sealed)
+               (t :evacuation)))))))
 
 (defun approach-value (value target change)
   (if (< value target) (min target (+ value change)) (max target (- value change))))
@@ -454,6 +461,10 @@
                       (* speed (+ (* (- cosine) forward) (* sine strafe))) 0.25)
         (setf (game-x game) x (game-z game) z)))
     (let ((panel (when interact (available-panel game))))
+      (when (eq panel :breaker)
+        (incf (game-breakers-reset game))
+        (set-checkpoint game)
+        (push :gate (game-events game)))
       (when (eq panel :gate)
         (setf (game-gate-open game) t)
         (when (sector-reserves (current-sector game))
