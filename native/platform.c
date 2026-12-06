@@ -15,7 +15,7 @@ static GLint hud_viewport;
 typedef struct { float x, y, r, g, b; } HudVertex;
 static HudVertex hud_vertices[4096];
 static size_t hud_vertex_count;
-static GLint eye, right_axis, up_axis, look_axis, aspect, center, size, color, view_model;
+static GLint eye, right_axis, up_axis, look_axis, aspect, center, size, color, view_model, zoom;
 static int width, height;
 static float mouse_x, mouse_y;
 static unsigned int window_events;
@@ -23,7 +23,7 @@ static unsigned int window_events;
 static const char *vertex_source =
     "#version 330 core\n"
     "uniform vec3 eye, rightAxis, upAxis, lookAxis, center, size;\n"
-    "uniform float aspect; uniform int viewModel;\n"
+    "uniform float aspect, zoom; uniform int viewModel;\n"
     "out float shade; out vec3 world;\n"
     "const vec3 p[8] = vec3[8](vec3(-1,-1,-1),vec3(1,-1,-1),"
     "vec3(1,1,-1),vec3(-1,1,-1),vec3(-1,-1,1),vec3(1,-1,1),"
@@ -36,8 +36,9 @@ static const char *vertex_source =
     "  vec3 point = world - eye;\n"
     "  vec3 view = viewModel != 0 ? world : vec3(dot(point,rightAxis),dot(point,upAxis),dot(point,lookAxis));\n"
     "  float depth = view.z;\n"
-    "  gl_Position = vec4(view.x*1.43/aspect,"
-    "      view.y*1.43, 1.002*depth-.1001, depth);\n"
+    "  float focal = viewModel != 0 ? 1.43 : 1.43 + zoom * 0.60;\n"
+    "  gl_Position = vec4(view.x*focal/aspect,"
+    "      view.y*focal, 1.002*depth-.1001, depth);\n"
     "  shade = light[gl_VertexID / 6];\n"
     "}\n";
 
@@ -122,6 +123,7 @@ static int setup_renderer(void) {
     look_axis = glGetUniformLocation(program, "lookAxis");
     aspect = glGetUniformLocation(program, "aspect");
     view_model = glGetUniformLocation(program, "viewModel");
+    zoom = glGetUniformLocation(program, "zoom");
     center = glGetUniformLocation(program, "center");
     size = glGetUniformLocation(program, "size");
     color = glGetUniformLocation(program, "color");
@@ -241,6 +243,7 @@ int lw_poll(void) {
             if (event.key.scancode == SDL_SCANCODE_1) input |= 256;
             if (event.key.scancode == SDL_SCANCODE_2) input |= 512;
             if (event.key.scancode == SDL_SCANCODE_BACKSPACE) input |= 1024;
+            if (event.key.scancode == SDL_SCANCODE_SPACE) input |= 8192;
             if (event.key.scancode == SDL_SCANCODE_ESCAPE) input |= 128;
         }
     }
@@ -249,20 +252,25 @@ int lw_poll(void) {
     if (keys[SDL_SCANCODE_S]) input |= 2;
     if (keys[SDL_SCANCODE_D]) input |= 4;
     if (keys[SDL_SCANCODE_A]) input |= 8;
-    if (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) input |= 16;
+    if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]) input |= 2048;
+    if (keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL]) input |= 4096;
+    SDL_MouseButtonFlags buttons = SDL_GetMouseState(NULL, NULL);
+    if (buttons & SDL_BUTTON_LMASK) input |= 16;
+    if (buttons & SDL_BUTTON_RMASK) input |= 16384;
     return input;
 }
 
 float lw_mouse_x(void) { return mouse_x; }
 float lw_mouse_y(void) { return mouse_y; }
 
-void lw_begin(float x, float z, float yaw, float pitch) {
+void lw_begin(float x, float y, float z, float yaw, float pitch, float aim) {
     SDL_GetWindowSizeInPixels(window, &width, &height);
     glViewport(0, 0, width, height);
     glClearColor(.07f, .10f, .14f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     float sy = sinf(yaw), cy = cosf(yaw), sp = sinf(pitch), cp = cosf(pitch);
-    glUniform3f(eye, x, 1.45f, z);
+    glUniform3f(eye, x, y, z);
+    glUniform1f(zoom, aim);
     glUniform3f(right_axis, cy, 0, sy);
     glUniform3f(up_axis, -sy * sp, cp, cy * sp);
     glUniform3f(look_axis, sy * cp, sp, -cy * cp);

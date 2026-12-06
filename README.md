@@ -35,6 +35,10 @@ The Lisp build and test targets run `make deps` to install the versions pinned i
 | Mouse | Look and aim |
 | W, A, S, D | Move |
 | Left mouse | Fire |
+| Right mouse (hold) | Aim down sights |
+| Shift (hold) | Sprint forward |
+| Ctrl (hold) | Crouch |
+| Space | Jump |
 | E | Use a nearby panel |
 | 1, 2 | Select sidearm or burst carbine |
 | R | Reload, or retry from the checkpoint after a loss |
