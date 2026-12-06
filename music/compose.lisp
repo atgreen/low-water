@@ -370,7 +370,7 @@
                          (list (list 61 (at 7 0) 4 0.55) (list 61 (at 15 0) 4 0.55)))
                  :effects (list (hall 0.6 :room 0.93 :damp 0.6)))
      ;; ---------------- tension: pulsing ostinato, ticking hats, heartbeat, swells
-     (make-track :name "tension-pulse" :instrument "pulse" :volume 0.62
+     (make-track :name "tension-pulse" :instrument "pulse" :volume 0.9
                  :notes (every-16th
                          (lambda (bar step)
                            (let* ((chord (chord-of-bar-beat bar (/ step 4)))
@@ -379,24 +379,24 @@
                              (list (list (if (member step '(6 14)) (+ root 12) root)
                                          (at bar (/ step 4)) 0.18 (human (aref accent step) 0.04))))))
                  :effects (list (echo 0.5 0.2 0.12) (hall 0.18 :room 0.7)))
-     (make-track :name "tension-hats" :instrument "kit" :volume 0.5 :pan 0.2
+     (make-track :name "tension-hats" :instrument "kit" :volume 0.75 :pan 0.2
                  :notes (append
                          (every-16th (lambda (bar step)
                                        (list (list 42 (+ (at bar (/ step 4)) (if (zerop (mod step 4)) 0 (rnd -0.02 0.02)))
                                                    0.1 (human (case (mod step 4) (0 0.62) (2 0.5) (t 0.32)) 0.05)))))
                          (loop for bar below 16 append (list (list 54 (at bar 1) 0.1 0.55) (list 54 (at bar 3) 0.1 0.5))))
                  :effects (list (echo 0.5 0.25 0.12) (hall 0.2 :room 0.75)))
-     (make-track :name "tension-heart" :instrument "kit" :volume 0.62
+     (make-track :name "tension-heart" :instrument "kit" :volume 0.85
                  :notes (loop for bar below 16 append (list (list 37 (at bar 0) 0.25 0.8) (list 37 (at bar 0.75) 0.25 0.55)))
                  :effects (list (hall 0.15 :room 0.7)))
-     (make-track :name "tension-swell" :instrument "swell" :volume 0.5
+     (make-track :name "tension-swell" :instrument "swell" :volume 0.7
                  :notes (loop for target in '(4 8 12 16)
                               for chord = (chord-of-bar-beat (mod target 16) 0)
                               for root = (+ 24 (third chord) (if (> (third chord) 37) -12 0))
                               append (loop for p in (list (1- root) root (+ root 6) (+ root 13))
                                            collect (list p (at (- target 2) 0) 7.96 0.7)))
                  :effects (list (hall 0.4 :room 0.9)))
-     (make-track :name "tension-fx" :instrument "kit" :volume 0.5
+     (make-track :name "tension-fx" :instrument "kit" :volume 0.7
                  :notes (list (list 61 (at 7 0) 4 0.7) (list 61 (at 15 0) 4 0.7))
                  :effects (list (hall 0.35)))
      ;; ---------------- combat: drums, driving bass, stabs, lead statement of the theme
