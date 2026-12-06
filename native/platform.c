@@ -59,7 +59,7 @@ static const char *scene_fragment_source =
     "#version 330 core\n"
     "in vec3 vWorld, vNormal, vLocal; flat in vec3 vSize; flat in int vMat;\n"
     "flat in float vGlow; in float vDepth; out vec4 pixel;\n"
-    "uniform vec3 eye, lookAxis; uniform float time, flash, fogDensity, waterLevel, tideLevel;\n"
+    "uniform vec3 eye, lookAxis, rightAxisV; uniform float time, flash, fogDensity, waterLevel, tideLevel;\n"
     "uniform float torch; uniform int viewModel;\n"
     "uniform vec3 fogColor, ambientSky, ambientGround;\n"
     "uniform vec4 lightPos[16]; uniform vec3 lightColor[16]; uniform int lightCount;\n"
@@ -139,7 +139,7 @@ static const char *scene_fragment_source =
     "  vec3 diffuse0 = vec3(0.0);\n"
     "  float aoY = abs(N.y) < .5 ? mix(.45, 1.0, smoothstep(.0, .7, vWorld.y)) * mix(1.0, .6, smoothstep(2.6, 3.2, vWorld.y)) : 1.0;\n"
     "  if (viewModel != 0) aoY = 1.0;\n"
-    "  if (viewModel != 0) diffuse0 = vec3(.20,.22,.25) * (.55 + .45*max(N.y, 0.0)) + vec3(.10,.09,.08);\n"
+    "  if (viewModel != 0) diffuse0 = vec3(.16,.18,.21) * (.5 + .5*max(N.y, 0.0)) + vec3(.06,.055,.05) + vec3(.22,.2,.17) * max(dot(N, rightAxisV), 0.0);\n"
     "  vec3 diffuse = diffuse0 + mix(ambientGround, ambientSky, N.y*.5 + .5) * aoY * (1.0 + 5.0*flash);\n"
     "  vec3 spec = vec3(0.0);\n"
     "  for (int i = 0; i < lightCount; ++i) {\n"
@@ -320,7 +320,7 @@ static float render_scale = 1.0f;
 static struct {
     GLint eye, right, up, look, aspect, focal, view_model, time, flash, fog_density;
     GLint water_level, tide_level, torch, fog_color, ambient_sky, ambient_ground;
-    GLint light_pos, light_color, light_count, albedos, kinds;
+    GLint light_pos, light_color, light_count, albedos, kinds, right_v;
 } su;
 
 static float lights_pos[16][4], lights_color[16][3];
@@ -453,6 +453,7 @@ static int setup_renderer(void) {
     U(ambient_sky, "ambientSky"); U(ambient_ground, "ambientGround");
     U(light_pos, "lightPos"); U(light_color, "lightColor"); U(light_count, "lightCount");
     U(albedos, "albedos"); U(kinds, "kinds");
+    su.right_v = glGetUniformLocation(scene_program, "rightAxisV");
 #undef U
     glUseProgram(scene_program);
     float albedo[32][3];
@@ -767,6 +768,7 @@ void lw_end_scene(float damage, float fade, float exposure, float desaturate) {
     glUniform3fv(su.right, 1, cam_right);
     glUniform3fv(su.up, 1, cam_up);
     glUniform3fv(su.look, 1, cam_look);
+    glUniform3fv(su.right_v, 1, cam_right);
     glUniform1f(su.aspect, cam_aspect);
     glUniform1f(su.focal, cam_focal);
     glUniform1i(su.view_model, 0);

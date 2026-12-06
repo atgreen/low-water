@@ -609,6 +609,10 @@
         (setf (game-status game) :lost (session-outcome-time session) 1.5
               (game-checkpoint game) (copy-game game))
         (shot "11-lost" game :frames 4))
+      (dolist (weapon '(:sidearm :carbine :scatter))
+        (let ((game (sector-game 2 :at '(30.0 -27.0) :yaw (* 0.9 pi))))
+          (setf (game-weapon game) weapon)
+          (shot (format nil "13-~(~A~)" weapon) game)))
       (let ((game (sector-game 3)))
         (setf (game-health game) 30 (game-damage-time game) 0.8
               (game-damage-x game) 20.0 (game-damage-z game) -22.0)
