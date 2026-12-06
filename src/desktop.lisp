@@ -4,6 +4,8 @@
   (smoke sb-alien:int) (requested-interval sb-alien:int))
 (sb-alien:define-alien-routine lw-close sb-alien:void)
 (sb-alien:define-alien-routine lw-poll sb-alien:int)
+(sb-alien:define-alien-routine lw-window-events sb-alien:unsigned-int)
+(sb-alien:define-alien-routine lw-print-graphics-info sb-alien:void)
 (sb-alien:define-alien-routine lw-mouse-x sb-alien:float)
 (sb-alien:define-alien-routine lw-mouse-y sb-alien:float)
 (sb-alien:define-alien-routine lw-title sb-alien:void (title sb-alien:c-string))
@@ -70,7 +72,7 @@
 
 (defstruct frame-sample
   (frame 0) (intensity 0) (total 0) (update 0) (audio 0)
-  (draw 0) (swap 0) (pacing 0) (gc-cpu 0) (collections 0))
+  (draw 0) (swap 0) (pacing 0) (gc-cpu 0) (collections 0) (window-events 0))
 
 (defun milliseconds (nanoseconds)
   (/ nanoseconds 1000000d0))
@@ -89,6 +91,19 @@
              (when (zerop (lw-audio-push (sb-sys:vector-sap buffer) bytes))
                (warn "SDL could not queue the audio block.")
                (return)))))
+
+(defun window-event-names (mask)
+  (loop for name across #("focus lost" "focus gained" "minimized" "restored"
+                          "occluded" "exposed" "resized" "display changed")
+        for bit from 0
+        when (logbitp bit mask) collect name))
+
+(defun report-nearby-window-events (frame samples)
+  ;; SDL can deliver events from a stalled swap on the next poll.
+  (loop for adjacent from (1- frame) to (1+ frame)
+        for sample = (find adjacent samples :key #'frame-sample-frame)
+        for events = (and sample (window-event-names (frame-sample-window-events sample)))
+        when events do (format t "  SDL window events on frame ~D: ~{~A~^, ~}~%" adjacent events)))
 
 (defun print-frame-times (samples count vsync)
   (format t "Pacing: ~A.~%~D post-warm-up frames (latest ~D retained). Times in ms.~%"
@@ -132,7 +147,8 @@
                     (milliseconds (frame-sample-swap sample))
                     (milliseconds (frame-sample-pacing sample))
                     (frame-sample-collections sample)
-                    (milliseconds (frame-sample-gc-cpu sample)))))))))
+                    (milliseconds (frame-sample-gc-cpu sample)))
+            (report-nearby-window-events (frame-sample-frame sample) retained)))))))
 
 (defun advance-smoke-encounter (game frame)
   ;; Exercise the same gameplay entry point as live input.
@@ -193,6 +209,7 @@
                      (frame-sample-draw sample) (- drawn mixed)
                      (frame-sample-swap sample) (- presented drawn)
                      (frame-sample-pacing sample) (if vsync 0 (- finished presented))
+                     (frame-sample-window-events sample) (lw-window-events)
                      (frame-sample-collections sample) (- (aref gc-count 0) collections-start)
                      (frame-sample-gc-cpu sample)
                      (* (- sb-ext:*gc-run-time* gc-start)
@@ -226,9 +243,15 @@
     (apply #'play (rest sb-ext:*posix-argv*))))
 
 (defun play (&rest arguments)
-  (unless (every (lambda (argument) (member argument '("--smoke" "--timing" "--no-vsync") :test #'equal))
+  (unless (every (lambda (argument) (member argument '("--smoke" "--timing" "--vsync" "--no-vsync") :test #'equal))
                  arguments)
-    (error "Usage: sbcl --script launch.lisp [--smoke] [--timing] [--no-vsync]"))
+    (error "Usage: sbcl --script launch.lisp [--smoke] [--timing] [--vsync | --no-vsync]"))
+  (when (and (member "--vsync" arguments :test #'equal)
+             (member "--no-vsync" arguments :test #'equal))
+    (error "Choose either --vsync or --no-vsync."))
+  (when (and (member "--smoke" arguments :test #'equal)
+             (member "--vsync" arguments :test #'equal))
+    (error "Offscreen smoke checks require software pacing for the audio clock."))
   (let* ((smoke (member "--smoke" arguments :test #'equal))
          (timing (or smoke (member "--timing" arguments :test #'equal)))
          (library (or *native-library*
@@ -237,8 +260,11 @@
     (sb-alien:load-shared-object library)
     ;; Native graphics drivers assume the default C floating-point environment.
     (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
-      (let* ((requested-interval (if (or smoke (member "--no-vsync" arguments :test #'equal))
-                                     0 1))
+      (let* ((requested-interval (if (member "--vsync" arguments :test #'equal) 1 0))
              (platform (lw-open (if smoke 1 0) requested-interval)))
         (when (zerop platform) (error "Unable to start Low Water."))
-        (unwind-protect (desktop-loop smoke timing (= platform 2)) (lw-close))))))
+        (unwind-protect
+             (progn
+               (when timing (lw-print-graphics-info))
+               (desktop-loop smoke timing (= platform 2)))
+          (lw-close))))))

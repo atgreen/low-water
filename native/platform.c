@@ -11,6 +11,7 @@ static GLuint program, vao;
 static GLint eye, right_axis, up_axis, look_axis, aspect, center, size, color;
 static int width, height;
 static float mouse_x, mouse_y;
+static unsigned int window_events;
 
 static const char *vertex_source =
     "#version 330 core\n"
@@ -143,12 +144,6 @@ int lw_open(int smoke, int requested_interval) {
         fprintf(stderr, "Low Water audio unavailable: %s\n", SDL_GetError());
         if (smoke) goto failure;
     }
-    if (smoke) {
-        printf("SDL %s / %s, OpenGL %s, %s\n", SDL_GetCurrentVideoDriver(),
-               SDL_GetCurrentAudioDriver(), glGetString(GL_VERSION),
-               glGetString(GL_RENDERER));
-        fflush(stdout);
-    }
     return swap_interval == 0 ? 1 : 2;
 failure:
     fprintf(stderr, "Low Water platform initialization failed: %s\n", SDL_GetError());
@@ -156,11 +151,43 @@ failure:
     return 0;
 }
 
+void lw_print_graphics_info(void) {
+    const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+    int pixel_width = 0, pixel_height = 0;
+    SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
+    printf("SDL video driver: %s, window: %dx%d", SDL_GetCurrentVideoDriver(),
+           pixel_width, pixel_height);
+    if (mode && mode->refresh_rate > 0.0f) printf(", desktop: %.2f Hz", mode->refresh_rate);
+    printf("\nOpenGL: %s, renderer: %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
+    fflush(stdout);
+}
+
+/* Bit order matches WINDOW-EVENT-NAMES in the timing report. */
+static unsigned int window_event_bit(Uint32 type) {
+    switch (type) {
+    case SDL_EVENT_WINDOW_FOCUS_LOST: return 1u << 0;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED: return 1u << 1;
+    case SDL_EVENT_WINDOW_MINIMIZED: return 1u << 2;
+    case SDL_EVENT_WINDOW_RESTORED: return 1u << 3;
+    case SDL_EVENT_WINDOW_OCCLUDED: return 1u << 4;
+    case SDL_EVENT_WINDOW_EXPOSED: return 1u << 5;
+    case SDL_EVENT_WINDOW_RESIZED:
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: return 1u << 6;
+    case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+    case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: return 1u << 7;
+    default: return 0;
+    }
+}
+
+unsigned int lw_window_events(void) { return window_events; }
+
 int lw_poll(void) {
     SDL_Event event;
     int input = 0;
     mouse_x = mouse_y = 0.0f;
+    window_events = 0;
     while (SDL_PollEvent(&event)) {
+        window_events |= window_event_bit(event.type);
         if (event.type == SDL_EVENT_QUIT) input |= 128;
         if (event.type == SDL_EVENT_MOUSE_MOTION) {
             mouse_x += event.motion.xrel;
