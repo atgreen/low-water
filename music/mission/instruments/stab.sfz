@@ -1,5 +1,0 @@
-// Gated power-chord stabs.
-<group> amp_veltrack=60
-<region> sample=*saw oscillator_multi=5 oscillator_detune=18 width=100
- fil_type=lpf_2p cutoff=700 resonance=2 fileg_decay=0.14 fileg_sustain=20 fileg_depth=2000
- ampeg_attack=0.003 ampeg_decay=0.15 ampeg_sustain=50 ampeg_release=0.07 volume=-17

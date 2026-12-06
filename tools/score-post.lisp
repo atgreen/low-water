@@ -186,7 +186,7 @@ notes would otherwise not line up across the loop point."
 
 (defun main (render-dir out-dir)
   (let ((render (uiop-dir render-dir)) (out (uiop-dir out-dir)) (report nil))
-    ;; Mission: 16 bars of 4 beats at 100 BPM, rendered twice.
+    ;; Mission: 16 bars of 4 beats at 90 BPM, rendered twice.
     (let ((stems (list (cons "explore" nil) (cons "tension" nil) (cons "combat" nil))))
       (dolist (path (directory (merge-pathnames "mission/*.wav" render)))
         (let* ((name (pathname-name path))
@@ -195,12 +195,12 @@ notes would otherwise not line up across the loop point."
           (unless group (error "Mission track ~A has no stem prefix" name))
           (multiple-value-bind (l r rate) (read-wav path)
             (assert (= rate +in-rate+))
+            (format t "  ~28A -> ~8A RMS ~6,1F dB  peak ~6,1F dB~%" name (car group) (rms-db l r) (db (peak l r)))
             (if (cdr group)
                 (progn (add-into (first (cdr group)) l) (add-into (second (cdr group)) r))
-                (setf (cdr group) (list l r))))
-          (format t "  mixed ~A into ~A~%" name (car group))))
+                (setf (cdr group) (list l r))))))
       (let ((cut (loop for (name l r) in (mapcar (lambda (g) (list* (car g) (cdr g))) stems)
-                       collect (multiple-value-bind (a b) (loop-cue l r 64 26460 28800) (list name a b)))))
+                       collect (multiple-value-bind (a b) (loop-cue l r 64 29400 32000) (list name a b)))))
         (let* ((sum-l (make-array (length (second (first cut))) :element-type 'single-float :initial-element 0.0))
                (sum-r (make-array (length sum-l) :element-type 'single-float :initial-element 0.0)))
           (dolist (c cut) (add-into sum-l (second c)) (add-into sum-r (third c)))
@@ -212,14 +212,14 @@ notes would otherwise not line up across the loop point."
               (push (list (format nil "mission ~A" (first c)) (second c) (third c)) report))
             (scale! gain sum-l sum-r)
             (push (list "mission full mix" sum-l sum-r) report)))))
-    ;; Title: 16 bars at 80 BPM, rendered twice.
+    ;; Title: 16 bars at 72 BPM, rendered twice.
     (multiple-value-bind (l r) (read-wav (merge-pathnames "title.wav" render))
-      (multiple-value-bind (a b) (loop-cue l r 64 33075 36000)
+      (multiple-value-bind (a b) (loop-cue l r 64 36750 40000)
         (scale! (/ 0.8 (peak a b)) a b)
         (write-wav (merge-pathnames "title.wav" out) a b)
         (push (list "title" a b) report)))
     ;; Stingers: one-shots with a short fade at the end.
-    (loop for (name seconds fade target) in '(("victory" 10.0 1.8 0.88) ("defeat" 4.2 1.2 0.8))
+    (loop for (name seconds fade target) in '(("victory" 10.5 1.8 0.88) ("defeat" 4.6 1.2 0.8))
           do (multiple-value-bind (l r) (read-wav (merge-pathnames (format nil "~A.wav" name) render))
                (let* ((frames (round (* seconds +out-rate+)))
                       (a (resample l 0 frames)) (b (resample r 0 frames)))

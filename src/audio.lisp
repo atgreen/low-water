@@ -12,7 +12,7 @@
 ;;; Timing
 
 (defconstant +sample-rate+ 48000)
-(defconstant +beat-length+ 28800 "Samples per beat of the mission cue (100 BPM).")
+(defconstant +beat-length+ 32000 "Samples per beat of the mission cue (90 BPM).")
 (defconstant +bar-length+ (* 4 +beat-length+))
 (defconstant +mission-bars+ 16)
 (defconstant +phrase-length+ (* +mission-bars+ +bar-length+) "Mission loop length in frames.")

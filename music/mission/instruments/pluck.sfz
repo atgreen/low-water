@@ -1,7 +1,0 @@
-// Plucked arpeggio: saw with a fast-closing filter, triangle shimmer above.
-<group> amp_veltrack=65
-<region> sample=*saw oscillator_multi=2 oscillator_detune=7 width=60
- fil_type=lpf_2p cutoff=480 resonance=2.5 fil_keytrack=100
- fileg_decay=0.22 fileg_sustain=0 fileg_depth=3200 fileg_release=0.2
- ampeg_attack=0.001 ampeg_decay=1.0 ampeg_sustain=0 ampeg_release=0.45 volume=-10
-<region> sample=*triangle transpose=12 ampeg_attack=0.001 ampeg_decay=0.35 ampeg_sustain=0 ampeg_release=0.2 volume=-21

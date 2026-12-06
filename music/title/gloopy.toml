@@ -1,7 +1,7 @@
 format = "gloopy-composition"
 version = 1
 title = "Low Water - Title"
-bpm = 80
+bpm = 72
 ts_num = 4
 ts_den = 4
 swing = 0.5
@@ -11,36 +11,48 @@ id = "title-storm"
 file = "tracks/title-storm.toml"
 
 [[tracks]]
-id = "title-pad"
-file = "tracks/title-pad.toml"
+id = "title-celli"
+file = "tracks/title-celli.toml"
 
 [[tracks]]
-id = "title-sub"
-file = "tracks/title-sub.toml"
+id = "title-violas"
+file = "tracks/title-violas.toml"
 
 [[tracks]]
-id = "title-strings"
-file = "tracks/title-strings.toml"
+id = "title-violins"
+file = "tracks/title-violins.toml"
 
 [[tracks]]
-id = "title-flute"
-file = "tracks/title-flute.toml"
+id = "title-basses"
+file = "tracks/title-basses.toml"
 
 [[tracks]]
-id = "title-lead"
-file = "tracks/title-lead.toml"
+id = "title-solo"
+file = "tracks/title-solo.toml"
 
 [[tracks]]
-id = "title-bell"
-file = "tracks/title-bell.toml"
+id = "title-horns"
+file = "tracks/title-horns.toml"
 
 [[tracks]]
-id = "title-arp"
-file = "tracks/title-arp.toml"
+id = "title-high"
+file = "tracks/title-high.toml"
 
 [[tracks]]
-id = "title-drums"
-file = "tracks/title-drums.toml"
+id = "title-harp"
+file = "tracks/title-harp.toml"
+
+[[tracks]]
+id = "title-timpani"
+file = "tracks/title-timpani.toml"
+
+[[tracks]]
+id = "title-percussion"
+file = "tracks/title-percussion.toml"
+
+[[tracks]]
+id = "title-glock"
+file = "tracks/title-glock.toml"
 
 [mixer]
 file = "mixer/inserts.toml"

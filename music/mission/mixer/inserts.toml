@@ -8,7 +8,7 @@ solo = false
 
 [[inserts]]
 id = "ins-1"
-name = "explore-pad"
+name = "explore-celli"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -16,7 +16,7 @@ solo = false
 
 [[inserts]]
 id = "ins-2"
-name = "explore-sub"
+name = "explore-violas"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -24,7 +24,7 @@ solo = false
 
 [[inserts]]
 id = "ins-3"
-name = "explore-arp"
+name = "explore-violins"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -32,7 +32,7 @@ solo = false
 
 [[inserts]]
 id = "ins-4"
-name = "explore-bell"
+name = "explore-basses"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -40,7 +40,7 @@ solo = false
 
 [[inserts]]
 id = "ins-5"
-name = "explore-metal"
+name = "explore-harp"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -48,7 +48,7 @@ solo = false
 
 [[inserts]]
 id = "ins-6"
-name = "tension-pulse"
+name = "explore-clarinet"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -56,7 +56,7 @@ solo = false
 
 [[inserts]]
 id = "ins-7"
-name = "tension-hats"
+name = "explore-flute"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -64,7 +64,7 @@ solo = false
 
 [[inserts]]
 id = "ins-8"
-name = "tension-heart"
+name = "explore-glock"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -72,7 +72,7 @@ solo = false
 
 [[inserts]]
 id = "ins-9"
-name = "tension-swell"
+name = "explore-cymbal"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -80,7 +80,7 @@ solo = false
 
 [[inserts]]
 id = "ins-10"
-name = "tension-fx"
+name = "tension-celli"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -88,7 +88,7 @@ solo = false
 
 [[inserts]]
 id = "ins-11"
-name = "combat-drums"
+name = "tension-basses"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -96,7 +96,7 @@ solo = false
 
 [[inserts]]
 id = "ins-12"
-name = "combat-metal"
+name = "tension-violas"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -104,7 +104,7 @@ solo = false
 
 [[inserts]]
 id = "ins-13"
-name = "combat-bass"
+name = "tension-timpani"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -112,7 +112,7 @@ solo = false
 
 [[inserts]]
 id = "ins-14"
-name = "combat-stabs"
+name = "tension-horns"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -120,7 +120,7 @@ solo = false
 
 [[inserts]]
 id = "ins-15"
-name = "combat-lead"
+name = "tension-cymbal"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -128,7 +128,63 @@ solo = false
 
 [[inserts]]
 id = "ins-16"
-name = "combat-bell"
+name = "combat-violins"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-17"
+name = "combat-horns"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-18"
+name = "combat-trumpets"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-19"
+name = "combat-strings"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-20"
+name = "combat-lowbrass"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-21"
+name = "combat-tuba"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-22"
+name = "combat-timpani"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-23"
+name = "combat-percussion"
 volume = 1.0
 pan = 0.0
 mute = false

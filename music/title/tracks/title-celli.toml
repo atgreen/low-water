@@ -1,0 +1,23 @@
+id = "title-celli"
+name = "title-celli"
+type = 0
+default_pitch = 60
+volume = 0.720
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-2"
+
+[generator]
+type = "sfz"
+path = "../sfz/celli-sus.sfz"
+
+[[clips]]
+id = "title-celli"
+name = "title-celli"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/title-celli/title-celli.notes"

@@ -1,12 +1,9 @@
 [[effects]]
 insert = 1
 slot = 0
-type = "Chorus"
+type = "Gain"
 bypassed = false
-"Rate" = 0.2500
-"Sync bt" = 0.0000
-"Depth" = 4.0000
-"Mix" = 0.3500
+"Gain dB" = -3.0000
 
 [[effects]]
 insert = 1
@@ -14,220 +11,358 @@ slot = 1
 type = "Reverb"
 bypassed = false
 "Room" = 0.9000
-"Damp" = 0.4500
+"Damp" = 0.5000
+"Wet" = 0.3500
+
+[[effects]]
+insert = 2
+slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = -1.0000
+
+[[effects]]
+insert = 2
+slot = 1
+type = "Reverb"
+bypassed = false
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.3500
+
+[[effects]]
+insert = 3
+slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = 11.5000
+
+[[effects]]
+insert = 3
+slot = 1
+type = "Reverb"
+bypassed = false
+"Room" = 0.9000
+"Damp" = 0.5000
 "Wet" = 0.3800
 
 [[effects]]
-insert = 3
+insert = 4
 slot = 0
-type = "Delay"
+type = "Gain"
 bypassed = false
-"Time ms" = 300.0000
-"Sync bt" = 0.7500
-"Feedbk" = 0.4200
-"Mix" = 0.3200
+"Gain dB" = 15.0000
 
 [[effects]]
-insert = 3
+insert = 4
 slot = 1
 type = "Reverb"
 bypassed = false
-"Room" = 0.8800
-"Damp" = 0.4500
+"Room" = 0.9000
+"Damp" = 0.5000
 "Wet" = 0.3000
-
-[[effects]]
-insert = 4
-slot = 0
-type = "Delay"
-bypassed = false
-"Time ms" = 300.0000
-"Sync bt" = 0.7500
-"Feedbk" = 0.4500
-"Mix" = 0.3000
-
-[[effects]]
-insert = 4
-slot = 1
-type = "Reverb"
-bypassed = false
-"Room" = 0.9200
-"Damp" = 0.4500
-"Wet" = 0.4200
 
 [[effects]]
 insert = 5
 slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = 14.0000
+
+[[effects]]
+insert = 5
+slot = 1
 type = "Reverb"
 bypassed = false
-"Room" = 0.9300
-"Damp" = 0.6000
-"Wet" = 0.6000
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.4000
 
 [[effects]]
 insert = 6
 slot = 0
-type = "Delay"
+type = "Gain"
 bypassed = false
-"Time ms" = 300.0000
-"Sync bt" = 0.5000
-"Feedbk" = 0.2000
-"Mix" = 0.1200
+"Gain dB" = 7.0000
 
 [[effects]]
 insert = 6
 slot = 1
 type = "Reverb"
 bypassed = false
-"Room" = 0.7000
-"Damp" = 0.4500
-"Wet" = 0.1800
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.4000
 
 [[effects]]
 insert = 7
 slot = 0
-type = "Delay"
+type = "Gain"
 bypassed = false
-"Time ms" = 300.0000
-"Sync bt" = 0.5000
-"Feedbk" = 0.2500
-"Mix" = 0.1200
+"Gain dB" = 8.5000
 
 [[effects]]
 insert = 7
 slot = 1
 type = "Reverb"
 bypassed = false
-"Room" = 0.7500
-"Damp" = 0.4500
-"Wet" = 0.2000
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.4200
 
 [[effects]]
 insert = 8
 slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = 14.0000
+
+[[effects]]
+insert = 8
+slot = 1
 type = "Reverb"
 bypassed = false
-"Room" = 0.7000
-"Damp" = 0.4500
-"Wet" = 0.1500
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.5000
 
 [[effects]]
 insert = 9
 slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = 4.0000
+
+[[effects]]
+insert = 9
+slot = 1
 type = "Reverb"
 bypassed = false
 "Room" = 0.9000
-"Damp" = 0.4500
+"Damp" = 0.5000
 "Wet" = 0.4000
 
 [[effects]]
 insert = 10
 slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = 0.0000
+
+[[effects]]
+insert = 10
+slot = 1
 type = "Reverb"
 bypassed = false
-"Room" = 0.8800
-"Damp" = 0.4500
-"Wet" = 0.3500
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.2500
 
 [[effects]]
 insert = 11
 slot = 0
-type = "Waveshaper"
+type = "Gain"
 bypassed = false
-"Drive" = 2.2000
-"Mix" = 0.2500
+"Gain dB" = 8.5000
 
 [[effects]]
 insert = 11
 slot = 1
-type = "Compressor"
-bypassed = false
-"Thresh dB" = -14.0000
-"Ratio" = 3.0000
-"Attack ms" = 8.0000
-"Release ms" = 120.0000
-"Makeup dB" = 0.0000
-
-[[effects]]
-insert = 11
-slot = 2
 type = "Reverb"
 bypassed = false
-"Room" = 0.6000
-"Damp" = 0.4500
-"Wet" = 0.1200
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.2200
 
 [[effects]]
 insert = 12
 slot = 0
-type = "Delay"
+type = "Gain"
 bypassed = false
-"Time ms" = 300.0000
-"Sync bt" = 0.7500
-"Feedbk" = 0.3000
-"Mix" = 0.1800
+"Gain dB" = -9.5000
 
 [[effects]]
 insert = 12
 slot = 1
 type = "Reverb"
 bypassed = false
-"Room" = 0.8500
-"Damp" = 0.4500
-"Wet" = 0.3200
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.3000
 
 [[effects]]
 insert = 13
 slot = 0
-type = "Waveshaper"
+type = "Gain"
 bypassed = false
-"Drive" = 3.0000
-"Mix" = 0.3000
+"Gain dB" = 4.5000
+
+[[effects]]
+insert = 13
+slot = 1
+type = "Reverb"
+bypassed = false
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.2500
 
 [[effects]]
 insert = 14
 slot = 0
-type = "Chorus"
+type = "Gain"
 bypassed = false
-"Rate" = 0.2500
-"Sync bt" = 0.0000
-"Depth" = 4.0000
-"Mix" = 0.2500
+"Gain dB" = -5.0000
 
 [[effects]]
 insert = 14
 slot = 1
 type = "Reverb"
 bypassed = false
-"Room" = 0.7500
-"Damp" = 0.4500
-"Wet" = 0.2000
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.3500
 
 [[effects]]
 insert = 15
 slot = 0
-type = "Delay"
+type = "Gain"
 bypassed = false
-"Time ms" = 300.0000
-"Sync bt" = 0.7500
-"Feedbk" = 0.3300
-"Mix" = 0.2000
+"Gain dB" = -5.0000
 
 [[effects]]
 insert = 15
 slot = 1
 type = "Reverb"
 bypassed = false
-"Room" = 0.8500
-"Damp" = 0.4500
-"Wet" = 0.2400
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.3500
 
 [[effects]]
 insert = 16
 slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = 0.0000
+
+[[effects]]
+insert = 16
+slot = 1
 type = "Reverb"
 bypassed = false
 "Room" = 0.9000
-"Damp" = 0.4500
-"Wet" = 0.3500
+"Damp" = 0.5000
+"Wet" = 0.2500
+
+[[effects]]
+insert = 17
+slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = -6.0000
+
+[[effects]]
+insert = 17
+slot = 1
+type = "Reverb"
+bypassed = false
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.3000
+
+[[effects]]
+insert = 18
+slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = -16.0000
+
+[[effects]]
+insert = 18
+slot = 1
+type = "Reverb"
+bypassed = false
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.3000
+
+[[effects]]
+insert = 19
+slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = 1.5000
+
+[[effects]]
+insert = 19
+slot = 1
+type = "Reverb"
+bypassed = false
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.3200
+
+[[effects]]
+insert = 20
+slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = 7.0000
+
+[[effects]]
+insert = 20
+slot = 1
+type = "Reverb"
+bypassed = false
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.2800
+
+[[effects]]
+insert = 21
+slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = 10.0000
+
+[[effects]]
+insert = 21
+slot = 1
+type = "Reverb"
+bypassed = false
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.2500
+
+[[effects]]
+insert = 22
+slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = 4.5000
+
+[[effects]]
+insert = 22
+slot = 1
+type = "Reverb"
+bypassed = false
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.2500
+
+[[effects]]
+insert = 23
+slot = 0
+type = "Gain"
+bypassed = false
+"Gain dB" = -3.0000
+
+[[effects]]
+insert = 23
+slot = 1
+type = "Reverb"
+bypassed = false
+"Room" = 0.9000
+"Damp" = 0.5000
+"Wet" = 0.3000
 

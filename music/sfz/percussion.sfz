@@ -1,0 +1,61 @@
+// Orchestral percussion from VSCO 2 CE (CC0).
+// 36 bass drum, 38 snare, 40 snare roll, 49 crash, 51 suspended cymbal, 52 gong,
+// 55/56/57 suspended cymbal crescendo (long/medium/short), 60 anvil, 61 brake drum.
+
+<group> loop_mode=one_shot pitch_keytrack=0 amp_veltrack=85 ampeg_release=1.5
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v1_rr1_Sum.wav key=36 pitch_keycenter=36 lovel=1 hivel=18 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v1_rr2_Sum.wav key=36 pitch_keycenter=36 lovel=1 hivel=18 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v2_rr1_Sum.wav key=36 pitch_keycenter=36 lovel=19 hivel=36 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v2_rr2_Sum.wav key=36 pitch_keycenter=36 lovel=19 hivel=36 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v3_rr1_Sum.wav key=36 pitch_keycenter=36 lovel=37 hivel=54 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v3_rr2_Sum.wav key=36 pitch_keycenter=36 lovel=37 hivel=54 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v4_rr1_Sum.wav key=36 pitch_keycenter=36 lovel=55 hivel=72 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v4_rr2_Sum.wav key=36 pitch_keycenter=36 lovel=55 hivel=72 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v5_rr1_Sum.wav key=36 pitch_keycenter=36 lovel=73 hivel=90 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v5_rr2_Sum.wav key=36 pitch_keycenter=36 lovel=73 hivel=90 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v6_rr1_Sum.wav key=36 pitch_keycenter=36 lovel=91 hivel=108 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v6_rr2_Sum.wav key=36 pitch_keycenter=36 lovel=91 hivel=108 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v7_rr1_Sum.wav key=36 pitch_keycenter=36 lovel=109 hivel=127 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/BDrumNewhit_v7_rr2_Sum.wav key=36 pitch_keycenter=36 lovel=109 hivel=127 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/Snare2-HitSN_v1_rr1_Sum.wav key=38 pitch_keycenter=38 lovel=1 hivel=25 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/Snare2-HitSN_v1_rr2_Sum.wav key=38 pitch_keycenter=38 lovel=1 hivel=25 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/Snare2-HitSN_v3_rr1_Sum.wav key=38 pitch_keycenter=38 lovel=26 hivel=50 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/Snare2-HitSN_v3_rr2_Sum.wav key=38 pitch_keycenter=38 lovel=26 hivel=50 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/Snare2-HitSN_v5_rr1_Sum.wav key=38 pitch_keycenter=38 lovel=51 hivel=76 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/Snare2-HitSN_v5_rr2_Sum.wav key=38 pitch_keycenter=38 lovel=51 hivel=76 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/Snare2-HitSN_v7_rr1_Sum.wav key=38 pitch_keycenter=38 lovel=77 hivel=101 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/Snare2-HitSN_v7_rr2_Sum.wav key=38 pitch_keycenter=38 lovel=77 hivel=101 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/Snare2-HitSN_v9_rr1_Sum.wav key=38 pitch_keycenter=38 lovel=102 hivel=127 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/Snare2-HitSN_v9_rr2_Sum.wav key=38 pitch_keycenter=38 lovel=102 hivel=127 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/Snare2-rollSN_v1_rr1_Sum.wav key=40 pitch_keycenter=40 lovel=1 hivel=42
+<region> sample=VSCO-2-CE/Percussion/Snare2-rollSN_v3_rr1_Sum.wav key=40 pitch_keycenter=40 lovel=43 hivel=84
+<region> sample=VSCO-2-CE/Percussion/Snare2-rollSN_v5_rr1_Sum.wav key=40 pitch_keycenter=40 lovel=85 hivel=127
+<region> sample=VSCO-2-CE/Percussion/cymbal-crash1_pp_rr1.wav key=49 pitch_keycenter=49 lovel=1 hivel=31 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/cymbal-crash1_pp_rr2.wav key=49 pitch_keycenter=49 lovel=1 hivel=31 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/cymbal-crash1_mp_rr1.wav key=49 pitch_keycenter=49 lovel=32 hivel=63 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/cymbal-crash1_mp_rr2.wav key=49 pitch_keycenter=49 lovel=32 hivel=63 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/cymbal-crash1_mf_rr1.wav key=49 pitch_keycenter=49 lovel=64 hivel=95 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/cymbal-crash1_mf_rr2.wav key=49 pitch_keycenter=49 lovel=64 hivel=95 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/cymbal-crash1_ff_rr1.wav key=49 pitch_keycenter=49 lovel=96 hivel=127 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/cymbal-crash1_ff_rr2.wav key=49 pitch_keycenter=49 lovel=96 hivel=127 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/susCymb1-hit_pp_rr1.wav key=51 pitch_keycenter=51 lovel=1 hivel=31 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/susCymb1-hit_pp_rr2.wav key=51 pitch_keycenter=51 lovel=1 hivel=31 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/susCymb1-hit_mp_rr1.wav key=51 pitch_keycenter=51 lovel=32 hivel=63 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/susCymb1-hit_mp_rr2.wav key=51 pitch_keycenter=51 lovel=32 hivel=63 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/susCymb1-hit_f_rr1.wav key=51 pitch_keycenter=51 lovel=64 hivel=95 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/susCymb1-hit_f_rr2.wav key=51 pitch_keycenter=51 lovel=64 hivel=95 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/susCymb1-hit_fff_rr1.wav key=51 pitch_keycenter=51 lovel=96 hivel=127 seq_length=2 seq_position=1
+<region> sample=VSCO-2-CE/Percussion/susCymb1-hit_fff_rr2.wav key=51 pitch_keycenter=51 lovel=96 hivel=127 seq_length=2 seq_position=2
+<region> sample=VSCO-2-CE/Percussion/gongHit_p.wav key=52 pitch_keycenter=52 lovel=1 hivel=31
+<region> sample=VSCO-2-CE/Percussion/gongHit_mf.wav key=52 pitch_keycenter=52 lovel=32 hivel=63
+<region> sample=VSCO-2-CE/Percussion/gongHit_f.wav key=52 pitch_keycenter=52 lovel=64 hivel=95
+<region> sample=VSCO-2-CE/Percussion/gongHit_fff.wav key=52 pitch_keycenter=52 lovel=96 hivel=127
+<region> sample=VSCO-2-CE/Percussion/susCymb1-cresc-Long_v1.wav key=55 pitch_keycenter=55 lovel=1 hivel=127
+<region> sample=VSCO-2-CE/Percussion/susCymb1-cresc-Median_v1.wav key=56 pitch_keycenter=56 lovel=1 hivel=127
+<region> sample=VSCO-2-CE/Percussion/susCymb1-cresc-Short_v1.wav key=57 pitch_keycenter=57 lovel=1 hivel=127
+<region> sample=VSCO-2-CE/Percussion/Anvil_Hit1_v1_Sum.wav key=60 pitch_keycenter=60 lovel=1 hivel=42
+<region> sample=VSCO-2-CE/Percussion/Anvil_Hit1_v2_Sum.wav key=60 pitch_keycenter=60 lovel=43 hivel=84
+<region> sample=VSCO-2-CE/Percussion/Anvil_Hit1_v3_Sum.wav key=60 pitch_keycenter=60 lovel=85 hivel=127
+<region> sample=VSCO-2-CE/Percussion/BrakeDrum1_Hammer_v1_Sum.wav key=61 pitch_keycenter=61 lovel=1 hivel=42
+<region> sample=VSCO-2-CE/Percussion/BrakeDrum1_Hammer_v2_Sum.wav key=61 pitch_keycenter=61 lovel=43 hivel=84
+<region> sample=VSCO-2-CE/Percussion/BrakeDrum1_Hammer_v3_Sum.wav key=61 pitch_keycenter=61 lovel=85 hivel=127

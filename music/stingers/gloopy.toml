@@ -1,46 +1,66 @@
 format = "gloopy-composition"
 version = 1
 title = "Low Water - Stingers"
-bpm = 100
+bpm = 90
 ts_num = 4
 ts_den = 4
 swing = 0.5
-
-[[tracks]]
-id = "victory-pad"
-file = "tracks/victory-pad.toml"
 
 [[tracks]]
 id = "victory-strings"
 file = "tracks/victory-strings.toml"
 
 [[tracks]]
-id = "victory-bass"
-file = "tracks/victory-bass.toml"
+id = "victory-low"
+file = "tracks/victory-low.toml"
 
 [[tracks]]
-id = "victory-lead"
-file = "tracks/victory-lead.toml"
+id = "victory-basses"
+file = "tracks/victory-basses.toml"
 
 [[tracks]]
-id = "victory-bell"
-file = "tracks/victory-bell.toml"
+id = "victory-trumpets"
+file = "tracks/victory-trumpets.toml"
 
 [[tracks]]
-id = "victory-drums"
-file = "tracks/victory-drums.toml"
+id = "victory-horns"
+file = "tracks/victory-horns.toml"
 
 [[tracks]]
-id = "defeat-pad"
-file = "tracks/defeat-pad.toml"
+id = "victory-trombones"
+file = "tracks/victory-trombones.toml"
 
 [[tracks]]
-id = "defeat-bell"
-file = "tracks/defeat-bell.toml"
+id = "victory-harp"
+file = "tracks/victory-harp.toml"
 
 [[tracks]]
-id = "defeat-drums"
-file = "tracks/defeat-drums.toml"
+id = "victory-timpani"
+file = "tracks/victory-timpani.toml"
+
+[[tracks]]
+id = "victory-percussion"
+file = "tracks/victory-percussion.toml"
+
+[[tracks]]
+id = "defeat-celli"
+file = "tracks/defeat-celli.toml"
+
+[[tracks]]
+id = "defeat-basses"
+file = "tracks/defeat-basses.toml"
+
+[[tracks]]
+id = "defeat-horns"
+file = "tracks/defeat-horns.toml"
+
+[[tracks]]
+id = "defeat-timpani"
+file = "tracks/defeat-timpani.toml"
+
+[[tracks]]
+id = "defeat-percussion"
+file = "tracks/defeat-percussion.toml"
 
 [mixer]
 file = "mixer/inserts.toml"

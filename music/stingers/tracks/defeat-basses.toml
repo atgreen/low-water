@@ -1,0 +1,23 @@
+id = "defeat-basses"
+name = "defeat-basses"
+type = 0
+default_pitch = 60
+volume = 0.750
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-11"
+
+[generator]
+type = "sfz"
+path = "../sfz/basses-sus.sfz"
+
+[[clips]]
+id = "defeat-basses"
+name = "defeat-basses"
+ctype = 0
+start = 0
+length = 32
+content_length = 32
+looped = true
+notes = "clips/defeat-basses/defeat-basses.notes"

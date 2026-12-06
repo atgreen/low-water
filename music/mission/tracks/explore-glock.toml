@@ -1,0 +1,23 @@
+id = "explore-glock"
+name = "explore-glock"
+type = 0
+default_pitch = 60
+volume = 0.350
+pan = 0.300
+mute = false
+solo = false
+mixer_insert = "ins-8"
+
+[generator]
+type = "sfz"
+path = "../sfz/glock.sfz"
+
+[[clips]]
+id = "explore-glock"
+name = "explore-glock"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/explore-glock/explore-glock.notes"

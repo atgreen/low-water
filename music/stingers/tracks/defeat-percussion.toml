@@ -1,0 +1,23 @@
+id = "defeat-percussion"
+name = "defeat-percussion"
+type = 0
+default_pitch = 60
+volume = 0.750
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-14"
+
+[generator]
+type = "sfz"
+path = "../sfz/percussion.sfz"
+
+[[clips]]
+id = "defeat-percussion"
+name = "defeat-percussion"
+ctype = 0
+start = 0
+length = 32
+content_length = 32
+looped = true
+notes = "clips/defeat-percussion/defeat-percussion.notes"

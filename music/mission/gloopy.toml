@@ -1,74 +1,102 @@
 format = "gloopy-composition"
 version = 1
 title = "Low Water - Mission"
-bpm = 100
+bpm = 90
 ts_num = 4
 ts_den = 4
 swing = 0.5
 
 [[tracks]]
-id = "explore-pad"
-file = "tracks/explore-pad.toml"
+id = "explore-celli"
+file = "tracks/explore-celli.toml"
 
 [[tracks]]
-id = "explore-sub"
-file = "tracks/explore-sub.toml"
+id = "explore-violas"
+file = "tracks/explore-violas.toml"
 
 [[tracks]]
-id = "explore-arp"
-file = "tracks/explore-arp.toml"
+id = "explore-violins"
+file = "tracks/explore-violins.toml"
 
 [[tracks]]
-id = "explore-bell"
-file = "tracks/explore-bell.toml"
+id = "explore-basses"
+file = "tracks/explore-basses.toml"
 
 [[tracks]]
-id = "explore-metal"
-file = "tracks/explore-metal.toml"
+id = "explore-harp"
+file = "tracks/explore-harp.toml"
 
 [[tracks]]
-id = "tension-pulse"
-file = "tracks/tension-pulse.toml"
+id = "explore-clarinet"
+file = "tracks/explore-clarinet.toml"
 
 [[tracks]]
-id = "tension-hats"
-file = "tracks/tension-hats.toml"
+id = "explore-flute"
+file = "tracks/explore-flute.toml"
 
 [[tracks]]
-id = "tension-heart"
-file = "tracks/tension-heart.toml"
+id = "explore-glock"
+file = "tracks/explore-glock.toml"
 
 [[tracks]]
-id = "tension-swell"
-file = "tracks/tension-swell.toml"
+id = "explore-cymbal"
+file = "tracks/explore-cymbal.toml"
 
 [[tracks]]
-id = "tension-fx"
-file = "tracks/tension-fx.toml"
+id = "tension-celli"
+file = "tracks/tension-celli.toml"
 
 [[tracks]]
-id = "combat-drums"
-file = "tracks/combat-drums.toml"
+id = "tension-basses"
+file = "tracks/tension-basses.toml"
 
 [[tracks]]
-id = "combat-metal"
-file = "tracks/combat-metal.toml"
+id = "tension-violas"
+file = "tracks/tension-violas.toml"
 
 [[tracks]]
-id = "combat-bass"
-file = "tracks/combat-bass.toml"
+id = "tension-timpani"
+file = "tracks/tension-timpani.toml"
 
 [[tracks]]
-id = "combat-stabs"
-file = "tracks/combat-stabs.toml"
+id = "tension-horns"
+file = "tracks/tension-horns.toml"
 
 [[tracks]]
-id = "combat-lead"
-file = "tracks/combat-lead.toml"
+id = "tension-cymbal"
+file = "tracks/tension-cymbal.toml"
 
 [[tracks]]
-id = "combat-bell"
-file = "tracks/combat-bell.toml"
+id = "combat-violins"
+file = "tracks/combat-violins.toml"
+
+[[tracks]]
+id = "combat-horns"
+file = "tracks/combat-horns.toml"
+
+[[tracks]]
+id = "combat-trumpets"
+file = "tracks/combat-trumpets.toml"
+
+[[tracks]]
+id = "combat-strings"
+file = "tracks/combat-strings.toml"
+
+[[tracks]]
+id = "combat-lowbrass"
+file = "tracks/combat-lowbrass.toml"
+
+[[tracks]]
+id = "combat-tuba"
+file = "tracks/combat-tuba.toml"
+
+[[tracks]]
+id = "combat-timpani"
+file = "tracks/combat-timpani.toml"
+
+[[tracks]]
+id = "combat-percussion"
+file = "tracks/combat-percussion.toml"
 
 [mixer]
 file = "mixer/inserts.toml"

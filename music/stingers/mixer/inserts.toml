@@ -8,14 +8,6 @@ solo = false
 
 [[inserts]]
 id = "ins-1"
-name = "victory-pad"
-volume = 1.0
-pan = 0.0
-mute = false
-solo = false
-
-[[inserts]]
-id = "ins-2"
 name = "victory-strings"
 volume = 1.0
 pan = 0.0
@@ -23,8 +15,16 @@ mute = false
 solo = false
 
 [[inserts]]
+id = "ins-2"
+name = "victory-low"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
 id = "ins-3"
-name = "victory-bass"
+name = "victory-basses"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -32,7 +32,7 @@ solo = false
 
 [[inserts]]
 id = "ins-4"
-name = "victory-lead"
+name = "victory-trumpets"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -40,7 +40,7 @@ solo = false
 
 [[inserts]]
 id = "ins-5"
-name = "victory-bell"
+name = "victory-horns"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -48,7 +48,7 @@ solo = false
 
 [[inserts]]
 id = "ins-6"
-name = "victory-drums"
+name = "victory-trombones"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -56,7 +56,7 @@ solo = false
 
 [[inserts]]
 id = "ins-7"
-name = "defeat-pad"
+name = "victory-harp"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -64,7 +64,7 @@ solo = false
 
 [[inserts]]
 id = "ins-8"
-name = "defeat-bell"
+name = "victory-timpani"
 volume = 1.0
 pan = 0.0
 mute = false
@@ -72,7 +72,47 @@ solo = false
 
 [[inserts]]
 id = "ins-9"
-name = "defeat-drums"
+name = "victory-percussion"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-10"
+name = "defeat-celli"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-11"
+name = "defeat-basses"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-12"
+name = "defeat-horns"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-13"
+name = "defeat-timpani"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-14"
+name = "defeat-percussion"
 volume = 1.0
 pan = 0.0
 mute = false

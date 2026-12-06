@@ -1,0 +1,23 @@
+id = "victory-percussion"
+name = "victory-percussion"
+type = 0
+default_pitch = 60
+volume = 0.750
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-9"
+
+[generator]
+type = "sfz"
+path = "../sfz/percussion.sfz"
+
+[[clips]]
+id = "victory-percussion"
+name = "victory-percussion"
+ctype = 0
+start = 0
+length = 32
+content_length = 32
+looped = true
+notes = "clips/victory-percussion/victory-percussion.notes"

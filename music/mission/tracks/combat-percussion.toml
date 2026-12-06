@@ -1,0 +1,23 @@
+id = "combat-percussion"
+name = "combat-percussion"
+type = 0
+default_pitch = 60
+volume = 0.800
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-23"
+
+[generator]
+type = "sfz"
+path = "../sfz/percussion.sfz"
+
+[[clips]]
+id = "combat-percussion"
+name = "combat-percussion"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/combat-percussion/combat-percussion.notes"

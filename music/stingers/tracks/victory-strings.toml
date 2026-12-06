@@ -2,15 +2,15 @@ id = "victory-strings"
 name = "victory-strings"
 type = 0
 default_pitch = 60
-volume = 0.500
+volume = 0.650
 pan = 0.000
 mute = false
 solo = false
-mixer_insert = "ins-2"
+mixer_insert = "ins-1"
 
 [generator]
 type = "sfz"
-path = "instruments/strings.sfz"
+path = "../sfz/violins-trem.sfz"
 
 [[clips]]
 id = "victory-strings"

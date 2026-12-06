@@ -1,0 +1,23 @@
+id = "explore-flute"
+name = "explore-flute"
+type = 0
+default_pitch = 60
+volume = 0.580
+pan = -0.100
+mute = false
+solo = false
+mixer_insert = "ins-7"
+
+[generator]
+type = "sfz"
+path = "../sfz/flute.sfz"
+
+[[clips]]
+id = "explore-flute"
+name = "explore-flute"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/explore-flute/explore-flute.notes"

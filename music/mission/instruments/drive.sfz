@@ -1,9 +1,0 @@
-// Combat bass: detuned saw growl with a plucked filter, sine sub and an FM bite.
-<group> amp_veltrack=60
-<region> sample=*saw oscillator_multi=3 oscillator_detune=12
- fil_type=lpf_2p cutoff=170 resonance=4 fil_veltrack=1200
- fileg_decay=0.09 fileg_sustain=12 fileg_depth=2900 fileg_release=0.05
- ampeg_attack=0.002 ampeg_decay=0.2 ampeg_sustain=60 ampeg_release=0.05 volume=-10
-<region> sample=*sine ampeg_attack=0.002 ampeg_sustain=100 ampeg_release=0.05 volume=-7
-<region> sample=*sine oscillator_mode=2 oscillator_ratio=1 oscillator_mod_depth=220
- ampeg_attack=0.001 ampeg_decay=0.12 ampeg_sustain=0 ampeg_release=0.03 volume=-15

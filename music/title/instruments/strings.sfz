@@ -1,7 +1,0 @@
-// Brighter ensemble pad for the high string layer.
-<group> amp_veltrack=50
-<region> sample=*saw oscillator_multi=5 oscillator_detune=14 width=100
- fil_type=lpf_2p cutoff=1100 resonance=1.5 fil_keytrack=60
- fileg_attack=2.0 fileg_sustain=70 fileg_depth=1500 fileg_release=2.0
- lfo01_freq=5.0 lfo01_delay=0.6 lfo01_fade=0.8 lfo01_pitch=8
- ampeg_attack=1.4 ampeg_sustain=100 ampeg_release=2.2 volume=-16

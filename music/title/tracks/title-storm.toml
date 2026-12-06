@@ -2,7 +2,7 @@ id = "title-storm"
 name = "title-storm"
 type = 0
 default_pitch = 60
-volume = 0.750
+volume = 0.700
 pan = 0.000
 mute = false
 solo = false
@@ -10,7 +10,7 @@ mixer_insert = "ins-1"
 
 [generator]
 type = "sfz"
-path = "instruments/storm.sfz"
+path = "../sfz/storm.sfz"
 
 [[clips]]
 id = "title-storm"

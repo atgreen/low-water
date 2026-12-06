@@ -1,0 +1,23 @@
+id = "victory-low"
+name = "victory-low"
+type = 0
+default_pitch = 60
+volume = 0.700
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-2"
+
+[generator]
+type = "sfz"
+path = "../sfz/celli-sus.sfz"
+
+[[clips]]
+id = "victory-low"
+name = "victory-low"
+ctype = 0
+start = 0
+length = 32
+content_length = 32
+looped = true
+notes = "clips/victory-low/victory-low.notes"

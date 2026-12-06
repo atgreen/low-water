@@ -1,0 +1,23 @@
+id = "title-glock"
+name = "title-glock"
+type = 0
+default_pitch = 60
+volume = 0.300
+pan = 0.300
+mute = false
+solo = false
+mixer_insert = "ins-12"
+
+[generator]
+type = "sfz"
+path = "../sfz/glock.sfz"
+
+[[clips]]
+id = "title-glock"
+name = "title-glock"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/title-glock/title-glock.notes"

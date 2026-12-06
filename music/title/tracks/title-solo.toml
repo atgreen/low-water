@@ -1,0 +1,23 @@
+id = "title-solo"
+name = "title-solo"
+type = 0
+default_pitch = 60
+volume = 0.780
+pan = -0.050
+mute = false
+solo = false
+mixer_insert = "ins-6"
+
+[generator]
+type = "sfz"
+path = "../sfz/solo-violin.sfz"
+
+[[clips]]
+id = "title-solo"
+name = "title-solo"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/title-solo/title-solo.notes"

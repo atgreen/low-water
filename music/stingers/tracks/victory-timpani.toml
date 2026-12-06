@@ -1,0 +1,23 @@
+id = "victory-timpani"
+name = "victory-timpani"
+type = 0
+default_pitch = 60
+volume = 0.800
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-8"
+
+[generator]
+type = "sfz"
+path = "../sfz/timpani.sfz"
+
+[[clips]]
+id = "victory-timpani"
+name = "victory-timpani"
+ctype = 0
+start = 0
+length = 32
+content_length = 32
+looped = true
+notes = "clips/victory-timpani/victory-timpani.notes"

@@ -1,0 +1,23 @@
+id = "combat-trumpets"
+name = "combat-trumpets"
+type = 0
+default_pitch = 60
+volume = 0.680
+pan = 0.150
+mute = false
+solo = false
+mixer_insert = "ins-18"
+
+[generator]
+type = "sfz"
+path = "../sfz/trumpet-sus.sfz"
+
+[[clips]]
+id = "combat-trumpets"
+name = "combat-trumpets"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/combat-trumpets/combat-trumpets.notes"

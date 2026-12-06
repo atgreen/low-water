@@ -1,0 +1,23 @@
+id = "tension-celli"
+name = "tension-celli"
+type = 0
+default_pitch = 60
+volume = 0.800
+pan = 0.200
+mute = false
+solo = false
+mixer_insert = "ins-10"
+
+[generator]
+type = "sfz"
+path = "../sfz/celli-spic.sfz"
+
+[[clips]]
+id = "tension-celli"
+name = "tension-celli"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/tension-celli/tension-celli.notes"
