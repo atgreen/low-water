@@ -1,8 +1,9 @@
 (asdf:defsystem "low-water"
-  :description "Low Water encounter prototype"
+  :description "Low Water: an original first-person shooter in Common Lisp"
   :serial t
   :components ((:file "src/game") (:file "src/audio")))
 
 (asdf:defsystem "low-water/desktop"
   :depends-on ("low-water")
-  :components ((:file "src/desktop")))
+  :serial t
+  :components ((:file "src/native") (:file "src/scene") (:file "src/hud") (:file "src/desktop")))

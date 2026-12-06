@@ -1,0 +1,347 @@
+(in-package #:low-water)
+
+;;; Heads-up display and full-screen menus. Coordinates here have their origin
+;;; at the top-left corner; the native layer's origin is bottom-left.
+
+(defvar *hud-width* 960)
+(defvar *hud-height* 540)
+
+(defparameter +white+ '(.93 .96 .98))
+(defparameter +teal+ '(.32 .96 .80))
+(defparameter +amber+ '(1.0 .72 .26))
+(defparameter +red+ '(1.0 .27 .22))
+(defparameter +dim+ '(.55 .63 .68))
+
+(defun hud-scale ()
+  (max 2 (round (min (/ *hud-height* 330) (/ *hud-width* 560)))))
+
+(defun rect (x top w h color &optional (alpha 1.0))
+  (destructuring-bind (r g b) color
+    (lw-hud-rect (float x 1.0) (float (- *hud-height* top h) 1.0) (float w 1.0) (float h 1.0)
+                 (float r 1.0) (float g 1.0) (float b 1.0) (float alpha 1.0))))
+
+(defun panel (x top w h &optional (alpha 0.62))
+  (lw-hud-gradient (float x 1.0) (float (- *hud-height* top h) 1.0) (float w 1.0) (float h 1.0)
+                   .01 .025 .035 (float alpha 1.0) .03 .06 .075 (float (* 0.8 alpha) 1.0)))
+
+(defun text-width (string scale)
+  (max 0 (- (* 6 scale (length string)) scale)))
+
+(defun text (x top scale string color &optional (alpha 1.0) (shadow t))
+  (destructuring-bind (r g b) color
+    (when shadow
+      (lw-hud-text (float (+ x (max 1 (floor scale 2))) 1.0)
+                   (float (- *hud-height* top (* 7 scale) (max 1 (floor scale 2))) 1.0)
+                   (float scale 1.0) string 0.0 0.0 0.0 (float (* 0.6 alpha) 1.0)))
+    (lw-hud-text (float x 1.0) (float (- *hud-height* top (* 7 scale)) 1.0) (float scale 1.0)
+                 string (float r 1.0) (float g 1.0) (float b 1.0) (float alpha 1.0))))
+
+(defun centered-text (top scale string color &optional (alpha 1.0))
+  (text (floor (- *hud-width* (text-width string scale)) 2) top scale string color alpha))
+
+(defun glow-text (x top scale string color alpha)
+  "Large text with a soft halo."
+  (destructuring-bind (r g b) color
+    (loop for (dx dy a) in '((-2 0 .10) (2 0 .10) (0 -2 .10) (0 2 .10) (-4 0 .05) (4 0 .05)
+                             (0 -4 .05) (0 4 .05))
+          do (lw-hud-text (float (+ x dx) 1.0) (float (- *hud-height* top (* 7 scale) dy) 1.0)
+                          (float scale 1.0) string (float r 1.0) (float g 1.0) (float b 1.0)
+                          (float (* a alpha) 1.0))))
+  (text x top scale string color alpha))
+
+;;; ------------------------------------------------------------- in-game
+
+(defun weapon-label (weapon)
+  (ecase weapon (:sidearm "SIDEARM") (:carbine "BURST CARBINE") (:scatter "SCATTERGUN")))
+
+(defun objective-text (game)
+  (let ((sector (current-sector game)))
+    (case (game-finale-phase game)
+      (:defend (if (threats-remain-p game) "CLEAR THE CONTROL DECK" "REACH THE RELAY"))
+      (:purge "SURGE PURGE - RELOAD AND PREPARE")
+      (:reserve "CLEAR THE RESERVE MACHINES")
+      (:ready "OPEN THE EVACUATION CHANNEL")
+      (otherwise
+       (cond ((game-gate-open game) (sector-approach sector))
+             ((next-breaker game)
+              (if (zerop (game-breakers-reset game))
+                  "RESET THE WEST BREAKER" "RESET THE EAST BREAKER"))
+             (t (sector-objective sector)))))))
+
+(defun prompt-text (game)
+  (let ((sector (current-sector game)))
+    (case (available-panel game)
+      (:gate (values (subseq (sector-prompt sector) 3) t))
+      (:breaker (values "RESET BREAKER" t))
+      (:gate-locked (values "RESET BOTH BREAKERS FIRST" nil))
+      (:evacuation (values (if (last-sector-p game) "OPEN CHANNEL" "ENTER NEXT SECTOR") t))
+      (:sealed (values (if (eq (game-finale-phase game) :purge)
+                           "WAIT FOR THE PURGE" "CONTROL LOCKED DURING ALERT")
+                       nil)))))
+
+(defun draw-crosshair (game)
+  (let* ((cx (floor *hud-width* 2)) (cy (floor *hud-height* 2))
+         (aim (game-aim game))
+         (gap (round (+ 4 (* 7 (- 1.0 aim)) (* 40 (game-flash-time game))
+                        (if (eq (game-weapon game) :scatter) 8 0))))
+         (alpha (- 0.9 (* 0.55 aim)))
+         (color (if (plusp (game-hit-time game)) +red+ +white+)))
+    (rect (- cx 1) (- cy 1) 2 2 color alpha)
+    (rect (+ cx gap) cy 8 1 color alpha)
+    (rect (- cx gap 8) cy 8 1 color alpha)
+    (rect cx (+ cy gap) 1 8 color alpha)
+    (rect cx (- cy gap 8) 1 8 color alpha)
+    (when (plusp (game-hit-time game))
+      ;; Hit marker.
+      (let ((k (/ (game-hit-time game) 0.12)))
+        (loop for i from 6 to 12
+              do (rect (+ cx i) (+ cy i) 2 2 +white+ k)
+                 (rect (- cx i 1) (+ cy i) 2 2 +white+ k)
+                 (rect (+ cx i) (- cy i 1) 2 2 +white+ k)
+                 (rect (- cx i 1) (- cy i 1) 2 2 +white+ k))))))
+
+(defun draw-direction-marker (game source-x source-z color alpha &optional (radius 90))
+  "A chevron on a ring around the crosshair pointing toward a world position."
+  (let* ((dx (- source-x (game-x game))) (dz (- source-z (game-z game)))
+         (yaw (game-yaw game))
+         (right (+ (* dx (cos yaw)) (* dz (sin yaw))))
+         (forward (+ (* dx (sin yaw)) (* dz (- (cos yaw)))))
+         (angle (atan right forward))
+         (cx (floor *hud-width* 2)) (cy (floor *hud-height* 2)))
+    (dotimes (i 5)
+      (let* ((a (+ angle (* 0.06 (- i 2))))
+             (r (- radius (* 3 (abs (- i 2)))))
+             (x (+ cx (* r (sin a)))) (y (- cy (* r (cos a)))))
+        (rect (- x 3) (- y 3) 6 6 color (* alpha (- 1.0 (* 0.15 (abs (- i 2))))))))))
+
+(defun draw-threat-cues (game)
+  ;; PRD: pair essential warnings with an accessible visual cue.
+  (dolist (machine (game-machines game))
+    (when (and (plusp (machine-health machine)) (game-gate-open game))
+      (let ((distance (sqrt (+ (expt (- (machine-x machine) (game-x game)) 2)
+                               (expt (- (machine-z machine) (game-z game)) 2)))))
+        (cond ((machine-charging machine)
+               (draw-direction-marker game (machine-x machine) (machine-z machine) +red+ 0.95 70))
+              ((and (eq (machine-kind machine) :crawler) (< distance 8.0))
+               (draw-direction-marker game (machine-x machine) (machine-z machine) +amber+
+                                      (* 0.8 (- 1.0 (/ distance 8.0))) 80))))))
+  (when (> (game-damage-time game) 0.0)
+    (draw-direction-marker game (game-damage-x game) (game-damage-z game) +red+
+                           (min 1.0 (game-damage-time game)) 110)))
+
+(defun draw-health (game scale)
+  (let* ((health (max 0 (game-health game)))
+         (x 24) (bottom (- *hud-height* 24))
+         (segments 10) (seg-w (* 7 scale)) (seg-h (* 4 scale)) (gap scale)
+         (low (< health 35))
+         (color (if low +red+ +teal+))
+         (pulse (if low (+ 0.6 (* 0.4 (sin (* 8 (game-time game))))) 1.0))
+         (w (+ (* segments (+ seg-w gap)) (* 16 scale))))
+    (panel (- x 10) (- bottom (* 17 scale)) (+ w 20) (+ (* 17 scale) 10))
+    (text x (- bottom (* 15 scale)) scale "INTEGRITY" +dim+ 0.9)
+    (text (+ x (* (+ seg-w gap) segments) (* 2 scale)) (- bottom (* 6 scale) 2)
+          (* 1 scale) (format nil "~3D" health) color pulse)
+    (dotimes (i segments)
+      (let ((fill (max 0.0 (min 1.0 (- (/ health 10.0) i)))))
+        (rect (+ x (* i (+ seg-w gap))) (- bottom seg-h) seg-w seg-h '(.12 .16 .18) 0.8)
+        (when (plusp fill)
+          (rect (+ x (* i (+ seg-w gap))) (- bottom seg-h) (round (* seg-w fill)) seg-h color pulse))))))
+
+(defun draw-ammo (game scale)
+  (let* ((weapon (game-weapon game))
+         (rounds (loaded-rounds game))
+         (size (magazine-size weapon))
+         (big (* 2 scale))
+         (count (format nil "~2,'0D" rounds))
+         (label (weapon-label weapon))
+         (right (- *hud-width* 24)) (bottom (- *hud-height* 24))
+         (w (max (+ (text-width count big) (text-width (format nil "/~D" size) scale) (* 3 scale))
+                 (text-width label scale)))
+         (empty (zerop rounds)))
+    (panel (- right w 10) (- bottom (* 26 scale)) (+ w 20) (+ (* 26 scale) 10))
+    (text (- right (text-width label scale)) (- bottom (* 24 scale)) scale label +dim+ 0.9)
+    (let ((x (- right w)))
+      (text x (- bottom (* 14 scale)) big count (if empty +red+ +white+))
+      (text (+ x (text-width count big) (* 2 scale)) (- bottom (* 7 scale)) scale
+            (format nil "/~D" size) +dim+))
+    ;; Round pips.
+    (let ((pip (max 2 (floor scale 1))))
+      (dotimes (i size)
+        (rect (- right (* (1+ i) (+ pip 2))) (- bottom pip -2) pip (* 2 pip)
+              (if (< i rounds) +amber+ '(.2 .24 .26)) 0.9)))
+    (when (plusp (game-reload-time game))
+      (let* ((k (- 1.0 (/ (game-reload-time game) (reload-duration weapon))))
+             (bw (* 60 scale)) (x (floor (- *hud-width* bw) 2)) (top (+ (floor *hud-height* 2) (* 22 scale))))
+        (centered-text (- top (* 10 scale)) scale "RELOADING" +amber+ 0.9)
+        (rect x top bw (max 2 (floor scale 1)) '(.15 .18 .2) 0.8)
+        (rect x top (round (* bw k)) (max 2 (floor scale 1)) +amber+ 0.95)))
+    (when (and empty (zerop (game-reload-time game)))
+      (centered-text (+ (floor *hud-height* 2) (* 14 scale)) scale "R  RELOAD" +red+
+                     (+ 0.55 (* 0.45 (sin (* 10 (game-time game)))))))))
+
+(defun draw-objective (game scale)
+  (let* ((sector (current-sector game))
+         (header (format nil "SECTOR ~D/~D  ~A" (1+ (game-sector-index game))
+                         (length *intake-route*) (sector-label sector)))
+         (objective (objective-text game))
+         (w (max (text-width header scale) (text-width objective scale)))
+         (x 24) (top 22))
+    (panel (- x 10) (- top 8) (+ w 22) (+ (* 20 scale) 10))
+    (rect (- x 10) (- top 8) (max 3 scale) (+ (* 20 scale) 10) +teal+)
+    (text (+ x 2) top scale header +dim+ 0.9)
+    (text (+ x 2) (+ top (* 10 scale)) scale objective +white+)
+    (when (eq (game-finale-phase game) :purge)
+      (let ((k (max 0.0 (game-purge-time game))))
+        (rect (+ x 2) (+ top (* 18 scale)) (round (* w (/ k 6.0))) (max 2 (floor scale 2)) +amber+)))))
+
+(defun draw-prompt (game scale)
+  (multiple-value-bind (prompt usable) (prompt-text game)
+    (when prompt
+      (let* ((key-w (* 9 scale))
+             (w (+ (text-width prompt scale) (if usable (+ key-w (* 3 scale)) 0)))
+             (x (floor (- *hud-width* w) 2))
+             (top (+ (floor *hud-height* 2) (* 30 scale))))
+        (panel (- x 12) (- top 8) (+ w 24) (+ (* 7 scale) 16) 0.75)
+        (when usable
+          (rect x (- top 3) key-w (+ (* 7 scale) 6) +amber+ 0.95)
+          (text (+ x (* 2 scale)) top scale "E" '(.05 .05 .05) 1.0 nil)
+          (incf x (+ key-w (* 3 scale))))
+        (text x top scale prompt (if usable +white+ +amber+))))))
+
+(defun draw-notices (game scale)
+  (let ((sector-intro (- 4.0 (game-sector-time game))))
+    (when (and (plusp sector-intro) (eq (game-status game) :playing))
+      (let ((alpha (min 1.0 sector-intro (* 2 (game-sector-time game))))
+            (top (floor *hud-height* 5)))
+        (centered-text top scale (format nil "SECTOR ~D" (1+ (game-sector-index game))) +teal+ alpha)
+        (centered-text (+ top (* 10 scale)) (* 2 scale) (sector-label (current-sector game))
+                       +white+ alpha))))
+  (when (and (plusp (game-checkpoint-message-time game)) (> (game-sector-time game) 4.0))
+    (centered-text (floor *hud-height* 5) scale "CHECKPOINT SAVED" +teal+
+                   (min 1.0 (game-checkpoint-message-time game))))
+  (when (plusp (game-notice-time game))
+    (centered-text (+ (floor *hud-height* 5) (* 26 scale)) scale (game-notice game) +amber+
+                   (min 1.0 (game-notice-time game)))))
+
+(defun draw-game-hud (game)
+  (let ((scale (hud-scale)))
+    (when (eq (game-status game) :playing)
+      (draw-crosshair game)
+      (draw-threat-cues game)
+      (draw-prompt game scale))
+    (draw-objective game scale)
+    (draw-health game scale)
+    (draw-ammo game scale)
+    (draw-notices game scale)))
+
+(defun hud-check-pixel ()
+  "A pixel inside the objective accent bar, in native (bottom-left) coordinates."
+  (values (+ 14 1) (- *hud-height* 22)))
+
+;;; ---------------------------------------------------------------- screens
+
+(defun draw-logo (top alpha time)
+  (let* ((scale (max 4 (floor (* *hud-width* 0.6) (* 6 9))))
+         (title "LOW WATER")
+         (x (floor (- *hud-width* (text-width title scale)) 2)))
+    (glow-text x top scale title '(.86 .95 1.0) alpha)
+    ;; A waterline cuts across the lower half of the letters.
+    (let ((line-top (+ top (* 5 scale) (round (* scale 0.5 (sin (* time 0.8)))))))
+      (lw-hud-gradient (float (- x (* 2 scale)) 1.0) (float (- *hud-height* line-top (* 2 scale)) 1.0)
+                       (float (+ (text-width title scale) (* 4 scale)) 1.0) (float (* 2 scale) 1.0)
+                       .05 .35 .40 (float (* .55 alpha) 1.0) .25 .95 .85 (float (* .0 alpha) 1.0))
+      (rect (- x (* 2 scale)) line-top (+ (text-width title scale) (* 4 scale)) (max 1 (floor scale 4))
+            +teal+ (* 0.8 alpha)))
+    (+ top (* 7 scale))))
+
+(defun draw-title-screen (time fade-in)
+  (let* ((scale (hud-scale))
+         (alpha (min 1.0 fade-in))
+         (top (floor *hud-height* 5)))
+    (lw-hud-gradient 0.0 0.0 (float *hud-width* 1.0) (float *hud-height* 1.0)
+                     0.0 0.0 0.0 0.65 0.0 0.0 0.0 0.15)
+    (let ((bottom (draw-logo top alpha time)))
+      (centered-text (+ bottom (* 6 scale)) scale "THE BARRIER IS FAILING.  THE CHANNEL MUST OPEN."
+                     +dim+ alpha)
+      (let ((blink (+ 0.55 (* 0.45 (sin (* time 3.2))))))
+        (centered-text (+ bottom (* 26 scale)) (* 2 scale) "PRESS ENTER" +amber+ (* alpha blink))
+        (centered-text (+ bottom (* 46 scale)) scale "OR CLICK TO BEGIN" +dim+ (* alpha 0.8))))
+    ;; Controls card.
+    (let* ((lines '(("MOUSE" "LOOK")        ("WASD" "MOVE")
+                    ("LMB" "FIRE")          ("RMB" "AIM")
+                    ("SHIFT" "SPRINT")      ("CTRL" "CROUCH")
+                    ("SPACE" "JUMP")        ("E" "USE")
+                    ("R" "RELOAD")          ("1 2 3" "WEAPONS")
+                    ("ESC" "PAUSE")         ("F11" "FULLSCREEN")))
+           (col-w (* 6 scale 20)) (rows (ceiling (length lines) 2))
+           (w (* 2 col-w)) (h (* rows 10 scale))
+           (x (floor (- *hud-width* w) 2))
+           (card-top (- *hud-height* h (* 30 scale))))
+      (panel (- x 16) (- card-top 12) (+ w 32) (+ h 18) (* 0.6 alpha))
+      (loop for (key action) in lines for i from 0
+            for cx = (+ x (* (mod i 2) col-w)) for cy = (+ card-top (* (floor i 2) 10 scale))
+            do (text cx cy scale key +amber+ alpha)
+               (text (+ cx (* 6 scale 7)) cy scale action +white+ (* 0.85 alpha))))
+    (centered-text (- *hud-height* (* 12 scale)) scale
+                   "AN ORIGINAL GAME IN COMMON LISP  -  SCORE COMPOSED IN GLOOPY" +dim+ (* 0.7 alpha))))
+
+(defun draw-pause-screen ()
+  (let ((scale (hud-scale)))
+    (rect 0 0 *hud-width* *hud-height* '(0 0 0) 0.55)
+    (centered-text (floor *hud-height* 3) (* 3 scale) "PAUSED" +white+)
+    (loop for (key action) in '(("ESC" "RESUME") ("BACKSPACE" "RESTART MISSION") ("Q" "QUIT TO TITLE"))
+          for i from 0
+          for line = (format nil "~A  ~A" key action)
+          do (centered-text (+ (floor *hud-height* 3) (* 34 scale) (* i 12 scale)) scale line
+                            (if (zerop i) +amber+ +white+)))))
+
+(defun draw-lost-screen (game time-in)
+  (let* ((scale (hud-scale)) (alpha (min 1.0 (* 1.5 time-in))))
+    (rect 0 0 *hud-width* *hud-height* '(.12 0 0) (* 0.35 alpha))
+    (let ((top (floor *hud-height* 3)))
+      (glow-text (floor (- *hud-width* (text-width "SIGNAL LOST" (* 4 scale))) 2) top (* 4 scale)
+                 "SIGNAL LOST" +red+ alpha)
+      (centered-text (+ top (* 40 scale)) scale
+                     (if (game-checkpoint game) "R  RETRY FROM CHECKPOINT" "R  RESTART") +white+
+                     (* alpha (+ 0.6 (* 0.4 (sin (* 4 time-in))))))
+      (centered-text (+ top (* 52 scale)) scale "Q  QUIT TO TITLE" +dim+ alpha))))
+
+(defun format-time (seconds)
+  (multiple-value-bind (minutes secs) (floor (round seconds) 60)
+    (format nil "~D:~2,'0D" minutes secs)))
+
+(defun run-rank (seconds deaths accuracy)
+  (cond ((and (zerop deaths) (< seconds 600) (> accuracy 0.6)) "S  FLOODMASTER")
+        ((and (<= deaths 1) (> accuracy 0.45)) "A  SEAWALL")
+        ((<= deaths 3) "B  RUNNER")
+        (t "C  SURVIVOR")))
+
+(defun draw-results-screen (time-in seconds deaths kills shots hits)
+  (let* ((scale (hud-scale))
+         (alpha (min 1.0 (* 0.8 time-in)))
+         (accuracy (if (plusp shots) (/ hits shots) 0.0))
+         (top (floor *hud-height* 6)))
+    (rect 0 0 *hud-width* *hud-height* '(0 .02 .03) (* 0.6 alpha))
+    (centered-text top scale "INTAKE STATION  -  MISSION COMPLETE" +teal+ alpha)
+    (glow-text (floor (- *hud-width* (text-width "CHANNEL OPEN" (* 4 scale))) 2) (+ top (* 12 scale))
+               (* 4 scale) "CHANNEL OPEN" +white+ alpha)
+    (let* ((rows (list (list "TIME" (format-time seconds))
+                       (list "MACHINES DESTROYED" (format nil "~D" kills))
+                       (list "ACCURACY" (format nil "~D%" (round (* 100 accuracy))))
+                       (list "SIGNAL LOSSES" (format nil "~D" deaths))
+                       (list "RATING" (run-rank seconds deaths accuracy))))
+           (w (* 70 scale)) (x (floor (- *hud-width* w) 2))
+           (row-top (+ top (* 56 scale))))
+      (panel (- x 20) (- row-top 14) (+ w 40) (+ (* (length rows) 12 scale) 20) (* 0.7 alpha))
+      (loop for (label value) in rows for i from 0
+            for y = (+ row-top (* i 12 scale))
+            for shown = (min 1.0 (max 0.0 (- (* 2 time-in) 1.0 (* 0.4 i))))
+            do (text x y scale label +dim+ (* alpha shown))
+               (text (- (+ x w) (text-width value scale)) y scale value
+                     (if (= i 4) +amber+ +white+) (* alpha shown)))
+      (centered-text (+ row-top (* (length rows) 12 scale) (* 22 scale)) scale
+                     "ENTER  RETURN TO TITLE" +amber+
+                     (* alpha (+ 0.6 (* 0.4 (sin (* 3 time-in))))))
+      (centered-text (- *hud-height* (* 14 scale)) scale
+                     "THE EVACUATION CHANNEL HOLDS.  THE CITY SLEEPS THROUGH THE STORM." +dim+
+                     (* alpha 0.8)))))

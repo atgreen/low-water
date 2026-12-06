@@ -1,82 +1,336 @@
 #define GL_GLEXT_PROTOTYPES
 #include <SDL3/SDL.h>
 #include <GL/gl.h>
+#include <GL/glext.h>
 #include <math.h>
 #include <stdio.h>
 #include <stddef.h>
 #include <string.h>
 
+/* Low Water native layer: SDL3 window, input and audio, and a small OpenGL 3.3
+   renderer for lit, procedurally textured boxes with an HDR post-process chain.
+   Lisp submits boxes, lights and HUD primitives every frame. */
+
 static SDL_Window *window;
 static SDL_GLContext context;
 static SDL_AudioStream *audio;
-static GLuint program, vao;
-static GLuint hud_program, hud_vao, hud_vbo;
-static GLint hud_viewport;
-typedef struct { float x, y, r, g, b; } HudVertex;
-static HudVertex hud_vertices[4096];
-static size_t hud_vertex_count;
-static GLint eye, right_axis, up_axis, look_axis, aspect, center, size, color, view_model, zoom;
-static GLint air_color, surface_kind, surface_time;
-static int width, height;
+static int width, height, smoke_mode;
 static float mouse_x, mouse_y;
 static unsigned int window_events;
 
-static const char *vertex_source =
+/* ------------------------------------------------------------------ shaders */
+
+static const char *scene_vertex_source =
     "#version 330 core\n"
-    "uniform vec3 eye, rightAxis, upAxis, lookAxis, center, size;\n"
-    "uniform float aspect, zoom; uniform int viewModel;\n"
-    "out float shade, distanceFromEye; out vec3 world;\n"
-    "const vec3 p[8] = vec3[8](vec3(-1,-1,-1),vec3(1,-1,-1),"
-    "vec3(1,1,-1),vec3(-1,1,-1),vec3(-1,-1,1),vec3(1,-1,1),"
-    "vec3(1,1,1),vec3(-1,1,1));\n"
-    "const int corners[36] = int[36](0,1,2,0,2,3,4,7,6,4,6,5,"
-    "0,3,7,0,7,4,1,5,6,1,6,2,0,4,5,0,5,1,3,2,6,3,6,7);\n"
-    "const float light[6] = float[6](.62,.80,.59,.72,.44,1.0);\n"
+    "layout(location=0) in vec3 iCenter; layout(location=1) in vec3 iSize;\n"
+    "layout(location=2) in vec3 iParams;\n"
+    "uniform vec3 eye, rightAxis, upAxis, lookAxis; uniform float aspect, focal;\n"
+    "uniform int viewModel;\n"
+    "out vec3 vWorld, vNormal, vLocal; flat out vec3 vSize; flat out int vMat;\n"
+    "flat out float vGlow; out float vDepth;\n"
+    "const vec3 p[8] = vec3[8](vec3(-1,-1,-1),vec3(1,-1,-1),vec3(1,1,-1),vec3(-1,1,-1),"
+    "vec3(-1,-1,1),vec3(1,-1,1),vec3(1,1,1),vec3(-1,1,1));\n"
+    "const int corners[36] = int[36](0,2,1,0,3,2,4,5,6,4,6,7,0,4,7,0,7,3,1,2,6,1,6,5,"
+    "0,1,5,0,5,4,3,7,6,3,6,2);\n"
+    "const vec3 normals[6] = vec3[6](vec3(0,0,-1),vec3(0,0,1),vec3(-1,0,0),vec3(1,0,0),"
+    "vec3(0,-1,0),vec3(0,1,0));\n"
     "void main() {\n"
-    "  world = center + p[corners[gl_VertexID]] * size * .5;\n"
+    "  vec3 local = p[corners[gl_VertexID]] * iSize * .5;\n"
+    "  float c = cos(iParams.x), s = sin(iParams.x);\n"
+    "  vec3 n0 = normals[gl_VertexID / 6];\n"
+    "  vec3 r = vec3(c*local.x - s*local.z, local.y, s*local.x + c*local.z);\n"
+    "  vec3 n = vec3(c*n0.x - s*n0.z, n0.y, s*n0.x + c*n0.z);\n"
+    "  vec3 world = iCenter + r;\n"
+    "  if (viewModel != 0) {\n"
+    "    world = eye + rightAxis*world.x + upAxis*world.y + lookAxis*world.z;\n"
+    "    n = rightAxis*n.x + upAxis*n.y + lookAxis*n.z;\n"
+    "  }\n"
     "  vec3 point = world - eye;\n"
-    "  vec3 view = viewModel != 0 ? world : vec3(dot(point,rightAxis),dot(point,upAxis),dot(point,lookAxis));\n"
-    "  float depth = view.z;\n"
-    "  float focal = viewModel != 0 ? 1.43 : 1.43 + zoom * 0.60;\n"
-    "  gl_Position = vec4(view.x*focal/aspect,"
-    "      view.y*focal, 1.002*depth-.1001, depth);\n"
-    "  shade = light[gl_VertexID / 6]; distanceFromEye = depth;\n"
+    "  vec3 view = vec3(dot(point,rightAxis), dot(point,upAxis), dot(point,lookAxis));\n"
+    "  float f = viewModel != 0 ? 1.43 : focal;\n"
+    "  const float nearZ = .04, farZ = 160.0;\n"
+    "  gl_Position = vec4(view.x*f/aspect, view.y*f,\n"
+    "      view.z*(farZ+nearZ)/(farZ-nearZ) - 2.0*farZ*nearZ/(farZ-nearZ), view.z);\n"
+    "  vWorld = world; vNormal = n; vLocal = local; vSize = iSize;\n"
+    "  vMat = int(iParams.y + .5); vGlow = iParams.z; vDepth = view.z;\n"
     "}\n";
 
-static const char *fragment_source =
+static const char *scene_fragment_source =
     "#version 330 core\n"
-    "uniform vec3 color, airColor; uniform int surfaceKind, viewModel;\n"
-    "uniform float surfaceTime;\n"
-    "in float shade, distanceFromEye; in vec3 world; out vec4 pixel;\n"
+    "in vec3 vWorld, vNormal, vLocal; flat in vec3 vSize; flat in int vMat;\n"
+    "flat in float vGlow; in float vDepth; out vec4 pixel;\n"
+    "uniform vec3 eye, lookAxis; uniform float time, flash, fogDensity, waterLevel, tideLevel;\n"
+    "uniform float torch; uniform int viewModel;\n"
+    "uniform vec3 fogColor, ambientSky, ambientGround;\n"
+    "uniform vec4 lightPos[16]; uniform vec3 lightColor[16]; uniform int lightCount;\n"
+    "uniform vec3 albedos[32]; uniform int kinds[32];\n"
+    "float hash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }\n"
+    "float noise(vec2 q) { vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f);\n"
+    "  return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }\n"
+    "float fbm(vec2 q) { return .5*noise(q) + .25*noise(q*2.03+7.1) + .125*noise(q*4.07+3.3); }\n"
+    "vec3 lin(vec3 c) { return c*c; }\n"
     "void main() {\n"
-    "  vec3 edge = step(vec3(.975),fract(world));\n"
-    "  float seam = max(edge.x,max(edge.y,edge.z));\n"
-    "  float grain = fract(dot(floor(world * 33.0), vec3(.187,.543,.791)));\n"
-    "  vec3 lit = color * shade * (.91 + .12 * grain - .16 * seam);\n"
-    "  if (surfaceKind == 6) {\n"
-    "    float ripple = sin(world.x * 2.1 + sin(world.z * 2.3 + surfaceTime) + surfaceTime * 1.8);\n"
-    "    lit = color * (.72 + .24 * ripple) + vec3(.07,.12,.12) * smoothstep(.88, 1.0, abs(ripple));\n"
-    "  } else if (surfaceKind == 3) {\n"
-    "    float stripe = step(.52, fract((world.x + world.y) * 1.7));\n"
-    "    float band = step(.20, world.y) - step(.54, world.y);\n"
-    "    lit *= 1.0 - .58 * stripe * band;\n"
-    "  } else if (surfaceKind == 5 || surfaceKind == 7 || surfaceKind == 12) {\n"
-    "    lit = color * (.79 + .20 * shade);\n"
+    "  int kind = kinds[vMat];\n"
+    "  vec3 base = albedos[vMat];\n"
+    "  vec3 N = normalize(vNormal);\n"
+    "  vec3 toEye = eye - vWorld; float dist = length(toEye); vec3 V = toEye / dist;\n"
+    "  if (kind == 7) { pixel = vec4(lin(base) * vGlow, 1.0); return; }\n"
+    "  vec2 uv = abs(N.y) > .5 ? vWorld.xz : (abs(N.x) > .5 ? vec2(vWorld.z, vWorld.y) : vWorld.xy);\n"
+    "  vec3 a = abs(vLocal) * 2.0 / max(vSize, vec3(.001));\n"
+    "  vec3 edgeAxes = abs(N.y) > .5 ? vec3(a.x, a.z, 0) : (abs(N.x) > .5 ? vec3(a.z, a.y, 0) : vec3(a.x, a.y, 0));\n"
+    "  vec2 halfSpan = abs(N.y) > .5 ? vSize.xz*.5 : (abs(N.x) > .5 ? vSize.zy*.5 : vSize.xy*.5);\n"
+    "  float edge = min((1.0-edgeAxes.x)*halfSpan.x, (1.0-edgeAxes.y)*halfSpan.y);\n"
+    "  float n1 = fbm(uv * 1.7), n2 = noise(uv * 11.0);\n"
+    "  vec3 albedo = lin(base); float gloss = 24.0, specular = .25, alpha = 1.0, wet = 0.0;\n"
+    "  if (kind == 0) {\n" /* poured floor with puddles */
+    "    vec2 seam = abs(fract(uv / 1.5 + .5) - .5) * 1.5;\n"
+    "    float line = 1.0 - smoothstep(.0, .025, min(seam.x, seam.y));\n"
+    "    albedo *= (.72 + .45*n1) * (.93 + .1*n2) * (1.0 - .45*line);\n"
+    "    wet = smoothstep(.46, .56, fbm(uv*.45 + 3.0));\n"
+    "    albedo *= 1.0 - .45*wet; gloss = mix(18.0, 140.0, wet); specular = mix(.15, 1.4, wet);\n"
+    "  } else if (kind == 1) {\n" /* board-formed concrete with tide marks */
+    "    vec2 cell = uv / vec2(1.5, 1.0);\n"
+    "    vec2 seam = abs(fract(cell) - .5);\n"
+    "    float line = 1.0 - smoothstep(.0, .012, min(.5-seam.x, .5-seam.y)*vec2(1.5,1.0).x);\n"
+    "    float tie = 1.0 - smoothstep(.02, .035, length((fract(cell*vec2(2.0,1.0)) - .5)*vec2(.75,1.0)));\n"
+    "    float streak = noise(vec2(uv.x*7.0, uv.y*.35)) * smoothstep(3.4, .5, vWorld.y);\n"
+    "    albedo *= (.7 + .5*n1) * (.92 + .12*n2) * (1.0 - .35*line) * (1.0 - .5*tie) * (1.0 - .35*streak);\n"
+    "    float tide = tideLevel + .06*sin(uv.x*1.3) + .05*n1;\n"
+    "    float below = 1.0 - smoothstep(tide-.04, tide+.02, vWorld.y);\n"
+    "    albedo = mix(albedo, albedo*vec3(.46,.55,.45), below);\n"
+    "    albedo *= 1.0 - .35*smoothstep(.07,.0,abs(vWorld.y - tide));\n"
+    "    wet = max(below*.6, 1.0 - smoothstep(waterLevel, waterLevel + .25, vWorld.y));\n"
+    "    gloss = mix(14.0, 70.0, wet); specular = mix(.12, .8, wet);\n"
+    "  } else if (kind == 2 || kind == 3) {\n" /* painted steel, hazard stripes */
+    "    if (kind == 3) {\n"
+    "      float stripe = step(.5, fract((uv.x + uv.y) * 1.25));\n"
+    "      albedo = mix(albedo, vec3(.012), stripe);\n"
+    "    }\n"
+    "    float wear = 1.0 - smoothstep(.0, .025 + .05*n1, edge);\n"
+    "    wear = max(wear, step(.83, n2*n1*1.6));\n"
+    "    albedo = mix(albedo*(.85+.3*n1), lin(vec3(.52,.53,.55)), wear*.8);\n"
+    "    float grime = smoothstep(.0, -.5, vLocal.y / max(vSize.y, .001)) ;\n"
+    "    albedo *= 1.0 - .4*grime*n1;\n"
+    "    gloss = mix(36.0, 90.0, wear); specular = mix(.35, .9, wear);\n"
+    "    albedo *= 1.0 + .5*(1.0 - smoothstep(.0, .012, edge));\n"
+    "  } else if (kind == 4) {\n" /* dark machined steel */
+    "    float brushed = noise(vec2(uv.x*40.0, uv.y*1.5) + N.xz*9.0);\n"
+    "    albedo *= .8 + .35*brushed; gloss = 80.0; specular = .9;\n"
+    "    albedo *= 1.0 + .8*(1.0 - smoothstep(.0, .008, edge));\n"
+    "  } else if (kind == 5) {\n" /* grate */
+    "    vec2 g = abs(fract(uv * 7.0) - .5);\n"
+    "    float hole = step(max(g.x, g.y), .36);\n"
+    "    albedo *= mix(1.0, .08, hole) * (.8 + .3*n1); gloss = 60.0; specular = mix(.7, .05, hole);\n"
+    "  } else if (kind == 6) {\n" /* water */
+    "    vec2 w = vWorld.xz;\n"
+    "    float t = time;\n"
+    "    vec2 ripple = vec2(sin(w.x*3.1 + t*1.7 + sin(w.y*1.3 + t)), sin(w.y*2.7 - t*1.3 + sin(w.x*1.7)))\n"
+    "      + .6*vec2(noise(w*2.0 + t*.6) - .5, noise(w*2.0 - t*.5 + 9.0) - .5);\n"
+    "    N = normalize(vec3(ripple.x*.06, 1.0, ripple.y*.06));\n"
+    "    float fres = .04 + .96*pow(1.0 - max(dot(N, V), 0.0), 5.0);\n"
+    "    albedo = lin(base) * (.8 + .4*noise(w*.8 + t*.15));\n"
+    "    gloss = 220.0; specular = 2.2; alpha = mix(.72, .96, fres);\n"
+    "    albedo = mix(albedo, fogColor*.9, fres*.8);\n"
+    "  } else if (kind == 8) {\n" /* corroded pipe */
+    "    float rust = smoothstep(.45, .7, fbm(uv*3.0 + N.xy*4.0));\n"
+    "    albedo = mix(albedo, lin(vec3(.42,.22,.12))*(.7+.5*n2), rust);\n"
+    "    gloss = mix(60.0, 10.0, rust); specular = mix(.8, .1, rust);\n"
     "  }\n"
-    "  float haze = viewModel == 0 ? smoothstep(3.0, 43.0, distanceFromEye) * .75 : 0.0;\n"
-    "  pixel = vec4(mix(lit, airColor, haze), 1.0);\n"
+    "  vec3 diffuse0 = vec3(0.0);\n"
+    "  float aoY = abs(N.y) < .5 ? mix(.45, 1.0, smoothstep(.0, .7, vWorld.y)) * mix(1.0, .6, smoothstep(2.6, 3.2, vWorld.y)) : 1.0;\n"
+    "  if (viewModel != 0) aoY = 1.0;\n"
+    "  if (viewModel != 0) diffuse0 = vec3(.20,.22,.25) * (.55 + .45*max(N.y, 0.0)) + vec3(.10,.09,.08);\n"
+    "  vec3 diffuse = diffuse0 + mix(ambientGround, ambientSky, N.y*.5 + .5) * aoY * (1.0 + 5.0*flash);\n"
+    "  vec3 spec = vec3(0.0);\n"
+    "  for (int i = 0; i < lightCount; ++i) {\n"
+    "    vec3 L = lightPos[i].xyz - vWorld; float d = length(L);\n"
+    "    float att = clamp(1.0 - d / lightPos[i].w, 0.0, 1.0); att *= att;\n"
+    "    if (att <= 0.0) continue;\n"
+    "    L /= d;\n"
+    "    diffuse += lightColor[i] * max(dot(N, L), 0.0) * att;\n"
+    "    spec += lightColor[i] * pow(max(dot(N, normalize(L + V)), 0.0), gloss) * att;\n"
+    "  }\n"
+    "  if (torch > 0.0) {\n"
+    "    vec3 L = V; float cone = smoothstep(.72, .96, dot(-V, lookAxis));\n"
+    "    float att = torch * cone * .5 / (1.0 + .35*dist*dist);\n"
+    "    vec3 tc = vec3(1.0,.93,.80);\n"
+    "    diffuse += tc * max(dot(N, L), 0.0) * att;\n"
+    "    spec += tc * pow(max(dot(N, L), 0.0), gloss) * att * .6;\n"
+    "  }\n"
+    "  vec3 color = albedo * diffuse + spec * specular * (.2 + .8*max(wet, kind == 6 ? 1.0 : .4));\n"
+    "  if (vGlow > 0.0 && kind != 7) color += vec3(1.0, .85, .7) * vGlow;\n"
+    "  if (viewModel == 0) {\n"
+    "    vec3 dir = -V; vec3 scatter = vec3(0.0);\n"
+    "    for (int i = 0; i < lightCount; ++i) {\n"
+    "      vec3 q = lightPos[i].xyz - eye;\n"
+    "      float t = clamp(dot(q, dir), 0.0, dist);\n"
+    "      float d = length(q - dir*t);\n"
+    "      scatter += lightColor[i] * (.016 * lightPos[i].w) / (1.0 + 18.0*d*d);\n"
+    "    }\n"
+    "    float mist = exp(-max(vWorld.y, 0.0) * 1.6) * .35;\n"
+    "    float fog = 1.0 - exp(-dist * (fogDensity * (1.0 + mist)));\n"
+    "    color = mix(color, fogColor * (1.0 + 4.0*flash), fog) + scatter * min(1.0, dist*.25);\n"
+    "  }\n"
+    "  pixel = vec4(color, alpha);\n"
+    "}\n";
+
+static const char *fullscreen_vertex_source =
+    "#version 330 core\n"
+    "out vec2 uv;\n"
+    "void main() { vec2 q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
+    "  uv = q; gl_Position = vec4(q * 2.0 - 1.0, 0.0, 1.0); }\n";
+
+static const char *bright_fragment_source =
+    "#version 330 core\n"
+    "in vec2 uv; out vec4 pixel; uniform sampler2D source; uniform vec2 texel;\n"
+    "void main() {\n"
+    "  vec3 c = texture(source, uv + texel*vec2(-1,-1)).rgb + texture(source, uv + texel*vec2(1,-1)).rgb\n"
+    "         + texture(source, uv + texel*vec2(-1,1)).rgb + texture(source, uv + texel*vec2(1,1)).rgb;\n"
+    "  c *= .25; float l = max(c.r, max(c.g, c.b));\n"
+    "  pixel = vec4(c * smoothstep(.55, 1.6, l), 1.0);\n"
+    "}\n";
+
+static const char *blur_fragment_source =
+    "#version 330 core\n"
+    "in vec2 uv; out vec4 pixel; uniform sampler2D source; uniform vec2 direction;\n"
+    "void main() {\n"
+    "  vec3 c = texture(source, uv).rgb * .227;\n"
+    "  c += (texture(source, uv + direction*1.385).rgb + texture(source, uv - direction*1.385).rgb) * .316;\n"
+    "  c += (texture(source, uv + direction*3.231).rgb + texture(source, uv - direction*3.231).rgb) * .070;\n"
+    "  pixel = vec4(c, 1.0);\n"
+    "}\n";
+
+static const char *composite_fragment_source =
+    "#version 330 core\n"
+    "in vec2 uv; out vec4 pixel;\n"
+    "uniform sampler2D scene, bloom, bloomWide; uniform float time, damage, flash, fade, exposure, desaturate;\n"
+    "float hash(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }\n"
+    "vec3 aces(vec3 x) { return clamp((x*(2.51*x + .03)) / (x*(2.43*x + .59) + .14), 0.0, 1.0); }\n"
+    "void main() {\n"
+    "  vec2 c = uv - .5; float r2 = dot(c, c);\n"
+    "  float ca = .002 + damage*.018;\n"
+    "  vec3 col = vec3(texture(scene, uv + c*ca).r, texture(scene, uv).g, texture(scene, uv - c*ca).b);\n"
+    "  col += texture(bloom, uv).rgb * .55 + texture(bloomWide, uv).rgb * .45;\n"
+    "  col *= exposure * (1.0 + flash*.6);\n"
+    "  col = aces(col);\n"
+    "  col = sqrt(col);\n"
+    "  float l = dot(col, vec3(.299, .587, .114));\n"
+    "  col = mix(col, col * vec3(.86, 1.0, 1.1), (1.0 - l) * .55);\n"
+    "  col = mix(col, col * vec3(1.06, 1.0, .9), l * .35);\n"
+    "  col = mix(col, vec3(l), desaturate);\n"
+    "  col *= 1.0 - r2 * 1.05;\n"
+    "  col = mix(col, vec3(.55, .02, .03), damage * smoothstep(.06, .42, r2) * .85);\n"
+    "  col += (hash(uv * vec2(1931.0, 1087.0) + fract(time)) - .5) * .028;\n"
+    "  col *= 1.0 - fade;\n"
+    "  pixel = vec4(col, dot(col, vec3(.299, .587, .114)));\n"
+    "}\n";
+
+static const char *fxaa_fragment_source =
+    "#version 330 core\n"
+    "in vec2 uv; out vec4 pixel; uniform sampler2D source; uniform vec2 texel;\n"
+    "void main() {\n"
+    "  vec3 rgbM = texture(source, uv).rgb;\n"
+    "  float lNW = texture(source, uv + texel*vec2(-1,-1)).a, lNE = texture(source, uv + texel*vec2(1,-1)).a;\n"
+    "  float lSW = texture(source, uv + texel*vec2(-1,1)).a, lSE = texture(source, uv + texel*vec2(1,1)).a;\n"
+    "  float lM = dot(rgbM, vec3(.299,.587,.114));\n"
+    "  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));\n"
+    "  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));\n"
+    "  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));\n"
+    "  float reduce = max((lNW + lNE + lSW + lSE) * .03125, 1.0/128.0);\n"
+    "  float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);\n"
+    "  dir = clamp(dir * rcp, vec2(-8.0), vec2(8.0)) * texel;\n"
+    "  vec3 a = .5 * (texture(source, uv + dir*(1.0/3.0 - .5)).rgb + texture(source, uv + dir*(2.0/3.0 - .5)).rgb);\n"
+    "  vec3 b = a*.5 + .25*(texture(source, uv - dir*.5).rgb + texture(source, uv + dir*.5).rgb);\n"
+    "  float lB = dot(b, vec3(.299,.587,.114));\n"
+    "  pixel = vec4((lB < lMin || lB > lMax) ? a : b, 1.0);\n"
     "}\n";
 
 static const char *hud_vertex_source =
     "#version 330 core\n"
-    "layout(location=0) in vec2 position; layout(location=1) in vec3 tint;\n"
-    "uniform vec2 viewport; out vec3 shade;\n"
+    "layout(location=0) in vec2 position; layout(location=1) in vec4 tint;\n"
+    "uniform vec2 viewport; out vec4 shade;\n"
     "void main() { shade = tint; gl_Position = vec4(position / viewport * 2.0 - 1.0, 0.0, 1.0); }\n";
 
 static const char *hud_fragment_source =
     "#version 330 core\n"
-    "in vec3 shade; out vec4 pixel;\n"
-    "void main() { pixel = vec4(shade, 1.0); }\n";
+    "in vec4 shade; out vec4 pixel;\n"
+    "void main() { pixel = shade; }\n";
+
+/* ---------------------------------------------------------------- materials */
+
+enum { K_FLOOR, K_CONCRETE, K_PAINT, K_HAZARD, K_STEEL, K_GRATE, K_WATER, K_EMISSIVE, K_PIPE };
+
+/* Material ids are shared with src/desktop.lisp (+material-...+ constants). */
+static const struct { float r, g, b; int kind; } materials[32] = {
+    {.36f,.37f,.37f,K_FLOOR},    /* 0 floor */
+    {.50f,.53f,.54f,K_CONCRETE}, /* 1 concrete, service lock */
+    {.42f,.46f,.36f,K_PAINT},    /* 2 olive machinery */
+    {.92f,.66f,.10f,K_HAZARD},   /* 3 hazard gate */
+    {.66f,.14f,.10f,K_PAINT},    /* 4 crawler red */
+    {.30f,1.0f,.72f,K_EMISSIVE}, /* 5 green signal */
+    {.06f,.17f,.19f,K_WATER},    /* 6 water */
+    {1.0f,.66f,.22f,K_EMISSIVE}, /* 7 amber signal */
+    {.20f,.22f,.24f,K_STEEL},    /* 8 gunmetal */
+    {.44f,.54f,.56f,K_CONCRETE}, /* 9 concrete, filter */
+    {.58f,.46f,.38f,K_CONCRETE}, /* 10 concrete, surge */
+    {.42f,.52f,.47f,K_CONCRETE}, /* 11 concrete, evacuation */
+    {1.0f,.42f,.10f,K_EMISSIVE}, /* 12 orange lamp */
+    {1.0f,.10f,.06f,K_EMISSIVE}, /* 13 red signal */
+    {.84f,.93f,1.0f,K_EMISSIVE}, /* 14 white lamp */
+    {.50f,.36f,.26f,K_PIPE},     /* 15 pipe */
+    {.90f,.70f,.14f,K_PAINT},    /* 16 yellow railing */
+    {.30f,.32f,.33f,K_GRATE},    /* 17 grate */
+    {.30f,.85f,1.0f,K_EMISSIVE}, /* 18 additive cyan */
+    {1.0f,.16f,.08f,K_EMISSIVE}, /* 19 additive red */
+    {1.0f,.62f,.25f,K_EMISSIVE}, /* 20 additive spark */
+    {.45f,.55f,.65f,K_EMISSIVE}, /* 21 additive rain */
+    {.07f,.07f,.08f,K_PAINT},    /* 22 black rubber */
+    {.30f,.32f,.34f,K_CONCRETE}, /* 23 ceiling */
+    {.74f,.75f,.72f,K_PAINT},    /* 24 white enamel */
+    {.16f,.32f,.52f,K_PAINT},    /* 25 blue paint */
+    {.25f,.27f,.28f,K_PAINT},    /* 26 dark wreck */
+    {.30f,.30f,.30f,K_STEEL},    /* 27 bright steel */
+    {.10f,.11f,.12f,K_STEEL},    /* 28 black steel */
+    {.06f,.20f,.22f,K_WATER},    /* 29 flood water */
+    {.70f,.80f,1.0f,K_EMISSIVE}, /* 30 lightning */
+    {.55f,.10f,.07f,K_PAINT},    /* 31 dark red */
+};
+
+static int is_additive(int material) { return material >= 18 && material <= 21; }
+static int is_translucent(int material) { return material == 6 || material == 29; }
+
+/* -------------------------------------------------------------- GL objects */
+
+typedef struct { float cx, cy, cz, w, h, d, yaw, material, glow; } Instance;
+enum { MAX_INSTANCES = 8192 };
+static Instance opaque[MAX_INSTANCES], translucent[MAX_INSTANCES / 4],
+    additive[MAX_INSTANCES / 2], weapon[512];
+static size_t opaque_count, translucent_count, additive_count, weapon_count;
+static int weapon_mode;
+
+static GLuint scene_program, bright_program, blur_program, composite_program, fxaa_program;
+static GLuint hud_program;
+static GLuint cube_vao, instance_vbo, empty_vao, hud_vao, hud_vbo;
+static GLuint scene_fbo, scene_color, scene_depth;
+static GLuint bloom_fbo[4], bloom_tex[4];
+static GLuint ldr_fbo, ldr_tex;
+static int fbo_width, fbo_height;
+static float render_scale = 1.0f;
+
+static struct {
+    GLint eye, right, up, look, aspect, focal, view_model, time, flash, fog_density;
+    GLint water_level, tide_level, torch, fog_color, ambient_sky, ambient_ground;
+    GLint light_pos, light_color, light_count, albedos, kinds;
+} su;
+
+static float lights_pos[16][4], lights_color[16][3];
+static int light_count;
+static float frame_time, frame_flash;
+
+typedef struct { float x, y, r, g, b, a; } HudVertex;
+static HudVertex hud_vertices[16384];
+static size_t hud_vertex_count;
+static GLint hud_viewport;
 
 static GLuint compile_shader(GLenum stage, const char *source) {
     GLuint shader = glCreateShader(stage);
@@ -85,7 +339,7 @@ static GLuint compile_shader(GLenum stage, const char *source) {
     GLint ready;
     glGetShaderiv(shader, GL_COMPILE_STATUS, &ready);
     if (ready) return shader;
-    char log[2048];
+    char log[4096];
     glGetShaderInfoLog(shader, sizeof log, NULL, log);
     fprintf(stderr, "Low Water shader: %s\n", log);
     glDeleteShader(shader);
@@ -109,17 +363,124 @@ static GLuint link_program(const char *vertex_code, const char *fragment_code) {
     GLint ready;
     glGetProgramiv(linked, GL_LINK_STATUS, &ready);
     if (ready) return linked;
-    char log[2048];
+    char log[4096];
     glGetProgramInfoLog(linked, sizeof log, NULL, log);
     fprintf(stderr, "Low Water renderer: %s\n", log);
     glDeleteProgram(linked);
     return 0;
 }
 
+static GLuint make_texture(int w, int h, GLenum internal, GLenum format, GLenum type) {
+    GLuint texture;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, (GLint)internal, w, h, 0, format, type, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return texture;
+}
+
+static GLuint make_fbo(GLuint color_texture, GLuint depth_buffer) {
+    GLuint fbo;
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color_texture, 0);
+    if (depth_buffer)
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth_buffer);
+    return fbo;
+}
+
+static void release_targets(void) {
+    if (!scene_fbo) return;
+    glDeleteFramebuffers(1, &scene_fbo);
+    glDeleteTextures(1, &scene_color);
+    glDeleteRenderbuffers(1, &scene_depth);
+    glDeleteFramebuffers(4, bloom_fbo);
+    glDeleteTextures(4, bloom_tex);
+    glDeleteFramebuffers(1, &ldr_fbo);
+    glDeleteTextures(1, &ldr_tex);
+    scene_fbo = 0;
+}
+
+static int ensure_targets(void) {
+    int w = (int)(width * render_scale), h = (int)(height * render_scale);
+    if (w < 8) w = 8;
+    if (h < 8) h = 8;
+    if (scene_fbo && w == fbo_width && h == fbo_height) return 1;
+    release_targets();
+    fbo_width = w;
+    fbo_height = h;
+    scene_color = make_texture(w, h, GL_RGBA16F, GL_RGBA, GL_FLOAT);
+    glGenRenderbuffers(1, &scene_depth);
+    glBindRenderbuffer(GL_RENDERBUFFER, scene_depth);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+    scene_fbo = make_fbo(scene_color, scene_depth);
+    for (int i = 0; i < 4; ++i) {
+        int divisor = i < 2 ? 4 : 16;
+        int bw = w / divisor > 1 ? w / divisor : 1, bh = h / divisor > 1 ? h / divisor : 1;
+        bloom_tex[i] = make_texture(bw, bh, GL_RGBA16F, GL_RGBA, GL_FLOAT);
+        bloom_fbo[i] = make_fbo(bloom_tex[i], 0);
+    }
+    ldr_tex = make_texture(w, h, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+    ldr_fbo = make_fbo(ldr_tex, 0);
+    GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        fprintf(stderr, "Low Water: framebuffer incomplete (0x%x)\n", status);
+        return 0;
+    }
+    return 1;
+}
+
 static int setup_renderer(void) {
-    program = link_program(vertex_source, fragment_source);
+    scene_program = link_program(scene_vertex_source, scene_fragment_source);
+    bright_program = link_program(fullscreen_vertex_source, bright_fragment_source);
+    blur_program = link_program(fullscreen_vertex_source, blur_fragment_source);
+    composite_program = link_program(fullscreen_vertex_source, composite_fragment_source);
+    fxaa_program = link_program(fullscreen_vertex_source, fxaa_fragment_source);
     hud_program = link_program(hud_vertex_source, hud_fragment_source);
-    if (!program || !hud_program) return 0;
+    if (!scene_program || !bright_program || !blur_program || !composite_program ||
+        !fxaa_program || !hud_program)
+        return 0;
+
+#define U(field, name) su.field = glGetUniformLocation(scene_program, name)
+    U(eye, "eye"); U(right, "rightAxis"); U(up, "upAxis"); U(look, "lookAxis");
+    U(aspect, "aspect"); U(focal, "focal"); U(view_model, "viewModel"); U(time, "time");
+    U(flash, "flash"); U(fog_density, "fogDensity"); U(water_level, "waterLevel");
+    U(tide_level, "tideLevel"); U(torch, "torch"); U(fog_color, "fogColor");
+    U(ambient_sky, "ambientSky"); U(ambient_ground, "ambientGround");
+    U(light_pos, "lightPos"); U(light_color, "lightColor"); U(light_count, "lightCount");
+    U(albedos, "albedos"); U(kinds, "kinds");
+#undef U
+    glUseProgram(scene_program);
+    float albedo[32][3];
+    int kind[32];
+    for (int i = 0; i < 32; ++i) {
+        albedo[i][0] = materials[i].r;
+        albedo[i][1] = materials[i].g;
+        albedo[i][2] = materials[i].b;
+        kind[i] = materials[i].kind;
+    }
+    glUniform3fv(su.albedos, 32, &albedo[0][0]);
+    glUniform1iv(su.kinds, 32, kind);
+
+    glGenVertexArrays(1, &cube_vao);
+    glBindVertexArray(cube_vao);
+    glGenBuffers(1, &instance_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, instance_vbo);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Instance), (const void *)0);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Instance),
+                          (const void *)offsetof(Instance, w));
+    glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, sizeof(Instance),
+                          (const void *)offsetof(Instance, yaw));
+    for (GLuint i = 0; i < 3; ++i) {
+        glEnableVertexAttribArray(i);
+        glVertexAttribDivisor(i, 1);
+    }
+
+    glGenVertexArrays(1, &empty_vao);
 
     hud_viewport = glGetUniformLocation(hud_program, "viewport");
     glGenVertexArrays(1, &hud_vao);
@@ -127,57 +488,49 @@ static int setup_renderer(void) {
     glGenBuffers(1, &hud_vbo);
     glBindBuffer(GL_ARRAY_BUFFER, hud_vbo);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(HudVertex), NULL);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(HudVertex),
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(HudVertex),
                           (const void *)offsetof(HudVertex, r));
     glEnableVertexAttribArray(0);
     glEnableVertexAttribArray(1);
-
-    eye = glGetUniformLocation(program, "eye");
-    right_axis = glGetUniformLocation(program, "rightAxis");
-    up_axis = glGetUniformLocation(program, "upAxis");
-    look_axis = glGetUniformLocation(program, "lookAxis");
-    aspect = glGetUniformLocation(program, "aspect");
-    view_model = glGetUniformLocation(program, "viewModel");
-    zoom = glGetUniformLocation(program, "zoom");
-    air_color = glGetUniformLocation(program, "airColor");
-    surface_kind = glGetUniformLocation(program, "surfaceKind");
-    surface_time = glGetUniformLocation(program, "surfaceTime");
-    center = glGetUniformLocation(program, "center");
-    size = glGetUniformLocation(program, "size");
-    color = glGetUniformLocation(program, "color");
-    glGenVertexArrays(1, &vao);
-    glBindVertexArray(vao);
-    glUseProgram(program);
-    glEnable(GL_DEPTH_TEST);
+    glBindVertexArray(0);
     return glGetError() == GL_NO_ERROR;
 }
+
+/* ----------------------------------------------------------- window, input */
 
 void lw_close(void) {
     if (audio) SDL_DestroyAudioStream(audio);
     if (context) {
+        release_targets();
+        glDeleteBuffers(1, &instance_vbo);
         glDeleteBuffers(1, &hud_vbo);
+        glDeleteVertexArrays(1, &cube_vao);
+        glDeleteVertexArrays(1, &empty_vao);
         glDeleteVertexArrays(1, &hud_vao);
+        glDeleteProgram(scene_program);
+        glDeleteProgram(bright_program);
+        glDeleteProgram(blur_program);
+        glDeleteProgram(composite_program);
+        glDeleteProgram(fxaa_program);
         glDeleteProgram(hud_program);
-        glDeleteVertexArrays(1, &vao);
-        glDeleteProgram(program);
         SDL_GL_DestroyContext(context);
     }
     if (window) SDL_DestroyWindow(window);
     audio = NULL;
     context = NULL;
     window = NULL;
-    vao = program = hud_vao = hud_program = hud_vbo = 0;
     SDL_Quit();
 }
 
 int lw_open(int smoke, int requested_interval) {
+    smoke_mode = smoke;
     if (!SDL_Init(SDL_INIT_VIDEO)) goto failure;
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    window = SDL_CreateWindow("Low Water", 960, 540,
+    window = SDL_CreateWindow("Low Water", smoke ? 960 : 1280, smoke ? 540 : 720,
                               SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
     if (!window) goto failure;
     context = SDL_GL_CreateContext(window);
@@ -194,7 +547,6 @@ int lw_open(int smoke, int requested_interval) {
         fprintf(stderr, "Low Water: requested swap interval %d, active interval %d\n",
                 requested_interval, swap_interval);
     }
-    if (!smoke && !SDL_SetWindowRelativeMouseMode(window, true)) goto failure;
     if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         SDL_AudioSpec spec = { SDL_AUDIO_F32, 2, 48000 };
         audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
@@ -209,6 +561,11 @@ failure:
     fprintf(stderr, "Low Water platform initialization failed: %s\n", SDL_GetError());
     lw_close();
     return 0;
+}
+
+int lw_capture_mouse(int capture) {
+    if (smoke_mode) return 1;
+    return SDL_SetWindowRelativeMouseMode(window, capture != 0);
 }
 
 void lw_print_graphics_info(void) {
@@ -241,6 +598,7 @@ static unsigned int window_event_bit(Uint32 type) {
 
 unsigned int lw_window_events(void) { return window_events; }
 
+/* Input bits are decoded by src/desktop.lisp (+input-...+ constants). */
 int lw_poll(void) {
     SDL_Event event;
     int input = 0;
@@ -248,135 +606,334 @@ int lw_poll(void) {
     window_events = 0;
     while (SDL_PollEvent(&event)) {
         window_events |= window_event_bit(event.type);
-        if (event.type == SDL_EVENT_QUIT) input |= 128;
+        if (event.type == SDL_EVENT_QUIT) input |= 1 << 7;
+        if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) input |= 1 << 22;
         if (event.type == SDL_EVENT_MOUSE_MOTION) {
             mouse_x += event.motion.xrel;
             mouse_y += event.motion.yrel;
         }
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-            event.button.button == SDL_BUTTON_LEFT) input |= 16;
-        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-            if (event.key.scancode == SDL_SCANCODE_E) input |= 32;
-            if (event.key.scancode == SDL_SCANCODE_R) input |= 64;
-            if (event.key.scancode == SDL_SCANCODE_1) input |= 256;
-            if (event.key.scancode == SDL_SCANCODE_2) input |= 512;
-            if (event.key.scancode == SDL_SCANCODE_BACKSPACE) input |= 1024;
-            if (event.key.scancode == SDL_SCANCODE_SPACE) input |= 8192;
-            if (event.key.scancode == SDL_SCANCODE_ESCAPE) input |= 128;
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            if (event.button.button == SDL_BUTTON_LEFT) input |= (1 << 4) | (1 << 18);
         }
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+            switch (event.key.scancode) {
+            case SDL_SCANCODE_E: input |= 1 << 5; break;
+            case SDL_SCANCODE_R: input |= 1 << 6; break;
+            case SDL_SCANCODE_1: input |= 1 << 8; break;
+            case SDL_SCANCODE_2: input |= 1 << 9; break;
+            case SDL_SCANCODE_BACKSPACE: input |= 1 << 10; break;
+            case SDL_SCANCODE_SPACE: input |= 1 << 13; break;
+            case SDL_SCANCODE_ESCAPE: input |= 1 << 15; break;
+            case SDL_SCANCODE_3: input |= 1 << 16; break;
+            case SDL_SCANCODE_RETURN:
+            case SDL_SCANCODE_KP_ENTER: input |= 1 << 17; break;
+            case SDL_SCANCODE_Q: input |= 1 << 19; break;
+            case SDL_SCANCODE_UP: input |= 1 << 20; break;
+            case SDL_SCANCODE_DOWN: input |= 1 << 21; break;
+            case SDL_SCANCODE_F11:
+                SDL_SetWindowFullscreen(window,
+                    !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+                break;
+            default: break;
+            }
+        }
+        if (event.type == SDL_EVENT_MOUSE_WHEEL && event.wheel.y != 0.0f)
+            input |= event.wheel.y > 0 ? 1 << 23 : 1 << 24;
     }
     const bool *keys = SDL_GetKeyboardState(NULL);
     if (keys[SDL_SCANCODE_W]) input |= 1;
     if (keys[SDL_SCANCODE_S]) input |= 2;
     if (keys[SDL_SCANCODE_D]) input |= 4;
     if (keys[SDL_SCANCODE_A]) input |= 8;
-    if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]) input |= 2048;
-    if (keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL]) input |= 4096;
+    if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]) input |= 1 << 11;
+    if (keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL] || keys[SDL_SCANCODE_C])
+        input |= 1 << 12;
     SDL_MouseButtonFlags buttons = SDL_GetMouseState(NULL, NULL);
-    if (buttons & SDL_BUTTON_LMASK) input |= 16;
-    if (buttons & SDL_BUTTON_RMASK) input |= 16384;
+    if (buttons & SDL_BUTTON_LMASK) input |= 1 << 4;
+    if (buttons & SDL_BUTTON_RMASK) input |= 1 << 14;
     return input;
 }
 
 float lw_mouse_x(void) { return mouse_x; }
 float lw_mouse_y(void) { return mouse_y; }
+int lw_width(void) { return width; }
+int lw_height(void) { return height; }
+void lw_set_render_scale(float scale) {
+    render_scale = scale < .2f ? .2f : (scale > 1.0f ? 1.0f : scale);
+}
 
-void lw_begin(float x, float y, float z, float yaw, float pitch, float aim, int theme) {
-    static const float air[][3] = {
-        {.055f,.084f,.11f}, {.06f,.13f,.16f}, {.16f,.10f,.07f}, {.07f,.165f,.135f}
-    };
-    const float *fog = air[theme];
+/* ------------------------------------------------------------------- scene */
+
+static const struct { float fog[3], sky[3], ground[3], density, tide; } themes[] = {
+    {{.016f,.026f,.034f}, {.060f,.075f,.090f}, {.030f,.030f,.032f}, .055f, 1.05f},
+    {{.012f,.030f,.036f}, {.050f,.085f,.095f}, {.026f,.034f,.034f}, .060f, 1.25f},
+    {{.034f,.020f,.014f}, {.090f,.065f,.050f}, {.036f,.026f,.022f}, .065f, 1.40f},
+    {{.016f,.034f,.026f}, {.055f,.090f,.072f}, {.028f,.036f,.030f}, .055f, 0.90f},
+    {{.010f,.012f,.018f}, {.030f,.034f,.046f}, {.012f,.012f,.016f}, .050f, 1.05f},
+};
+static float cam[3], cam_right[3], cam_up[3], cam_look[3], cam_focal, cam_aspect;
+static int scene_theme;
+static float scene_water, scene_torch;
+
+void lw_begin(float x, float y, float z, float yaw, float pitch, float zoom, int theme,
+              float time, float flash, float water_level, float torch) {
     SDL_GetWindowSizeInPixels(window, &width, &height);
-    glViewport(0, 0, width, height);
-    glClearColor(fog[0], fog[1], fog[2], 1.0f);
-    glUniform3fv(air_color, 1, fog);
-    glUniform1f(surface_time, (float)(SDL_GetTicks() % 1000000) * .001f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     float sy = sinf(yaw), cy = cosf(yaw), sp = sinf(pitch), cp = cosf(pitch);
-    glUniform3f(eye, x, y, z);
-    glUniform1f(zoom, aim);
-    glUniform3f(right_axis, cy, 0, sy);
-    glUniform3f(up_axis, -sy * sp, cp, cy * sp);
-    glUniform3f(look_axis, sy * cp, sp, -cy * cp);
-    glUniform1f(aspect, (float)width / (float)(height > 0 ? height : 1));
+    cam[0] = x; cam[1] = y; cam[2] = z;
+    cam_right[0] = cy; cam_right[1] = 0; cam_right[2] = sy;
+    cam_up[0] = -sy * sp; cam_up[1] = cp; cam_up[2] = cy * sp;
+    cam_look[0] = sy * cp; cam_look[1] = sp; cam_look[2] = -cy * cp;
+    cam_focal = 1.43f + zoom * .60f;
+    cam_aspect = (float)width / (float)(height > 0 ? height : 1);
+    scene_theme = theme < 0 || theme > 4 ? 0 : theme;
+    frame_time = time;
+    frame_flash = flash;
+    scene_water = water_level;
+    scene_torch = torch;
+    light_count = 0;
+    opaque_count = translucent_count = additive_count = weapon_count = 0;
+    weapon_mode = 0;
 }
 
-void lw_box(float x, float y, float z, float w, float h, float d, int material) {
-    static const float palette[][3] = {
-        {.25f,.35f,.39f}, {.38f,.45f,.48f}, {.50f,.53f,.46f},
-        {.81f,.45f,.14f}, {.79f,.22f,.15f}, {.22f,.82f,.68f},
-        {.10f,.28f,.35f}, {.85f,.70f,.23f}, {.25f,.29f,.25f},
-        {.34f,.51f,.56f}, {.55f,.37f,.26f}, {.29f,.47f,.39f}, {.82f,.38f,.17f}
-    };
-    glUniform3f(center, x, y, z);
-    glUniform3f(size, w, h, d);
-    glUniform3fv(color, 1, palette[material]);
-    glUniform1i(surface_kind, material);
-    glDrawArrays(GL_TRIANGLES, 0, 36);
+void lw_light(float x, float y, float z, float radius, float r, float g, float b) {
+    if (light_count >= 16) return;
+    lights_pos[light_count][0] = x;
+    lights_pos[light_count][1] = y;
+    lights_pos[light_count][2] = z;
+    lights_pos[light_count][3] = radius;
+    lights_color[light_count][0] = r;
+    lights_color[light_count][1] = g;
+    lights_color[light_count][2] = b;
+    ++light_count;
 }
 
-void lw_begin_weapon(void) {
-    glClear(GL_DEPTH_BUFFER_BIT);
-    glUniform1i(view_model, 1);
+void lw_box(float x, float y, float z, float w, float h, float d, float yaw, int material,
+            float glow) {
+    if (material < 0 || material >= 32) material = 0;
+    Instance instance = {x, y, z, w, h, d, yaw, (float)material, glow};
+    if (weapon_mode) {
+        if (weapon_count < sizeof weapon / sizeof weapon[0]) weapon[weapon_count++] = instance;
+    } else if (is_additive(material)) {
+        if (additive_count < sizeof additive / sizeof additive[0]) additive[additive_count++] = instance;
+    } else if (is_translucent(material)) {
+        if (translucent_count < sizeof translucent / sizeof translucent[0])
+            translucent[translucent_count++] = instance;
+    } else if (opaque_count < MAX_INSTANCES) {
+        opaque[opaque_count++] = instance;
+    }
 }
 
-void lw_end_weapon(void) { glUniform1i(view_model, 0); }
+void lw_begin_weapon(void) { weapon_mode = 1; }
+void lw_end_weapon(void) { weapon_mode = 0; }
+
+static void draw_instances(const Instance *instances, size_t count) {
+    if (!count) return;
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(count * sizeof(Instance)), instances, GL_STREAM_DRAW);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, 36, (GLsizei)count);
+}
+
+static void fullscreen_pass(GLuint program, GLuint fbo, int w, int h) {
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, w, h);
+    glUseProgram(program);
+    glBindVertexArray(empty_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+static void bind_texture(GLuint program, const char *name, int unit, GLuint texture) {
+    glActiveTexture(GL_TEXTURE0 + unit);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glUniform1i(glGetUniformLocation(program, name), unit);
+}
+
+static int last_scene_ok = 1;
+
+/* Draw the submitted scene and post-process it into the window. */
+void lw_end_scene(float damage, float fade, float exposure, float desaturate) {
+    if (width <= 0 || height <= 0 || !ensure_targets()) return;
+    glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+    glViewport(0, 0, fbo_width, fbo_height);
+    const float *fog = themes[scene_theme].fog;
+    glClearColor(fog[0], fog[1], fog[2], 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    glFrontFace(GL_CCW);
+    glDisable(GL_BLEND);
+
+    glUseProgram(scene_program);
+    glUniform3fv(su.eye, 1, cam);
+    glUniform3fv(su.right, 1, cam_right);
+    glUniform3fv(su.up, 1, cam_up);
+    glUniform3fv(su.look, 1, cam_look);
+    glUniform1f(su.aspect, cam_aspect);
+    glUniform1f(su.focal, cam_focal);
+    glUniform1i(su.view_model, 0);
+    glUniform1f(su.time, frame_time);
+    glUniform1f(su.flash, frame_flash);
+    glUniform1f(su.fog_density, themes[scene_theme].density);
+    glUniform1f(su.water_level, scene_water);
+    glUniform1f(su.tide_level, themes[scene_theme].tide);
+    glUniform1f(su.torch, scene_torch);
+    glUniform3fv(su.fog_color, 1, fog);
+    glUniform3fv(su.ambient_sky, 1, themes[scene_theme].sky);
+    glUniform3fv(su.ambient_ground, 1, themes[scene_theme].ground);
+    glUniform4fv(su.light_pos, 16, &lights_pos[0][0]);
+    glUniform3fv(su.light_color, 16, &lights_color[0][0]);
+    glUniform1i(su.light_count, light_count);
+    glBindVertexArray(cube_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, instance_vbo);
+    draw_instances(opaque, opaque_count);
+
+    glEnable(GL_BLEND);
+    glDepthMask(GL_FALSE);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    draw_instances(translucent, translucent_count);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glDisable(GL_CULL_FACE);
+    draw_instances(additive, additive_count);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+
+    if (weapon_count) {
+        glEnable(GL_CULL_FACE);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glUniform1i(su.view_model, 1);
+        glUniform1f(su.torch, 0.0f);
+        draw_instances(weapon, weapon_count);
+        glUniform1i(su.view_model, 0);
+    }
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_DEPTH_TEST);
+
+    last_scene_ok = glGetError() == GL_NO_ERROR;
+
+    /* Bloom: threshold at quarter resolution, then two blur radii. */
+    int bw = fbo_width / 4 > 1 ? fbo_width / 4 : 1, bh = fbo_height / 4 > 1 ? fbo_height / 4 : 1;
+    int ww = fbo_width / 16 > 1 ? fbo_width / 16 : 1, wh = fbo_height / 16 > 1 ? fbo_height / 16 : 1;
+    glUseProgram(bright_program);
+    bind_texture(bright_program, "source", 0, scene_color);
+    glUniform2f(glGetUniformLocation(bright_program, "texel"), 1.0f / fbo_width, 1.0f / fbo_height);
+    fullscreen_pass(bright_program, bloom_fbo[0], bw, bh);
+    glUseProgram(blur_program);
+    GLint direction = glGetUniformLocation(blur_program, "direction");
+    bind_texture(blur_program, "source", 0, bloom_tex[0]);
+    glUniform2f(direction, 1.0f / bw, 0.0f);
+    fullscreen_pass(blur_program, bloom_fbo[1], bw, bh);
+    bind_texture(blur_program, "source", 0, bloom_tex[1]);
+    glUniform2f(direction, 0.0f, 1.0f / bh);
+    fullscreen_pass(blur_program, bloom_fbo[0], bw, bh);
+    bind_texture(blur_program, "source", 0, bloom_tex[0]);
+    glUniform2f(direction, 1.0f / ww, 0.0f);
+    fullscreen_pass(blur_program, bloom_fbo[3], ww, wh);
+    bind_texture(blur_program, "source", 0, bloom_tex[3]);
+    glUniform2f(direction, 0.0f, 1.0f / wh);
+    fullscreen_pass(blur_program, bloom_fbo[2], ww, wh);
+
+    glUseProgram(composite_program);
+    bind_texture(composite_program, "scene", 0, scene_color);
+    bind_texture(composite_program, "bloom", 1, bloom_tex[0]);
+    bind_texture(composite_program, "bloomWide", 2, bloom_tex[2]);
+    glUniform1f(glGetUniformLocation(composite_program, "time"), frame_time);
+    glUniform1f(glGetUniformLocation(composite_program, "damage"), damage);
+    glUniform1f(glGetUniformLocation(composite_program, "flash"), frame_flash);
+    glUniform1f(glGetUniformLocation(composite_program, "fade"), fade);
+    glUniform1f(glGetUniformLocation(composite_program, "exposure"), exposure);
+    glUniform1f(glGetUniformLocation(composite_program, "desaturate"), desaturate);
+    fullscreen_pass(composite_program, ldr_fbo, fbo_width, fbo_height);
+
+    glUseProgram(fxaa_program);
+    bind_texture(fxaa_program, "source", 0, ldr_tex);
+    glUniform2f(glGetUniformLocation(fxaa_program, "texel"), 1.0f / fbo_width, 1.0f / fbo_height);
+    fullscreen_pass(fxaa_program, 0, width, height);
+    glActiveTexture(GL_TEXTURE0);
+}
+
+/* --------------------------------------------------------------------- HUD */
 
 static void hud_flush(void) {
-    glBufferData(GL_ARRAY_BUFFER, hud_vertex_count * sizeof(HudVertex),
+    if (!hud_vertex_count) return;
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(hud_vertex_count * sizeof(HudVertex)),
                  hud_vertices, GL_STREAM_DRAW);
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)hud_vertex_count);
     hud_vertex_count = 0;
 }
 
-static void hud_rect(int x, int y, int w, int h, float r, float g, float b) {
-    if (hud_vertex_count + 6 > sizeof hud_vertices / sizeof hud_vertices[0])
-        hud_flush();
-    const HudVertex bottom_left = {x, y, r, g, b};
-    const HudVertex bottom_right = {x + w, y, r, g, b};
-    const HudVertex top_left = {x, y + h, r, g, b};
-    const HudVertex top_right = {x + w, y + h, r, g, b};
-    hud_vertices[hud_vertex_count++] = bottom_left;
-    hud_vertices[hud_vertex_count++] = bottom_right;
-    hud_vertices[hud_vertex_count++] = top_left;
-    hud_vertices[hud_vertex_count++] = top_left;
-    hud_vertices[hud_vertex_count++] = bottom_right;
-    hud_vertices[hud_vertex_count++] = top_right;
+void lw_hud_begin(void) {
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, width, height);
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glUseProgram(hud_program);
+    glBindVertexArray(hud_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, hud_vbo);
+    glUniform2f(hud_viewport, (float)width, (float)height);
 }
 
-/* Five pixels wide, seven rows, most significant bit at the left edge. */
-static const unsigned char glyphs[36][7] = {
-    {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30},
-    {14,17,16,16,16,17,14}, {30,17,17,17,17,17,30},
-    {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16},
-    {14,17,16,23,17,17,15}, {17,17,17,31,17,17,17},
-    {31,4,4,4,4,4,31},     {7,2,2,2,18,18,12},
-    {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
-    {17,27,21,21,17,17,17}, {17,25,21,19,17,17,17},
-    {14,17,17,17,17,17,14}, {30,17,17,30,16,16,16},
-    {14,17,17,17,21,18,13}, {30,17,17,30,20,18,17},
-    {15,16,16,14,1,1,30},   {31,4,4,4,4,4,4},
-    {17,17,17,17,17,17,14}, {17,17,17,17,17,10,4},
-    {17,17,17,21,21,27,17}, {17,17,10,4,10,17,17},
+void lw_hud_end(void) {
+    hud_flush();
+    glDisable(GL_BLEND);
+    glBindVertexArray(0);
+}
+
+/* A rectangle with a vertical gradient; y grows upward from the bottom edge. */
+void lw_hud_gradient(float x, float y, float w, float h, float r0, float g0, float b0, float a0,
+                     float r1, float g1, float b1, float a1) {
+    if (hud_vertex_count + 6 > sizeof hud_vertices / sizeof hud_vertices[0]) hud_flush();
+    const HudVertex bl = {x, y, r0, g0, b0, a0}, br = {x + w, y, r0, g0, b0, a0};
+    const HudVertex tl = {x, y + h, r1, g1, b1, a1}, tr = {x + w, y + h, r1, g1, b1, a1};
+    hud_vertices[hud_vertex_count++] = bl;
+    hud_vertices[hud_vertex_count++] = br;
+    hud_vertices[hud_vertex_count++] = tl;
+    hud_vertices[hud_vertex_count++] = tl;
+    hud_vertices[hud_vertex_count++] = br;
+    hud_vertices[hud_vertex_count++] = tr;
+}
+
+void lw_hud_rect(float x, float y, float w, float h, float r, float g, float b, float a) {
+    lw_hud_gradient(x, y, w, h, r, g, b, a, r, g, b, a);
+}
+
+/* Five-by-seven glyphs, most significant bit at the left edge, top row first. */
+static const char glyph_chars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?-/'%+()<>*#\"_=";
+static const unsigned char glyphs[][7] = {
+    {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30}, {14,17,16,16,16,17,14},
+    {30,17,17,17,17,17,30}, {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16},
+    {14,17,16,23,17,17,15}, {17,17,17,31,17,17,17}, {14,4,4,4,4,4,14},
+    {7,2,2,2,18,18,12},     {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
+    {17,27,21,21,17,17,17}, {17,25,21,19,17,17,17}, {14,17,17,17,17,17,14},
+    {30,17,17,30,16,16,16}, {14,17,17,17,21,18,13}, {30,17,17,30,20,18,17},
+    {15,16,16,14,1,1,30},   {31,4,4,4,4,4,4},       {17,17,17,17,17,17,14},
+    {17,17,17,17,17,10,4},  {17,17,17,21,21,27,17}, {17,17,10,4,10,17,17},
     {17,17,10,4,4,4,4},     {31,1,2,4,8,16,31},
-    {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14},
-    {14,17,1,2,4,8,31},    {30,1,1,14,1,1,30},
-    {2,6,10,18,31,2,2},    {31,16,16,30,1,1,30},
-    {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8},
-    {14,17,17,14,17,17,14}, {14,17,17,15,1,1,14}
+    {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14},      {14,17,1,2,4,8,31},
+    {30,1,1,14,1,1,30},     {2,6,10,18,31,2,2},     {31,16,16,30,1,1,30},
+    {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8},       {14,17,17,14,17,17,14},
+    {14,17,17,15,1,1,14},
+    {0,0,0,0,0,12,12},      {0,0,0,0,12,4,8},       {0,12,12,0,12,12,0},
+    {0,12,12,0,12,4,8},     {4,4,4,4,4,0,4},        {14,17,1,2,4,0,4},
+    {0,0,0,31,0,0,0},       {1,1,2,4,8,16,16},      {4,4,8,0,0,0,0},
+    {24,25,2,4,8,19,3},     {0,4,4,31,4,4,0},       {2,4,8,8,8,4,2},
+    {8,4,2,2,2,4,8},        {2,4,8,16,8,4,2},       {8,4,2,1,2,4,8},
+    {0,21,14,31,14,21,0},   {10,10,31,10,31,10,10}, {10,10,0,0,0,0,0},
+    {0,0,0,0,0,0,31},       {0,0,31,0,31,0,0},
 };
 
-static int hud_text_scale(void) {
-    if (height >= 960 && width >= 680) return 3;
-    return width >= 400 ? 2 : 1;
+static int glyph_index(char c) {
+    if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+    const char *found = c ? strchr(glyph_chars, c) : NULL;
+    return found ? (int)(found - glyph_chars) : -1;
 }
 
-static void hud_text(int x, int y, int scale, const char *text) {
+/* Draw text with its baseline-left corner at (x, y); returns the advance width. */
+float lw_hud_text(float x, float y, float scale, const char *text, float r, float g, float b,
+                  float a) {
+    float start = x;
     for (; *text; ++text, x += 6 * scale) {
-        int index;
-        if (*text >= 'A' && *text <= 'Z') index = *text - 'A';
-        else if (*text >= '0' && *text <= '9') index = 26 + *text - '0';
-        else continue;
+        int index = glyph_index(*text);
+        if (index < 0) continue;
         const unsigned char *glyph = glyphs[index];
         for (int row = 0; row < 7; ++row) {
             int col = 0;
@@ -385,69 +942,46 @@ static void hud_text(int x, int y, int scale, const char *text) {
                     ++col;
                     continue;
                 }
-                int start = col++;
+                int run = col++;
                 while (col < 5 && (glyph[row] & (16 >> col))) ++col;
-                hud_rect(x + start * scale, y + (6 - row) * scale,
-                         (col - start) * scale, scale, .92f, .96f, .98f);
+                lw_hud_rect(x + run * scale, y + (6 - row) * scale, (col - run) * scale, scale,
+                            r, g, b, a);
             }
         }
     }
+    return x - start;
 }
 
-void lw_hud(int health, int feedback, const char *objective, const char *prompt,
-            const char *weapon, int rounds, int reloading) {
-    if (width <= 0 || height <= 0) return;
-    glDisable(GL_DEPTH_TEST);
-    glUseProgram(hud_program);
-    glBindVertexArray(hud_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, hud_vbo);
-    glUniform2f(hud_viewport, (float)width, (float)height);
-    float red = feedback == 2 ? .22f : .93f;
-    float green = feedback == 1 ? .55f : .93f;
-    hud_rect(width / 2 - 6, height / 2, 13, 1, red, green, green);
-    hud_rect(width / 2, height / 2 - 6, 1, 13, red, green, green);
-    hud_rect(16, 16, 104, 9, .13f, .16f, .19f);
-    if (health > 0) hud_rect(18, 18, health, 5, .3f, .85f, .65f);
-    int scale = hud_text_scale();
-    char weapon_label[48];
-    if (reloading) snprintf(weapon_label, sizeof weapon_label, "%s  RELOADING", weapon);
-    else snprintf(weapon_label, sizeof weapon_label, "%s  %02d", weapon, rounds);
-    int weapon_w = (int)strlen(weapon_label) * 6 * scale;
-    hud_rect(width - weapon_w - 24, 12, weapon_w + 12, 7 * scale + 10, .07f, .11f, .14f);
-    hud_text(width - weapon_w - 18, 17, scale, weapon_label);
-    int label_y = height - 20 - 7 * scale;
-    int label_w = (int)strlen(objective) * 6 * scale;
-    hud_rect(12, label_y - 5, label_w + 12, 7 * scale + 10, .07f, .11f, .14f);
-    hud_rect(12, label_y - 5, 2, 7 * scale + 10, .22f, .82f, .68f);
-    hud_text(18, label_y, scale, objective);
-    if (*prompt) {
-        int prompt_w = (int)strlen(prompt) * 6 * scale;
-        int prompt_x = (width - prompt_w) / 2;
-        int prompt_y = height / 2 - 24 - 7 * scale;
-        hud_rect(prompt_x - 8, prompt_y - 5, prompt_w + 16, 7 * scale + 10, .07f, .11f, .14f);
-        hud_text(prompt_x, prompt_y, scale, prompt);
+/* ------------------------------------------------------ checks and capture */
+
+int lw_read_pixel(int x, int y) {
+    unsigned char pixel[4] = {0, 0, 0, 0};
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+    if (glGetError() != GL_NO_ERROR) return -1;
+    return pixel[0] << 16 | pixel[1] << 8 | pixel[2];
+}
+
+int lw_scene_ok(void) { return last_scene_ok; }
+
+int lw_screenshot(const char *path) {
+    if (width <= 0 || height <= 0) return 0;
+    size_t row = (size_t)width * 3;
+    unsigned char *pixels = SDL_malloc(row * (size_t)height);
+    if (!pixels) return 0;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels);
+    FILE *file = fopen(path, "wb");
+    int ok = file != NULL;
+    if (file) {
+        fprintf(file, "P6\n%d %d\n255\n", width, height);
+        for (int y = height - 1; y >= 0; --y)
+            if (fwrite(pixels + row * (size_t)y, 1, row, file) != row) ok = 0;
+        fclose(file);
     }
-    hud_flush();
-    glBindVertexArray(vao);
-    glUseProgram(program);
-    glEnable(GL_DEPTH_TEST);
-}
-
-int lw_hud_ok(void) {
-    unsigned char pixel[4];
-    int scale = hud_text_scale();
-    /* Top-left pixel of the initial objective's D. */
-    glReadPixels(18, height - 20 - scale, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
-    return glGetError() == GL_NO_ERROR && pixel[0] > 200 && pixel[1] > 200 && pixel[2] > 200;
-}
-
-int lw_scene_ok(void) {
-    if (width <= 0 || height < 4) return 0;
-    unsigned char floor_pixel[4], wall_pixel[4];
-    glReadPixels(width / 2, height / 4, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, floor_pixel);
-    glReadPixels(width / 2, 3 * height / 4, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, wall_pixel);
-    return glGetError() == GL_NO_ERROR && floor_pixel[1] > 35 &&
-           wall_pixel[0] > wall_pixel[2] + 40;
+    SDL_free(pixels);
+    return ok;
 }
 
 void lw_finish_drawing(void) { glFinish(); }
