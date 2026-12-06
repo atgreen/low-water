@@ -56,7 +56,7 @@ make smoke
 SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 ./low-water --smoke
 ```
 
-The extracted x86-64 archive passed the smoke test in the Fedora 44 sandbox with SDL 3.4.20, Mesa 26.2.8 llvmpipe, and dummy audio. At 960×540, the 360 sampled frames took 1 ms median, 2 ms at the 95th percentile, and 48 ms maximum. The samples include the SDL buffer swap and exclude the explicit pacing delay. Desktop performance remains to be measured at the PRD's target resolution.
+The offscreen smoke test runs the encounter at 960×540. Timing skips the first 60 frames and retains the latest 3,600 samples. The report shows median, p95, and maximum durations for the whole frame, input and update, audio, drawing submission, buffer swap, and the pacing delay. It also shows the stage breakdown and encounter intensity of the three slowest retained frames. OpenGL can defer graphics work until the swap, so these CPU-side measurements can show where the thread waited but do not measure GPU execution time.
 
 For a desktop pass, run `./low-water --timing` (or `sbcl --noinform --script launch.lisp --timing` from source). Check mouse capture and resizing, play the encounter through, and listen with stereo headphones. Turn toward and away from the machine to check that the warning moves between channels and remains distinct as the combat layer comes in. Quit with Escape to see frame timings. Physical audio, interactive focus and input, and GPU performance still need this desktop pass.
 

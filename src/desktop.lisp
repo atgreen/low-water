@@ -15,6 +15,7 @@
 (sb-alien:define-alien-routine lw-hud sb-alien:void (health sb-alien:int) (flash sb-alien:int))
 (sb-alien:define-alien-routine lw-scene-ok sb-alien:int)
 (sb-alien:define-alien-routine lw-present sb-alien:int)
+(sb-alien:define-alien-routine lw-ticks-ns sb-alien:unsigned-long-long)
 (sb-alien:define-alien-routine lw-delay sb-alien:void (milliseconds sb-alien:int))
 (sb-alien:define-alien-routine lw-audio-queued sb-alien:int)
 (sb-alien:define-alien-routine lw-audio-push sb-alien:int
@@ -46,8 +47,7 @@
                 0.85 0.26 0.85 8)))
   (when (and check-scene (zerop (lw-scene-ok)))
     (error "OpenGL framebuffer did not show the expected closed gate and floor."))
-  (lw-hud (max 0 (game-health game)) (if (> (game-shot-time game) 0.18) 1 0))
-  (when (zerop (lw-present)) (error "SDL failed to swap the OpenGL window.")))
+  (lw-hud (max 0 (game-health game)) (if (> (game-shot-time game) 0.18) 1 0)))
 
 (defun objective-title (game)
   (format nil "Low Water | ~A | HP ~D"
@@ -63,8 +63,20 @@
 (defun input-axis (input positive negative)
   (- (if (logbitp positive input) 1 0) (if (logbitp negative input) 1 0)))
 
-(defun seconds-since (start)
-  (/ (- (get-internal-real-time) start) (float internal-time-units-per-second 1d0)))
+(defconstant +frame-ns+ 16666667)
+(defconstant +timing-warmup+ 60)
+(defconstant +timing-capacity+ 3600)
+
+(defstruct frame-sample
+  (frame 0) (intensity 0) (total 0) (update 0) (audio 0)
+  (draw 0) (swap 0) (pacing 0))
+
+(defun milliseconds (nanoseconds)
+  (/ nanoseconds 1000000d0))
+
+(defun pace-frame (start presented)
+  (let ((delay (floor (- +frame-ns+ (- presented start)) 1000000)))
+    (when (plusp delay) (lw-delay delay))))
 
 (defun fill-audio (mixer game buffer)
   (queue-effects mixer (game-events game))
@@ -77,12 +89,41 @@
                (warn "SDL could not queue the audio block.")
                (return)))))
 
-(defun print-frame-times (times count)
-  (let* ((samples (sort (subseq times 0 count) #'<))
-         (p95 (max 0 (1- (ceiling (* 0.95 count))))))
-    (format t "~D frames, including buffer swap, in ms. Median ~,2F, p95 ~,2F, max ~,2F.~%"
-            count (aref samples (floor count 2)) (aref samples p95)
-            (aref samples (1- count)))))
+(defun print-frame-times (samples count)
+  (format t "~D post-warm-up frames (latest ~D retained). Times in ms.~%"
+          count (min count +timing-capacity+))
+  (when (plusp count)
+    (let* ((retained (subseq samples 0 (min count +timing-capacity+)))
+           (p95 (1- (ceiling (* 95 (length retained)) 100))))
+      (format t "~16A ~8A ~8A ~8A~%" "Stage" "Median" "p95" "Max")
+      (loop for (label reader) in
+            (list (list "Frame" #'frame-sample-total)
+                  (list "Update and input" #'frame-sample-update)
+                  (list "Audio" #'frame-sample-audio)
+                  (list "Submit drawing" #'frame-sample-draw)
+                  (list "Buffer swap" #'frame-sample-swap)
+                  (list "Pacing delay" #'frame-sample-pacing))
+            for times = (sort (map 'vector reader retained) #'<)
+            do (format t "~16A ~8,2F ~8,2F ~8,2F~%" label
+                       (milliseconds (aref times (floor (length times) 2)))
+                       (milliseconds (aref times p95))
+                       (milliseconds (aref times (1- (length times))))))
+      (format t "Frames over 16.67 ms in retained sample: ~D/~D~%"
+              (count-if (lambda (sample) (> (frame-sample-total sample) +frame-ns+))
+                        retained)
+              (length retained))
+      (let ((slowest (sort retained #'> :key #'frame-sample-total)))
+        (dotimes (index (min 3 (length slowest)))
+          (let ((sample (aref slowest index)))
+            (format t "~&Frame ~D (~A), ~,2F ms [update ~,2F, audio ~,2F, draw ~,2F, swap ~,2F, pacing ~,2F]~%"
+                    (frame-sample-frame sample)
+                    (aref #("exploration" "tension" "combat") (frame-sample-intensity sample))
+                    (milliseconds (frame-sample-total sample))
+                    (milliseconds (frame-sample-update sample))
+                    (milliseconds (frame-sample-audio sample))
+                    (milliseconds (frame-sample-draw sample))
+                    (milliseconds (frame-sample-swap sample))
+                    (milliseconds (frame-sample-pacing sample)))))))))
 
 (defun advance-smoke-encounter (game frame)
   ;; Exercise the same gameplay entry point as live input.
@@ -100,12 +141,12 @@
   (let ((game (make-game))
         (mixer (make-mixer))
         (buffer (make-array (* 2 +audio-block+) :element-type 'single-float))
-        (samples (make-array 360))
+        (samples (when timing (map-into (make-array +timing-capacity+) #'make-frame-sample)))
         (frame 0) (sample-count 0) last-title heard-warning mixed-combat
-        (previous (get-internal-real-time)))
+        (previous (lw-ticks-ns)))
     (loop
-      for start = (get-internal-real-time)
-      for dt = (min 0.05 (seconds-since previous))
+      for start = (lw-ticks-ns)
+      for dt = (min 0.05d0 (/ (- start previous) 1000000000d0))
       for input = (lw-poll)
       until (or (logbitp 7 input) (and smoke (= frame 360)))
       do (setf previous start)
@@ -117,18 +158,36 @@
          (when (member :warning (game-events game)) (setf heard-warning t))
          (let ((title (objective-title game)))
            (unless (equal last-title title) (lw-title title) (setf last-title title)))
-         (fill-audio mixer game buffer)
-         (when (> (mixer-combat mixer) 0.5) (setf mixed-combat t))
-         (render-game game (and smoke (zerop frame)))
-         (when (and timing (< sample-count (length samples)))
-           (setf (aref samples sample-count) (* 1000 (seconds-since start)))
-           (incf sample-count))
-         (incf frame)
-         (let ((remaining (- (/ 1d0 60) (seconds-since start))))
-           (when (> remaining 0.001) (lw-delay (floor (* 1000 remaining))))))
-    (when (and timing (plusp sample-count)) (print-frame-times samples sample-count))
+         (let* ((updated (when timing (lw-ticks-ns)))
+                (mixed (progn
+                         (fill-audio mixer game buffer)
+                         (when (> (mixer-combat mixer) 0.5) (setf mixed-combat t))
+                         (when timing (lw-ticks-ns))))
+                (drawn (progn
+                         (render-game game (and smoke (zerop frame)))
+                         (when timing (lw-ticks-ns))))
+                (presented (progn
+                             (when (zerop (lw-present))
+                               (error "SDL failed to swap the OpenGL window."))
+                             (lw-ticks-ns))))
+           (pace-frame start presented)
+           (when (and timing (>= frame +timing-warmup+))
+             (let* ((finished (lw-ticks-ns))
+                    (sample (aref samples (mod sample-count +timing-capacity+))))
+               (setf (frame-sample-frame sample) (1+ frame)
+                     (frame-sample-intensity sample) (game-intensity game)
+                     (frame-sample-total sample) (- finished start)
+                     (frame-sample-update sample) (- updated start)
+                     (frame-sample-audio sample) (- mixed updated)
+                     (frame-sample-draw sample) (- drawn mixed)
+                     (frame-sample-swap sample) (- presented drawn)
+                     (frame-sample-pacing sample) (- finished presented))
+               (incf sample-count))))
+         (incf frame))
+    (when timing (print-frame-times samples sample-count))
     (when smoke
       (assert (= frame 360))
+      (assert (= sample-count (- frame +timing-warmup+)))
       (assert (game-gate-open game))
       (assert (zerop (game-enemy-health game)))
       (assert (eq :won (game-status game)))

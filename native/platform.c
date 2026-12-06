@@ -232,6 +232,7 @@ int lw_scene_ok(void) {
 }
 
 int lw_present(void) { return SDL_GL_SwapWindow(window); }
+unsigned long long lw_ticks_ns(void) { return SDL_GetTicksNS(); }
 void lw_delay(int milliseconds) { SDL_Delay((Uint32)milliseconds); }
 int lw_audio_queued(void) { return audio ? SDL_GetAudioStreamQueued(audio) : -1; }
 int lw_audio_push(const float *pcm, int bytes) {
