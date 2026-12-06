@@ -85,7 +85,7 @@
 
 (declaim (type (simple-array single-float (*))
                *warning-wave* *sentinel-wave* *shot-wave* *carbine-wave* *reload-wave*
-               *dry-wave* *impact-wave* *gate-wave*))
+               *dry-wave* *impact-wave* *gate-wave* *surge-wave*))
 
 (defparameter *warning-wave*
   (make-effect-wave 12000
@@ -107,6 +107,13 @@
 (defparameter *impact-wave* (make-decay-wave 2600 0.12 173.0))
 (defparameter *gate-wave* (make-decay-wave 15000 0.17 47.0))
 
+(defparameter *surge-wave*
+  (make-effect-wave 24000
+                    (lambda (remaining)
+                      (let ((time (/ (- 24000 remaining) (float +sample-rate+))))
+                        (* 0.16 (min 1.0 (* time 30.0)) (/ remaining 24000.0)
+                           (+ (oscillator 118.0 time)
+                              (* 0.45 (oscillator 177.0 time))))))))
 (defstruct mixer
   (stems (make-stems) :type simple-vector)
   (cursor 0 :type fixnum) (bar-intensity 0 :type fixnum)
@@ -114,7 +121,8 @@
   (warning 0 :type fixnum) (shot 0 :type fixnum)
   (warning-wave *warning-wave* :type (simple-array single-float (*)))
   (weapon-wave *shot-wave* :type (simple-array single-float (*)))
-  (impact 0 :type fixnum) (gate 0 :type fixnum))
+  (impact 0 :type fixnum) (gate 0 :type fixnum)
+  (control-wave *gate-wave* :type (simple-array single-float (*))))
 
 (defun pan-warning (game)
   (let* ((dx (- (game-warning-x game) (game-x game)))
@@ -139,7 +147,10 @@
          (setf (mixer-warning-wave mixer) wave
                (mixer-warning mixer) (1- (length wave)))))
       ((:hit :damage) (setf (mixer-impact mixer) (1- (length *impact-wave*))))
-      (:gate (setf (mixer-gate mixer) (1- (length *gate-wave*)))))))
+      ((:gate :surge)
+       (let ((wave (if (eq event :surge) *surge-wave* *gate-wave*)))
+         (setf (mixer-control-wave mixer) wave
+               (mixer-gate mixer) (1- (length wave))))))))
 
 (defun mix-block (mixer game buffer)
   (declare (type (simple-array single-float (*)) buffer))
@@ -172,7 +183,7 @@
                               (* (mixer-combat mixer) (aref combat cursor)))))
                  (effects (+ (aref (mixer-weapon-wave mixer) shot-left)
                              (aref *impact-wave* impact-left)
-                             (aref *gate-wave* gate-left))))
+                             (aref (mixer-control-wave mixer) gate-left))))
             (setf (aref buffer index) (+ music effects (* warning pan-left))
                   (aref buffer (1+ index)) (+ music effects (* warning pan-right))
                   (mixer-cursor mixer) (mod (1+ cursor) +phrase-length+)
