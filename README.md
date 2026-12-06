@@ -45,7 +45,9 @@ The Lisp build and test targets run `make deps` to install the versions pinned i
 | Backspace | Restart the mission |
 | Escape | Quit |
 
-The HUD shows your current objective and displays an interaction prompt when a panel is within reach. Walk up to the **amber panel** by the floodgate and press **E**. The gallery drains, the gate opens, and the game sets a checkpoint. After a loss, press **R** to retry from there. The crawler sounds a warning as it approaches. The stationary sentinel gives a distinct ascending warning and lights up before firing. Leave its line of sight during the charge or destroy it. Follow the floor markings to the **green panel** at the back of the gallery and press **E** to open the evacuation channel.
+The HUD shows your objective and displays a prompt when a control is within reach. Use **E** at the amber floodgate control to drain the intake, then cross to the green bulkhead control. Follow the marked paths through the filter hall and surge gallery to evacuation control. The final relay locks the exit until the machines on the control deck are down. The game sets checkpoints when you enter a sector and when you open its route.
+
+The crawler warns as it approaches. The stationary sentinel gives a distinct ascending warning and lights up before firing. Leave its line of sight during the charge or destroy it.
 
 The score uses three synthesized stems with a shared sample clock. Layer gains follow encounter intensity at musical bar boundaries. The warning uses distance attenuation and stereo panning, and temporarily reduces the music level.
 
@@ -56,13 +58,13 @@ make check
 make smoke
 ```
 
-`make check` runs headlessly and checks collision, wall-blocked shots, the gate, combat, both mission outcomes, bar-aligned audio changes, and left/right warning placement. `make smoke` uses SDL's offscreen video and dummy audio drivers with Mesa software rendering. It checks pixels from the first frame, drives the encounter through normal game updates, and requires victory, a machine kill, a warning event, and an active combat stem. For the extracted executable, the equivalent is:
+`make check` runs headlessly and checks collision, wall-blocked shots, the gate, combat, both mission outcomes, bar-aligned audio changes, and left/right warning placement. `make smoke` uses SDL's offscreen video and dummy audio drivers with Mesa software rendering. It checks pixels from the first frame, drives the entire intake route through normal game updates, and requires victory, both warning types, both machine types defeated in the opening, and an active combat stem. For the extracted executable, the equivalent is:
 
 ```sh
 SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 ./low-water --smoke
 ```
 
-The offscreen smoke test runs the encounter at 960×540. Timing skips the first 60 frames and retains the latest 3,600 samples. The report shows median, p95, and maximum durations for the whole frame, input and update, audio, drawing submission, buffer swap, and the pacing delay. It also shows the stage breakdown and encounter intensity of the three slowest retained frames. SBCL garbage collections and GC CPU time are reported separately, including for those slowest frames. GC CPU time can overlap with any stage and is distinct from wall time. OpenGL can defer graphics work until the swap, so these CPU-side measurements can show where the thread waited but do not measure GPU execution time.
+The offscreen smoke test renders at 960×540 and records timing for the opening sector only. Later sectors run without the frame limiter for route verification. Timing skips the first 60 frames and retains the latest 3,600 samples. The report shows median, p95, and maximum durations for the whole frame, input and update, audio, drawing submission, buffer swap, and the pacing delay. It also shows the stage breakdown and encounter intensity of the three slowest retained frames. SBCL garbage collections and GC CPU time are reported separately, including for those slowest frames. GC CPU time can overlap with any stage and is distinct from wall time. OpenGL can defer graphics work until the swap, so these CPU-side measurements can show where the thread waited but do not measure GPU execution time.
 
 For a desktop pass, run `./low-water --timing` (or `sbcl --noinform --script launch.lisp --timing` from source). Check mouse capture and resizing, play the encounter through, and listen with stereo headphones. Turn toward and away from the machine to check that the warning moves between channels and remains distinct as the combat layer comes in. Quit with Escape to see frame timings. The prototype defaults to a 60 Hz software deadline. Run the same route with `./low-water --timing --vsync` to compare VSync. The existing `--no-vsync` flag explicitly selects the default. Software pacing may show tearing, and a compositor or graphics driver can still block a swap with VSync disabled. The report identifies the SDL video driver, OpenGL renderer, and any SDL window events recorded on or immediately adjacent to each of the three slowest frames. Physical audio, interactive focus and input, and GPU performance still need this desktop pass.
 

@@ -28,7 +28,10 @@
       (tick :mouse-x -20)
       (dotimes (i 67) (tick :forward 1))
       (tick :interact t)
-      (assert (eq :won (game-status game))))
+      (assert (eq :playing (game-status game)))
+      (assert (= 1 (game-sector-index game)))
+      (assert (not (game-gate-open game)))
+      (assert (= 1 (game-sector-index (game-checkpoint game)))))
     (setf crawler (make-machine :x 4.0 :z -7.8)
           game (make-game :gate-open t :health 20 :x 4.0 :z -7.0
                           :machines (list crawler)))

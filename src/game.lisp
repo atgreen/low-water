@@ -4,6 +4,63 @@
 (in-package #:low-water)
 
 (defstruct world-box x y z width height depth material)
+(defstruct machine
+  (kind :crawler) (x 5.6) (z -8.1) (health 3)
+  (attack-time 0.0) (warning-time 0.0) charging)
+
+(defun intake-machines ()
+  (list (make-machine)
+        (make-machine :kind :sentinel :x 6.5 :z -9.0 :health 5 :attack-time 0.4)))
+
+(defstruct sector
+  label objective approach prompt
+  walls gate floor water markers
+  start panel exit machines
+  panel-route exit-route
+  (seal-on-threats nil))
+
+(defun tile-point (column row)
+  (list (* 3.0 column) (* -3.0 row)))
+
+(defun sector-from-map (label objective approach prompt map panel-route exit-route
+                        &key seal-on-threats)
+  (let* ((columns (length (first map)))
+         (rows (length map))
+         (floor (make-world-box :x (* 1.5 (1- columns)) :y -0.1 :z (* -1.5 (1- rows))
+                                :width (* 3.0 columns) :height 0.2 :depth (* 3.0 rows)
+                                :material 0))
+         walls gate start panel exit machines markers water)
+    (loop for line in map for row from 0
+          do (assert (= (length line) columns))
+             (loop for tile across line for column from 0
+                   for point = (tile-point column row)
+                   for (x z) = point do
+                     (case tile
+                       (#\# (push (make-world-box :x x :y 1.6 :z z :width 3.0 :height 3.2
+                                                   :depth 3.0 :material 1) walls))
+                       (#\G (setf gate (make-world-box :x x :y 1.6 :z z :width 3.0 :height 3.2
+                                                        :depth 3.0 :material 3)))
+                       (#\B (push (make-world-box :x x :y 0.60 :z z :width 1.9 :height 1.2
+                                                   :depth 1.6 :material 2) walls))
+                       (#\~ (push (make-world-box :x x :y 0.01 :z z :width 3.0 :height 0.02
+                                                   :depth 3.0 :material 6) water))
+                       (#\+ (push (make-world-box :x x :y 0.029 :z z :width 0.26 :height 0.02
+                                                   :depth 0.63 :material 7) markers))
+                       (#\S (setf start point))
+                       (#\P (setf panel point))
+                       (#\X (setf exit point))
+                       (#\c (push (make-machine :x x :z z) machines))
+                       (#\s (push (make-machine :kind :sentinel :x x :z z :health 5
+                                                 :attack-time 0.4) machines)))))
+    (assert (and start panel gate exit))
+    (make-sector :label label :objective objective :approach approach
+                 :prompt (concatenate 'string "E  " prompt)
+                 :walls walls :gate gate :floor floor :water water :markers markers
+                 :start start :panel panel :exit exit :machines (nreverse machines)
+                 :panel-route (mapcar (lambda (point) (apply #'tile-point point)) panel-route)
+                 :exit-route (mapcar (lambda (point) (apply #'tile-point point)) exit-route)
+                 :seal-on-threats seal-on-threats)))
+
 (defparameter *walls*
   (list (make-world-box :x 0 :y 1.5 :z -5 :width 0.4 :height 3 :depth 10 :material 1)
         (make-world-box :x 8 :y 1.5 :z -5 :width 0.4 :height 3 :depth 10 :material 1)
@@ -15,17 +72,67 @@
 (defparameter *gate*
   (make-world-box :x 4 :y 1.5 :z -4 :width 2.6 :height 3 :depth 0.45 :material 3))
 
-(defstruct machine
-  (kind :crawler) (x 5.6) (z -8.1) (health 3)
-  (attack-time 0.0) (warning-time 0.0) charging)
 
-(defun intake-machines ()
-  (list (make-machine)
-        (make-machine :kind :sentinel :x 6.5 :z -9.0 :health 5 :attack-time 0.4)))
+(defparameter *intake-route*
+  (vector
+   (make-sector :label "SERVICE LOCK" :objective "DRAIN THE INTAKE"
+                :approach "REACH THE SERVICE BULKHEAD" :prompt "E  CYCLE FLOODGATE"
+                :walls *walls* :gate *gate* :start '(4.0 -1.0)
+                :panel '(3.1 -3.73) :exit '(4.0 -9.73)
+                :floor (make-world-box :x 4.0 :y -0.1 :z -5.0 :width 8.0
+                                       :height 0.2 :depth 10.0 :material 0)
+                :water (list (make-world-box :x 4.0 :y 0.012 :z -7.0 :width 7.58
+                                             :height 0.018 :depth 5.55 :material 6))
+                :markers (loop for z from -1 downto -9
+                               collect (make-world-box :x 4.0 :y 0.025 :z z :width 0.14
+                                                       :height 0.02 :depth 0.42 :material 7))
+                :machines (intake-machines))
+   (sector-from-map
+    "FILTER HALL" "FIND THE FILTER BYPASS" "CROSS THE DRAINED FILTER BED" "OPEN FILTER BYPASS"
+    '("###########"
+      "#    X    #"
+      "# c BBB s #"
+      "#  ~ + ~  #"
+      "# ~ B B ~ #"
+      "#####G#####"
+      "# P  +    #"
+      "# +B   B  #"
+      "# +    B  #"
+      "#    S    #"
+      "###########")
+    '((2 9) (2 6)) '((5 6) (5 3) (8 3) (8 1) (5 1)))
+   (sector-from-map
+    "SURGE GALLERY" "REACH THE SURGE ISOLATOR" "REACH THE CONTROL LOCK" "ISOLATE THE SURGE"
+    '("#############"
+      "#     X     #"
+      "# s   +  c  #"
+      "# BB  +  BB #"
+      "# ~ ~ + ~ ~ #"
+      "######G######"
+      "#     +  P  #"
+      "# BBB    +  #"
+      "#  +     B  #"
+      "#  S        #"
+      "#############")
+    '((3 8) (8 8) (8 6) (9 6)) '((6 6) (6 2) (6 1)))
+   (sector-from-map
+    "EVACUATION CONTROL" "POWER THE EVACUATION RELAY" "CLEAR THE CONTROL DECK" "POWER RELAY"
+    '("#############"
+      "#     X     #"
+      "# s   +   s #"
+      "# B B + B B #"
+      "# c   +   c #"
+      "######G######"
+      "#  P  +     #"
+      "#  +  B     #"
+      "#  S        #"
+      "#############")
+    '((3 6)) '((6 6) (6 4) (6 2) (6 1)) :seal-on-threats t)))
 
 (defstruct game
   (x 4.0) (z -1.0) (yaw 0.0) (pitch 0.0)
   (feet 0.0) (rise-speed 0.0) (stance 1.45) (aim 0.0) sprinting
+  (sector-index 0)
   (health 100) (machines (intake-machines))
   (warning-x 5.6) (warning-z -8.1)
   gate-open (status :playing) (shot-time 0.0)
@@ -59,8 +166,38 @@
           retry)
         (make-game))))
 
+(defun current-sector (game)
+  (aref *intake-route* (game-sector-index game)))
+
+(defun last-sector-p (game)
+  (= (1+ (game-sector-index game)) (length *intake-route*)))
+
+(defun threats-remain-p (game)
+  (some (lambda (machine) (plusp (machine-health machine))) (game-machines game)))
+
 (defun obstacles (game)
-  (if (game-gate-open game) *walls* (cons *gate* *walls*)))
+  (let ((sector (current-sector game)))
+    (if (game-gate-open game) (sector-walls sector)
+        (cons (sector-gate sector) (sector-walls sector)))))
+
+(defun advance-sector (game)
+  (if (last-sector-p game)
+      (setf (game-status game) :won (game-intensity game) 0)
+      (progn
+        (incf (game-sector-index game))
+        (let ((sector (current-sector game)))
+          (destructuring-bind (x z) (sector-start sector)
+            (setf (game-x game) x (game-z game) z))
+          (setf (game-machines game) (mapcar #'copy-machine (sector-machines sector))
+                (game-gate-open game) nil
+                (game-yaw game) 0.0 (game-pitch game) 0.0 (game-intensity game) 0
+                (game-feet game) 0.0 (game-rise-speed game) 0.0
+                (game-aim game) 0.0 (game-stance game) 1.45
+                (game-reload-time game) 0.0 (game-shot-time game) 0.0
+                (game-burst-left game) 0 (game-flash-time game) 0.0 (game-hit-time game) 0.0
+                (game-health game) (max 66 (game-health game)))
+          (set-checkpoint game)
+          (push :gate (game-events game))))))
 
 (defun overlaps-p (x z radius block)
   (and (< (abs (- x (world-box-x block))) (+ radius (/ (world-box-width block) 2)))
@@ -195,7 +332,7 @@
           (damage-player game 20)))))
 
 (defun sentinel-can-see-p (game machine dx dz distance)
-  (and (> distance 0.01) (< distance 8.0) (< (game-z game) -5.0)
+  (and (> distance 0.01) (< distance 8.0) (or (plusp (game-sector-index game)) (< (game-z game) -5.0))
        (notany (lambda (wall)
                  (ray-box (machine-x machine) 1.45 (machine-z machine)
                           (/ dx distance) (/ (- (eye-height game) 1.45) distance)
@@ -235,9 +372,13 @@
 
 (defun available-panel (game)
   (when (eq (game-status game) :playing)
-    (if (game-gate-open game)
-        (when (near-panel-p game 4.0 -9.4 1.5) :evacuation)
-        (when (near-panel-p game 3.1 -3.5 1.6) :gate))))
+    (let ((sector (current-sector game)))
+      (destructuring-bind (x z) (if (game-gate-open game) (sector-exit sector)
+                                  (sector-panel sector))
+        (when (near-panel-p game x z 1.6)
+          (cond ((not (game-gate-open game)) :gate)
+                ((and (sector-seal-on-threats sector) (threats-remain-p game)) :sealed)
+                (t :evacuation)))))))
 
 (defun approach-value (value target change)
   (if (< value target) (min target (+ value change)) (max target (- value change))))
@@ -279,5 +420,5 @@
       (update-weapon game dt (and fire (not (game-sprinting game))) weapon reload)
       (update-machines game dt)
       (when (and (eq panel :evacuation) (eq (game-status game) :playing))
-        (setf (game-status game) :won (game-intensity game) 0))))
+        (advance-sector game))))
   game)
