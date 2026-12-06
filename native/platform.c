@@ -15,7 +15,7 @@ static GLint hud_viewport;
 typedef struct { float x, y, r, g, b; } HudVertex;
 static HudVertex hud_vertices[4096];
 static size_t hud_vertex_count;
-static GLint eye, right_axis, up_axis, look_axis, aspect, center, size, color;
+static GLint eye, right_axis, up_axis, look_axis, aspect, center, size, color, view_model;
 static int width, height;
 static float mouse_x, mouse_y;
 static unsigned int window_events;
@@ -23,7 +23,7 @@ static unsigned int window_events;
 static const char *vertex_source =
     "#version 330 core\n"
     "uniform vec3 eye, rightAxis, upAxis, lookAxis, center, size;\n"
-    "uniform float aspect;\n"
+    "uniform float aspect; uniform int viewModel;\n"
     "out float shade; out vec3 world;\n"
     "const vec3 p[8] = vec3[8](vec3(-1,-1,-1),vec3(1,-1,-1),"
     "vec3(1,1,-1),vec3(-1,1,-1),vec3(-1,-1,1),vec3(1,-1,1),"
@@ -34,9 +34,10 @@ static const char *vertex_source =
     "void main() {\n"
     "  world = center + p[corners[gl_VertexID]] * size * .5;\n"
     "  vec3 point = world - eye;\n"
-    "  float depth = dot(point,lookAxis);\n"
-    "  gl_Position = vec4(dot(point,rightAxis)*1.43/aspect,"
-    "      dot(point,upAxis)*1.43, 1.002*depth-.1001, depth);\n"
+    "  vec3 view = viewModel != 0 ? world : vec3(dot(point,rightAxis),dot(point,upAxis),dot(point,lookAxis));\n"
+    "  float depth = view.z;\n"
+    "  gl_Position = vec4(view.x*1.43/aspect,"
+    "      view.y*1.43, 1.002*depth-.1001, depth);\n"
     "  shade = light[gl_VertexID / 6];\n"
     "}\n";
 
@@ -120,6 +121,7 @@ static int setup_renderer(void) {
     up_axis = glGetUniformLocation(program, "upAxis");
     look_axis = glGetUniformLocation(program, "lookAxis");
     aspect = glGetUniformLocation(program, "aspect");
+    view_model = glGetUniformLocation(program, "viewModel");
     center = glGetUniformLocation(program, "center");
     size = glGetUniformLocation(program, "size");
     color = glGetUniformLocation(program, "color");
@@ -236,6 +238,9 @@ int lw_poll(void) {
         if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
             if (event.key.scancode == SDL_SCANCODE_E) input |= 32;
             if (event.key.scancode == SDL_SCANCODE_R) input |= 64;
+            if (event.key.scancode == SDL_SCANCODE_1) input |= 256;
+            if (event.key.scancode == SDL_SCANCODE_2) input |= 512;
+            if (event.key.scancode == SDL_SCANCODE_BACKSPACE) input |= 1024;
             if (event.key.scancode == SDL_SCANCODE_ESCAPE) input |= 128;
         }
     }
@@ -276,6 +281,13 @@ void lw_box(float x, float y, float z, float w, float h, float d, int material) 
     glDrawArrays(GL_TRIANGLES, 0, 36);
 }
 
+void lw_begin_weapon(void) {
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glUniform1i(view_model, 1);
+}
+
+void lw_end_weapon(void) { glUniform1i(view_model, 0); }
+
 static void hud_flush(void) {
     glBufferData(GL_ARRAY_BUFFER, hud_vertex_count * sizeof(HudVertex),
                  hud_vertices, GL_STREAM_DRAW);
@@ -299,7 +311,7 @@ static void hud_rect(int x, int y, int w, int h, float r, float g, float b) {
 }
 
 /* Five pixels wide, seven rows, most significant bit at the left edge. */
-static const unsigned char glyphs[26][7] = {
+static const unsigned char glyphs[36][7] = {
     {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30},
     {14,17,16,16,16,17,14}, {30,17,17,17,17,17,30},
     {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16},
@@ -312,7 +324,12 @@ static const unsigned char glyphs[26][7] = {
     {15,16,16,14,1,1,30},   {31,4,4,4,4,4,4},
     {17,17,17,17,17,17,14}, {17,17,17,17,17,10,4},
     {17,17,17,21,21,27,17}, {17,17,10,4,10,17,17},
-    {17,17,10,4,4,4,4},     {31,1,2,4,8,16,31}
+    {17,17,10,4,4,4,4},     {31,1,2,4,8,16,31},
+    {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14},
+    {14,17,1,2,4,8,31},    {30,1,1,14,1,1,30},
+    {2,6,10,18,31,2,2},    {31,16,16,30,1,1,30},
+    {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8},
+    {14,17,17,14,17,17,14}, {14,17,17,15,1,1,14}
 };
 
 static int hud_text_scale(void) {
@@ -322,8 +339,11 @@ static int hud_text_scale(void) {
 
 static void hud_text(int x, int y, int scale, const char *text) {
     for (; *text; ++text, x += 6 * scale) {
-        if (*text < 'A' || *text > 'Z') continue;
-        const unsigned char *glyph = glyphs[*text - 'A'];
+        int index;
+        if (*text >= 'A' && *text <= 'Z') index = *text - 'A';
+        else if (*text >= '0' && *text <= '9') index = 26 + *text - '0';
+        else continue;
+        const unsigned char *glyph = glyphs[index];
         for (int row = 0; row < 7; ++row) {
             int col = 0;
             while (col < 5) {
@@ -340,19 +360,27 @@ static void hud_text(int x, int y, int scale, const char *text) {
     }
 }
 
-void lw_hud(int health, int flash, const char *objective, const char *prompt) {
+void lw_hud(int health, int feedback, const char *objective, const char *prompt,
+            const char *weapon, int rounds, int reloading) {
     if (width <= 0 || height <= 0) return;
     glDisable(GL_DEPTH_TEST);
     glUseProgram(hud_program);
     glBindVertexArray(hud_vao);
     glBindBuffer(GL_ARRAY_BUFFER, hud_vbo);
     glUniform2f(hud_viewport, (float)width, (float)height);
-    float white = flash ? .55f : .93f;
-    hud_rect(width / 2 - 6, height / 2, 13, 1, .93f, white, white);
-    hud_rect(width / 2, height / 2 - 6, 1, 13, .93f, white, white);
+    float red = feedback == 2 ? .22f : .93f;
+    float green = feedback == 1 ? .55f : .93f;
+    hud_rect(width / 2 - 6, height / 2, 13, 1, red, green, green);
+    hud_rect(width / 2, height / 2 - 6, 1, 13, red, green, green);
     hud_rect(16, 16, 104, 9, .13f, .16f, .19f);
     if (health > 0) hud_rect(18, 18, health, 5, .3f, .85f, .65f);
     int scale = hud_text_scale();
+    char weapon_label[48];
+    if (reloading) snprintf(weapon_label, sizeof weapon_label, "%s  RELOADING", weapon);
+    else snprintf(weapon_label, sizeof weapon_label, "%s  %02d", weapon, rounds);
+    int weapon_w = (int)strlen(weapon_label) * 6 * scale;
+    hud_rect(width - weapon_w - 24, 12, weapon_w + 12, 7 * scale + 10, .07f, .11f, .14f);
+    hud_text(width - weapon_w - 18, 17, scale, weapon_label);
     int label_y = height - 20 - 7 * scale;
     int label_w = (int)strlen(objective) * 6 * scale;
     hud_rect(12, label_y - 5, label_w + 12, 7 * scale + 10, .07f, .11f, .14f);

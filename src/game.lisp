@@ -20,7 +20,9 @@
   (health 100) (enemy-health 3) (enemy-x 5.6) (enemy-z -8.1)
   gate-open (status :playing) (shot-time 0.0) (attack-time 0.0)
   (warning-time 0.0) (intensity 0) events
-  checkpoint (checkpoint-message-time 0.0))
+  checkpoint (checkpoint-message-time 0.0)
+  (weapon :sidearm) (sidearm-rounds 8) (carbine-rounds 18)
+  (reload-time 0.0) (burst-left 0) (flash-time 0.0) (hit-time 0.0))
 
 (defun set-checkpoint (game)
   (let ((snapshot (copy-game game)))
@@ -74,9 +76,21 @@
   (make-world-box :x (game-enemy-x game) :y 0.8 :z (game-enemy-z game)
               :width 0.85 :height 1.6 :depth 0.85 :material 4))
 
+(defun magazine-size (weapon)
+  (ecase weapon (:sidearm 8) (:carbine 18)))
+
+(defun loaded-rounds (game)
+  (ecase (game-weapon game)
+    (:sidearm (game-sidearm-rounds game))
+    (:carbine (game-carbine-rounds game))))
+
+(defun (setf loaded-rounds) (rounds game)
+  (ecase (game-weapon game)
+    (:sidearm (setf (game-sidearm-rounds game) rounds))
+    (:carbine (setf (game-carbine-rounds game) rounds))))
+
 (defun fire-shot (game)
-  (push :shot (game-events game))
-  (setf (game-shot-time game) 0.22)
+  (push (if (eq (game-weapon game) :carbine) :carbine-shot :shot) (game-events game))
   (let* ((dx (* (sin (game-yaw game)) (cos (game-pitch game))))
          (dy (sin (game-pitch game)))
          (dz (- (* (cos (game-yaw game)) (cos (game-pitch game)))))
@@ -86,7 +100,42 @@
                (notany (lambda (wall) (ray-box x 1.45 z dx dy dz wall hit))
                        (obstacles game)))
       (decf (game-enemy-health game))
+      (setf (game-hit-time game) 0.12)
       (push :hit (game-events game)))))
+
+(defun update-weapon (game dt fire weapon reload)
+  (setf (game-flash-time game) (max 0.0 (- (game-flash-time game) dt))
+        (game-hit-time game) (max 0.0 (- (game-hit-time game) dt))
+        (game-shot-time game) (max 0.0 (- (game-shot-time game) dt)))
+  (when (and weapon (not (eq weapon (game-weapon game))))
+    (setf (game-weapon game) weapon (game-burst-left game) 0
+          (game-reload-time game) 0.0 (game-shot-time game) 0.16))
+  (when (plusp (game-reload-time game))
+    (setf (game-reload-time game) (max 0.0 (- (game-reload-time game) dt)))
+    (when (zerop (game-reload-time game))
+      (setf (loaded-rounds game) (magazine-size (game-weapon game)))))
+  (cond
+    ((and reload (zerop (game-reload-time game))
+          (< (loaded-rounds game) (magazine-size (game-weapon game))))
+     (setf (game-burst-left game) 0
+           (game-reload-time game) (if (eq (game-weapon game) :carbine) 1.0 0.7))
+     (push :reload (game-events game)))
+    ((and (zerop (game-reload-time game)) (zerop (game-shot-time game))
+          (or fire (plusp (game-burst-left game))))
+     (if (zerop (loaded-rounds game))
+         (progn
+           (setf (game-shot-time game) 0.3 (game-burst-left game) 0)
+           (push :dry-fire (game-events game)))
+         (let ((carbine (eq (game-weapon game) :carbine)))
+           (when carbine
+             (when (zerop (game-burst-left game))
+               (setf (game-burst-left game) (min 3 (loaded-rounds game))))
+             (decf (game-burst-left game)))
+           (decf (loaded-rounds game))
+           (setf (game-shot-time game)
+                 (cond ((plusp (game-burst-left game)) 0.07) (carbine 0.30) (t 0.22))
+                 (game-flash-time game) 0.065)
+           (fire-shot game))))))
 
 (defun update-enemy (game dt)
   (setf (game-intensity game) (if (game-gate-open game) 1 0))
@@ -122,10 +171,9 @@
         (when (near-panel-p game 4.0 -9.4 1.5) :evacuation)
         (when (near-panel-p game 3.1 -3.5 1.6) :gate))))
 
-(defun step-game (game dt forward strafe mouse-x mouse-y fire interact)
+(defun step-game (game dt forward strafe mouse-x mouse-y fire interact &key weapon reload)
   (setf (game-events game) nil)
   (when (eq (game-status game) :playing)
-    (setf (game-shot-time game) (max 0.0 (- (game-shot-time game) dt)))
     (setf (game-checkpoint-message-time game)
           (max 0.0 (- (game-checkpoint-message-time game) dt)))
     (decf (game-warning-time game) dt)
@@ -144,7 +192,7 @@
         (setf (game-gate-open game) t)
         (set-checkpoint game)
         (push :gate (game-events game)))
-      (when (and fire (zerop (game-shot-time game))) (fire-shot game))
+      (update-weapon game dt fire weapon reload)
       (update-enemy game dt)
       (when (and (eq panel :evacuation) (eq (game-status game) :playing))
         (setf (game-status game) :won (game-intensity game) 0))))
