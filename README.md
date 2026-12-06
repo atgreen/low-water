@@ -36,10 +36,10 @@ The Lisp build and test targets run `make deps` to install the versions pinned i
 | W, A, S, D | Move |
 | Left mouse | Fire |
 | E | Use a nearby panel |
-| R | Restart |
+| R | Restart, or retry from the checkpoint after a loss |
 | Escape | Quit |
 
-The HUD shows your current objective and displays an interaction prompt when a panel is within reach. Walk up to the **amber panel** by the floodgate and press **E**. The gallery drains and the gate opens. The machine sounds a warning as it approaches. Three hits stop it, or you can evade it. Follow the floor markings to the **green panel** at the back of the gallery and press **E** to open the evacuation channel.
+The HUD shows your current objective and displays an interaction prompt when a panel is within reach. Walk up to the **amber panel** by the floodgate and press **E**. The gallery drains, the gate opens, and the game sets a checkpoint. After a loss, press **R** to retry from there. The machine sounds a warning as it approaches. Three hits stop it, or you can evade it. Follow the floor markings to the **green panel** at the back of the gallery and press **E** to open the evacuation channel.
 
 The score uses three synthesized stems with a shared sample clock. Layer gains follow encounter intensity at musical bar boundaries. The warning uses distance attenuation and stereo panning, and temporarily reduces the music level.
 

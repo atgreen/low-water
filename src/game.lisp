@@ -19,7 +19,25 @@
   (x 4.0) (z -1.0) (yaw 0.0) (pitch 0.0)
   (health 100) (enemy-health 3) (enemy-x 5.6) (enemy-z -8.1)
   gate-open (status :playing) (shot-time 0.0) (attack-time 0.0)
-  (warning-time 0.0) (intensity 0) events)
+  (warning-time 0.0) (intensity 0) events
+  checkpoint (checkpoint-message-time 0.0))
+
+(defun set-checkpoint (game)
+  (let ((snapshot (copy-game game)))
+    (setf (game-checkpoint snapshot) nil
+          (game-events snapshot) nil
+          (game-checkpoint-message-time snapshot) 0.0
+          (game-checkpoint game) snapshot
+          (game-checkpoint-message-time game) 2.0)))
+
+(defun retry-game (game)
+  (let ((snapshot (game-checkpoint game)))
+    (if (and snapshot (eq (game-status game) :lost))
+        (let ((retry (copy-game snapshot)))
+          (setf (game-checkpoint retry) snapshot
+                (game-checkpoint-message-time retry) 2.0)
+          retry)
+        (make-game))))
 
 (defun obstacles (game)
   (if (game-gate-open game) *walls* (cons *gate* *walls*)))
@@ -108,6 +126,8 @@
   (setf (game-events game) nil)
   (when (eq (game-status game) :playing)
     (setf (game-shot-time game) (max 0.0 (- (game-shot-time game) dt)))
+    (setf (game-checkpoint-message-time game)
+          (max 0.0 (- (game-checkpoint-message-time game) dt)))
     (decf (game-warning-time game) dt)
     (decf (game-attack-time game) dt)
     (setf (game-yaw game) (rem (+ (game-yaw game) (* mouse-x 0.0025)) (* 2 pi))
@@ -122,6 +142,7 @@
     (let ((panel (when interact (available-panel game))))
       (when (eq panel :gate)
         (setf (game-gate-open game) t)
+        (set-checkpoint game)
         (push :gate (game-events game)))
       (when (and fire (zerop (game-shot-time game))) (fire-shot game))
       (update-enemy game dt)

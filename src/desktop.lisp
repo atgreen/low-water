@@ -35,13 +35,15 @@
 (defun mission-hud (game)
   (case (game-status game)
     (:won (values "EVACUATION CHANNEL OPEN" "R  RESTART"))
-    (:lost (values "SIGNAL LOST" "R  RESTART"))
+    (:lost (values "SIGNAL LOST"
+                   (if (game-checkpoint game) "R  RETRY CHECKPOINT" "R  RESTART")))
     (otherwise
      (values (if (game-gate-open game) "REACH EVACUATION CONTROL" "DRAIN THE INTAKE")
              (case (available-panel game)
                (:gate "E  CYCLE FLOODGATE")
                (:evacuation "E  OPEN CHANNEL")
-               (otherwise ""))))))
+               (otherwise (if (plusp (game-checkpoint-message-time game))
+                              "CHECKPOINT SET" "")))))))
 
 (defun render-game (game check-scene)
   (lw-begin (float (game-x game) 1.0) (float (game-z game) 1.0)
@@ -183,7 +185,7 @@
       for input = (lw-poll)
       until (or (logbitp 7 input) (and smoke (= frame 360)))
       do (setf previous start)
-         (when (logbitp 6 input) (setf game (make-game)))
+         (when (logbitp 6 input) (setf game (retry-game game)))
          (if smoke
              (advance-smoke-encounter game frame)
              (step-game game dt (input-axis input 0 1) (input-axis input 2 3)
