@@ -51,6 +51,16 @@ The crawler warns as it approaches. The stationary sentinel gives a distinct asc
 
 The intake score uses an original eight-bar cue at 120 BPM. Its pad and melodic motif, tension pulses, and combat percussion are synthesized as three stems on a shared sample clock. Layer gains follow encounter intensity at musical bar boundaries. The warning uses distance attenuation and stereo panning, and temporarily reduces the music level.
 
+### Edit or audition the score
+
+Run `make score-stems` to generate the three aligned 48 kHz, 16-second WAVs and a Gloopy session in `build/intake-score/`. Open that directory in Gloopy to audition and edit their arrangement. To render a full-layer reference mix headlessly:
+
+```sh
+gloopy render build/intake-score build/intake-score-reference.wav --range 0 32
+```
+
+Gloopy 0.6.1's reference render adds a two-second tail. Its `export-stems` command skips audio tracks. Use the aligned WAVs in `build/intake-score/assets/audio/` for the unmodified stems. The game builds the same score in Lisp and runs without Gloopy.
+
 ## Verification
 
 ```sh

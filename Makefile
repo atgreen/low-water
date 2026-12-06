@@ -1,4 +1,4 @@
-.PHONY: all deps binary play check smoke package clean
+.PHONY: all deps binary play check smoke package score-stems clean
 
 SBCL ?= sbcl
 OCICL ?= ocicl
@@ -42,6 +42,9 @@ build/low-water-linux-x86_64.tar.gz: $(BINARY_DIR)/low-water $(BINARY_DIR)/low-w
 $(BINARY_DIR)/README.md: README.md
 	mkdir -p $(@D)
 	cp $< $@
+
+score-stems: | deps
+	$(SBCL) --noinform --script tools/score-stems.lisp build/intake-score
 
 clean:
 	rm -rf build/low-water-native.so $(BINARY_DIR) build/low-water-linux-x86_64.tar.gz

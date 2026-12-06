@@ -1,8 +1,10 @@
 (require :asdf)
 
+(defparameter *low-water-project-directory*
+  (uiop:pathname-directory-pathname *load-truename*))
+
 (defun load-low-water-system (system)
-  (let* ((project (uiop:pathname-directory-pathname *load-truename*))
-         (runtime (uiop:xdg-data-home "ocicl/" "ocicl-runtime.lisp")))
+  (let ((runtime (uiop:xdg-data-home "ocicl/" "ocicl-runtime.lisp")))
     (unless (find-package :ocicl-runtime)
       (unless (probe-file runtime)
         (error "ocicl runtime missing. Run ocicl setup before building Low Water."))
@@ -10,6 +12,6 @@
     ;; make deps installs the pinned systems before ASDF loads them.
     (setf (symbol-value (find-symbol "*DOWNLOAD*" :ocicl-runtime)) nil
           (symbol-value (find-symbol "*LOCAL-ONLY*" :ocicl-runtime)) t)
-    (uiop:with-current-directory (project)
-      (asdf:load-asd (merge-pathnames "low-water.asd" project))
+    (uiop:with-current-directory (*low-water-project-directory*)
+      (asdf:load-asd (merge-pathnames "low-water.asd" *low-water-project-directory*))
       (asdf:load-system system))))
