@@ -36,10 +36,14 @@ smoke: all | deps
 
 package: build/low-water-linux-x86_64.tar.gz
 
-build/low-water-linux-x86_64.tar.gz: $(BINARY_DIR)/low-water $(BINARY_DIR)/low-water-native.so $(BINARY_DIR)/README.md
+build/low-water-linux-x86_64.tar.gz: $(BINARY_DIR)/low-water $(BINARY_DIR)/low-water-native.so $(BINARY_DIR)/README.md $(BINARY_DIR)/docs/multigr8.md
 	tar -C build -czf $@ $(patsubst build/%,%,$^)
 
 $(BINARY_DIR)/README.md: README.md
+	mkdir -p $(@D)
+	cp $< $@
+
+$(BINARY_DIR)/docs/multigr8.md: docs/multigr8.md
 	mkdir -p $(@D)
 	cp $< $@
 

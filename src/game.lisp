@@ -116,6 +116,22 @@
       "###########")
     '((2 9) (2 6)) '((5 6) (5 3) (8 3) (8 1) (5 1)))
    (sector-from-map
+    "SCREEN RACKS" "REACH THE SCREEN HOIST" "CROSS THE SCREEN RACKS" "LIFT THE SCREEN"
+    '("###############"
+      "#           X #"
+      "#      s   +  #"
+      "##########  + #"
+      "#  c   ~ +  + #"
+      "#  + B   ~  B #"
+      "###G###########"
+      "#  +      P   #"
+      "#  +   #  +   #"
+      "#  +   #  +   #"
+      "#  +   #  +   #"
+      "#  S      +   #"
+      "###############")
+    '((10 11) (10 7)) '((3 7) (3 4) (12 4) (12 1)) :theme 1)
+   (sector-from-map
     "SURGE GALLERY" "REACH THE SURGE ISOLATOR" "REACH THE CONTROL LOCK" "ISOLATE THE SURGE"
     '("#############"
       "#     X     #"
@@ -129,6 +145,22 @@
       "#  S        #"
       "#############")
     '((3 8) (8 8) (8 6) (9 6)) '((6 6) (6 2) (6 1)) :theme 2)
+   (sector-from-map
+    "RELIEF MANIFOLD" "VENT THE RELIEF MANIFOLD" "REACH THE EVACUATION RELAY" "VENT THE MANIFOLD"
+    '("###############"
+      "# X           #"
+      "# +   s   c   #"
+      "# + B   B   + #"
+      "# +         + #"
+      "# ######### c #"
+      "############G##"
+      "# P         + #"
+      "# +     B   + #"
+      "# +  B      + #"
+      "# +         + #"
+      "#          S  #"
+      "###############")
+    '((2 11) (2 7)) '((12 7) (12 4) (2 4) (2 1)) :theme 2)
    (sector-from-map
     "EVACUATION CONTROL" "POWER THE EVACUATION RELAY" "CLEAR THE CONTROL DECK" "POWER RELAY"
     '("#############"
