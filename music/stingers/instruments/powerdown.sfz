@@ -1,0 +1,5 @@
+// Defeat: a low cluster that sags in pitch while its filter closes.
+<region> sample=*saw oscillator_multi=5 oscillator_detune=20 width=100
+ pitcheg_attack=3.2 pitcheg_sustain=100 pitcheg_depth=-300
+ fil_type=lpf_2p cutoff=140 resonance=3 fileg_decay=2.8 fileg_sustain=0 fileg_depth=3000
+ ampeg_attack=0.01 ampeg_decay=3.4 ampeg_sustain=0 ampeg_release=0.6 volume=-12

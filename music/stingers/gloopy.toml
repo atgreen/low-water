@@ -1,0 +1,46 @@
+format = "gloopy-composition"
+version = 1
+title = "Low Water - Stingers"
+bpm = 100
+ts_num = 4
+ts_den = 4
+swing = 0.5
+
+[[tracks]]
+id = "victory-pad"
+file = "tracks/victory-pad.toml"
+
+[[tracks]]
+id = "victory-strings"
+file = "tracks/victory-strings.toml"
+
+[[tracks]]
+id = "victory-bass"
+file = "tracks/victory-bass.toml"
+
+[[tracks]]
+id = "victory-lead"
+file = "tracks/victory-lead.toml"
+
+[[tracks]]
+id = "victory-bell"
+file = "tracks/victory-bell.toml"
+
+[[tracks]]
+id = "victory-drums"
+file = "tracks/victory-drums.toml"
+
+[[tracks]]
+id = "defeat-pad"
+file = "tracks/defeat-pad.toml"
+
+[[tracks]]
+id = "defeat-bell"
+file = "tracks/defeat-bell.toml"
+
+[[tracks]]
+id = "defeat-drums"
+file = "tracks/defeat-drums.toml"
+
+[mixer]
+file = "mixer/inserts.toml"

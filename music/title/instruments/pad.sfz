@@ -1,0 +1,9 @@
+// Supersaw pad through a slowly opening resonant low-pass, plus a hollow square an octave down.
+<group> amp_veltrack=40
+<region> sample=*saw oscillator_multi=7 oscillator_detune=22 width=100
+ fil_type=lpf_2p cutoff=420 resonance=3 fil_keytrack=40
+ fileg_attack=1.8 fileg_decay=2.5 fileg_sustain=45 fileg_depth=1900 fileg_release=1.6
+ lfo01_freq=0.13 lfo01_cutoff=260
+ ampeg_attack=0.9 ampeg_sustain=100 ampeg_release=1.7 volume=-15
+<region> sample=*square transpose=-12 fil_type=lpf_2p cutoff=380 resonance=1
+ ampeg_attack=1.2 ampeg_sustain=100 ampeg_release=1.7 volume=-21

@@ -1,0 +1,135 @@
+[[inserts]]
+id = "master"
+name = "Master"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-1"
+name = "explore-pad"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-2"
+name = "explore-sub"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-3"
+name = "explore-arp"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-4"
+name = "explore-bell"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-5"
+name = "explore-metal"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-6"
+name = "tension-pulse"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-7"
+name = "tension-hats"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-8"
+name = "tension-heart"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-9"
+name = "tension-swell"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-10"
+name = "tension-fx"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-11"
+name = "combat-drums"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-12"
+name = "combat-metal"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-13"
+name = "combat-bass"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-14"
+name = "combat-stabs"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-15"
+name = "combat-lead"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-16"
+name = "combat-bell"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false

@@ -1,0 +1,23 @@
+id = "explore-metal"
+name = "explore-metal"
+type = 0
+default_pitch = 60
+volume = 0.420
+pan = 0.300
+mute = false
+solo = false
+mixer_insert = "ins-5"
+
+[generator]
+type = "sfz"
+path = "instruments/kit.sfz"
+
+[[clips]]
+id = "explore-metal"
+name = "explore-metal"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/explore-metal/explore-metal.notes"

@@ -1,0 +1,79 @@
+[[inserts]]
+id = "master"
+name = "Master"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-1"
+name = "title-storm"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-2"
+name = "title-pad"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-3"
+name = "title-sub"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-4"
+name = "title-strings"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-5"
+name = "title-flute"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-6"
+name = "title-lead"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-7"
+name = "title-bell"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-8"
+name = "title-arp"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-9"
+name = "title-drums"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false

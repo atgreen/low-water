@@ -1,0 +1,23 @@
+id = "combat-drums"
+name = "combat-drums"
+type = 0
+default_pitch = 60
+volume = 0.850
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-11"
+
+[generator]
+type = "sfz"
+path = "instruments/kit.sfz"
+
+[[clips]]
+id = "combat-drums"
+name = "combat-drums"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/combat-drums/combat-drums.notes"

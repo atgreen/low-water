@@ -1,0 +1,23 @@
+id = "victory-lead"
+name = "victory-lead"
+type = 0
+default_pitch = 60
+volume = 0.750
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-4"
+
+[generator]
+type = "sfz"
+path = "instruments/lead.sfz"
+
+[[clips]]
+id = "victory-lead"
+name = "victory-lead"
+ctype = 0
+start = 0
+length = 32
+content_length = 32
+looped = true
+notes = "clips/victory-lead/victory-lead.notes"

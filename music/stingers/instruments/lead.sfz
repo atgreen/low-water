@@ -1,0 +1,9 @@
+// Heroic lead: detuned saws with delayed vibrato over a hollow square sub-octave.
+<group> amp_veltrack=45
+<region> sample=*saw oscillator_multi=3 oscillator_detune=12 width=30
+ fil_type=lpf_2p cutoff=850 resonance=2 fil_keytrack=100
+ fileg_attack=0.01 fileg_decay=0.5 fileg_sustain=40 fileg_depth=2100 fileg_release=0.2
+ lfo01_freq=5.3 lfo01_delay=0.28 lfo01_fade=0.4 lfo01_pitch=14
+ ampeg_attack=0.012 ampeg_decay=0.4 ampeg_sustain=80 ampeg_release=0.25 volume=-10
+<region> sample=*square transpose=-12 fil_type=lpf_2p cutoff=1300
+ ampeg_attack=0.012 ampeg_sustain=80 ampeg_release=0.25 volume=-19

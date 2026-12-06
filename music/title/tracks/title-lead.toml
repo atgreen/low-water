@@ -1,0 +1,23 @@
+id = "title-lead"
+name = "title-lead"
+type = 0
+default_pitch = 60
+volume = 0.620
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-6"
+
+[generator]
+type = "sfz"
+path = "instruments/lead.sfz"
+
+[[clips]]
+id = "title-lead"
+name = "title-lead"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/title-lead/title-lead.notes"

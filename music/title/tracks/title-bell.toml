@@ -1,0 +1,23 @@
+id = "title-bell"
+name = "title-bell"
+type = 0
+default_pitch = 60
+volume = 0.360
+pan = 0.250
+mute = false
+solo = false
+mixer_insert = "ins-7"
+
+[generator]
+type = "sfz"
+path = "instruments/bell.sfz"
+
+[[clips]]
+id = "title-bell"
+name = "title-bell"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/title-bell/title-bell.notes"

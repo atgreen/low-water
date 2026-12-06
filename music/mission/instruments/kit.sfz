@@ -1,0 +1,50 @@
+// Industrial kit built from sfizz oscillators and noise. Keys follow GM where possible.
+<group> loop_mode=one_shot pitch_keytrack=0 amp_veltrack=80
+// 36 kick: sine with a fast pitch drop and a click
+<region> key=36 sample=*sine pitch_keycenter=31 pitcheg_decay=0.055 pitcheg_sustain=0 pitcheg_depth=2700
+ ampeg_attack=0.001 ampeg_decay=0.6 ampeg_sustain=0 ampeg_release=0.05 volume=-1
+<region> key=36 sample=*noise fil_type=lpf_2p cutoff=3500 ampeg_decay=0.015 ampeg_sustain=0 volume=-15
+// 37 heartbeat kick: rounder, softer
+<region> key=37 sample=*sine pitch_keycenter=29 pitcheg_decay=0.08 pitcheg_sustain=0 pitcheg_depth=1400
+ ampeg_attack=0.003 ampeg_decay=0.55 ampeg_sustain=0 volume=-5
+// 38 snare: pitched body, band-passed noise, bright sizzle
+<region> key=38 sample=*sine pitch_keycenter=54 pitcheg_decay=0.03 pitcheg_sustain=0 pitcheg_depth=500
+ ampeg_decay=0.14 ampeg_sustain=0 volume=-7
+<region> key=38 sample=*noise fil_type=bpf_2p cutoff=3000 resonance=0.9 ampeg_decay=0.28 ampeg_sustain=0 volume=-4
+<region> key=38 sample=*noise fil_type=hpf_2p cutoff=7500 ampeg_decay=0.09 ampeg_sustain=0 volume=-11
+// 40 ghost snare / roll stroke
+<region> key=40 sample=*noise fil_type=bpf_2p cutoff=3400 resonance=1 ampeg_decay=0.12 ampeg_sustain=0 volume=-8
+<region> key=40 sample=*sine pitch_keycenter=55 ampeg_decay=0.06 ampeg_sustain=0 volume=-14
+// 41, 43, 45 toms
+<region> key=41 sample=*sine pitch_keycenter=40 pitcheg_decay=0.09 pitcheg_sustain=0 pitcheg_depth=900 ampeg_decay=0.7 ampeg_sustain=0 volume=-3
+<region> key=43 sample=*sine pitch_keycenter=45 pitcheg_decay=0.08 pitcheg_sustain=0 pitcheg_depth=900 ampeg_decay=0.6 ampeg_sustain=0 volume=-4
+<region> key=45 sample=*sine pitch_keycenter=50 pitcheg_decay=0.07 pitcheg_sustain=0 pitcheg_depth=900 ampeg_decay=0.5 ampeg_sustain=0 volume=-5
+<region> lokey=41 hikey=45 sample=*noise fil_type=lpf_2p cutoff=1400 ampeg_decay=0.05 ampeg_sustain=0 volume=-16
+// 42 closed hat, 46 open hat: high-passed noise over an inharmonic FM ring
+<region> key=42 sample=*noise fil_type=hpf_2p cutoff=8200 ampeg_decay=0.05 ampeg_sustain=0 volume=-9
+<region> key=42 sample=*sine pitch_keycenter=98 oscillator_mode=2 oscillator_ratio=1.47 oscillator_mod_depth=600
+ fil_type=hpf_2p cutoff=6000 ampeg_decay=0.035 ampeg_sustain=0 volume=-20
+<region> key=46 sample=*noise fil_type=hpf_2p cutoff=7200 ampeg_decay=0.42 ampeg_sustain=0 volume=-10
+<region> key=46 sample=*sine pitch_keycenter=98 oscillator_mode=2 oscillator_ratio=1.47 oscillator_mod_depth=600
+ fil_type=hpf_2p cutoff=6000 ampeg_decay=0.3 ampeg_sustain=0 volume=-20
+// 49 crash
+<region> key=49 sample=*noise width=100 fil_type=hpf_2p cutoff=3600 ampeg_decay=2.6 ampeg_sustain=0 volume=-9
+<region> key=49 sample=*sine pitch_keycenter=88 oscillator_mode=2 oscillator_ratio=1.61 oscillator_mod_depth=900
+ fil_type=hpf_2p cutoff=2500 ampeg_decay=1.6 ampeg_sustain=0 volume=-19
+// 51, 52 metallic clanks: inharmonic FM pairs with a struck transient
+<region> key=51 sample=*sine pitch_keycenter=57 oscillator_mode=2 oscillator_ratio=1.414 oscillator_mod_depth=480 ampeg_decay=0.8 ampeg_sustain=0 volume=-8
+<region> key=51 sample=*sine pitch_keycenter=74 oscillator_mode=2 oscillator_ratio=2.76 oscillator_mod_depth=260 ampeg_decay=0.45 ampeg_sustain=0 volume=-14
+<region> key=52 sample=*sine pitch_keycenter=62 oscillator_mode=2 oscillator_ratio=1.73 oscillator_mod_depth=520 ampeg_decay=0.7 ampeg_sustain=0 volume=-8
+<region> key=52 sample=*sine pitch_keycenter=80 oscillator_mode=2 oscillator_ratio=2.31 oscillator_mod_depth=240 ampeg_decay=0.4 ampeg_sustain=0 volume=-15
+<region> lokey=51 hikey=52 sample=*noise fil_type=bpf_2p cutoff=2600 resonance=2 ampeg_decay=0.025 ampeg_sustain=0 volume=-12
+// 54 clock tick
+<region> key=54 sample=*sine pitch_keycenter=100 oscillator_mode=2 oscillator_ratio=3.1 oscillator_mod_depth=300 ampeg_decay=0.03 ampeg_sustain=0 volume=-14
+// 57 boom: sub drop with a dark noise bloom
+<region> key=57 sample=*sine pitch_keycenter=26 pitcheg_decay=0.25 pitcheg_sustain=0 pitcheg_depth=1800 ampeg_decay=2.2 ampeg_sustain=0 volume=-1
+<region> key=57 sample=*noise width=100 fil_type=lpf_2p cutoff=420 ampeg_decay=0.7 ampeg_sustain=0 volume=-9
+// 60 riser (one bar at 100 BPM), 61 reverse cymbal (one bar), 62 riser (one bar at 80 BPM)
+<region> key=60 sample=*noise width=100 fil_type=bpf_2p cutoff=260 resonance=4 fileg_attack=2.35 fileg_sustain=100 fileg_depth=4600
+ ampeg_attack=2.35 ampeg_sustain=100 ampeg_release=0.04 volume=-12
+<region> key=61 sample=*noise width=100 fil_type=hpf_2p cutoff=3800 ampeg_attack=2.3 ampeg_sustain=100 ampeg_release=0.03 volume=-15
+<region> key=62 sample=*noise width=100 fil_type=bpf_2p cutoff=240 resonance=4 fileg_attack=2.95 fileg_sustain=100 fileg_depth=4600
+ ampeg_attack=2.95 ampeg_sustain=100 ampeg_release=0.05 volume=-13

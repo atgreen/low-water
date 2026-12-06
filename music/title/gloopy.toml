@@ -1,0 +1,46 @@
+format = "gloopy-composition"
+version = 1
+title = "Low Water - Title"
+bpm = 80
+ts_num = 4
+ts_den = 4
+swing = 0.5
+
+[[tracks]]
+id = "title-storm"
+file = "tracks/title-storm.toml"
+
+[[tracks]]
+id = "title-pad"
+file = "tracks/title-pad.toml"
+
+[[tracks]]
+id = "title-sub"
+file = "tracks/title-sub.toml"
+
+[[tracks]]
+id = "title-strings"
+file = "tracks/title-strings.toml"
+
+[[tracks]]
+id = "title-flute"
+file = "tracks/title-flute.toml"
+
+[[tracks]]
+id = "title-lead"
+file = "tracks/title-lead.toml"
+
+[[tracks]]
+id = "title-bell"
+file = "tracks/title-bell.toml"
+
+[[tracks]]
+id = "title-arp"
+file = "tracks/title-arp.toml"
+
+[[tracks]]
+id = "title-drums"
+file = "tracks/title-drums.toml"
+
+[mixer]
+file = "mixer/inserts.toml"

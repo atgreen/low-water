@@ -1,0 +1,6 @@
+// Glassy FM bell (inharmonic 3.5 ratio) with an octave shimmer partial.
+<group> amp_veltrack=55
+<region> sample=*sine oscillator_mode=2 oscillator_ratio=3.5 oscillator_mod_depth=170
+ ampeg_attack=0.002 ampeg_decay=3.2 ampeg_sustain=0 ampeg_release=2.0 volume=-8
+<region> sample=*sine transpose=12 oscillator_mode=2 oscillator_ratio=1.41 oscillator_mod_depth=70
+ ampeg_attack=0.002 ampeg_decay=0.9 ampeg_sustain=0 ampeg_release=0.6 volume=-18

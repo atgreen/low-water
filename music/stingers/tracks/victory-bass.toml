@@ -1,0 +1,23 @@
+id = "victory-bass"
+name = "victory-bass"
+type = 0
+default_pitch = 60
+volume = 0.600
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-3"
+
+[generator]
+type = "sfz"
+path = "instruments/sub.sfz"
+
+[[clips]]
+id = "victory-bass"
+name = "victory-bass"
+ctype = 0
+start = 0
+length = 32
+content_length = 32
+looped = true
+notes = "clips/victory-bass/victory-bass.notes"

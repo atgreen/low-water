@@ -1,0 +1,23 @@
+id = "explore-pad"
+name = "explore-pad"
+type = 0
+default_pitch = 60
+volume = 0.820
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-1"
+
+[generator]
+type = "sfz"
+path = "instruments/pad.sfz"
+
+[[clips]]
+id = "explore-pad"
+name = "explore-pad"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/explore-pad/explore-pad.notes"

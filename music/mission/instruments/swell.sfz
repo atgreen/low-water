@@ -1,0 +1,6 @@
+// Dissonant cluster swell: rises over about two bars and stops on the downbeat.
+<group> amp_veltrack=30
+<region> sample=*saw oscillator_multi=5 oscillator_detune=32 width=100
+ fil_type=lpf_2p cutoff=220 resonance=6
+ fileg_attack=4.6 fileg_sustain=100 fileg_depth=3800 fileg_release=0.1
+ ampeg_attack=4.6 ampeg_sustain=100 ampeg_release=0.09 volume=-16

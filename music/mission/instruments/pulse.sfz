@@ -1,0 +1,7 @@
+// Tension ostinato: short filtered saw pulses with a velocity-driven filter.
+<group> amp_veltrack=75
+<region> sample=*saw oscillator_multi=3 oscillator_detune=10 width=40
+ fil_type=lpf_2p cutoff=200 resonance=5 fil_keytrack=60 fil_veltrack=1500
+ fileg_decay=0.11 fileg_sustain=0 fileg_depth=2400 fileg_release=0.05
+ ampeg_attack=0.002 ampeg_decay=0.18 ampeg_sustain=30 ampeg_release=0.06 volume=-9
+<region> sample=*sine transpose=-12 ampeg_attack=0.002 ampeg_decay=0.2 ampeg_sustain=40 ampeg_release=0.06 volume=-12

@@ -1,0 +1,14 @@
+// Storm bed: rain hiss (60), rain on metal (61), wind (62), rumble (63), thunder (64).
+<group> loop_mode=one_shot pitch_keytrack=0
+<region> key=60 sample=*noise width=100 fil_type=bpf_2p cutoff=3800 resonance=0.7
+ lfo01_freq=0.21 lfo01_volume=3 ampeg_attack=3 ampeg_hold=20 ampeg_decay=0 ampeg_sustain=100 ampeg_release=5 volume=-24
+<region> key=61 sample=*noise width=100 fil_type=hpf_2p cutoff=6500
+ lfo01_freq=7.3 lfo01_volume=6 ampeg_attack=3 ampeg_hold=20 ampeg_release=5 volume=-33
+<region> key=62 sample=*noise width=100 fil_type=bpf_2p cutoff=650 resonance=4
+ lfo01_freq=0.09 lfo01_cutoff=900 lfo02_freq=0.31 lfo02_volume=5 ampeg_attack=4 ampeg_hold=20 ampeg_release=6 volume=-23
+<region> key=63 sample=*noise fil_type=lpf_2p cutoff=110 resonance=1
+ lfo01_freq=0.17 lfo01_volume=6 ampeg_attack=4 ampeg_hold=20 ampeg_release=6 volume=-9
+<region> key=64 sample=*noise fil_type=lpf_2p cutoff=160 resonance=1 width=100
+ lfo01_freq=2.7 lfo01_volume=7 ampeg_attack=0.25 ampeg_decay=5.5 ampeg_sustain=0 ampeg_release=1 volume=-3
+<region> key=64 sample=*noise fil_type=hpf_2p cutoff=1800 width=100
+ ampeg_attack=0.002 ampeg_decay=0.45 ampeg_sustain=0 volume=-14

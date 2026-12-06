@@ -1,0 +1,23 @@
+id = "explore-bell"
+name = "explore-bell"
+type = 0
+default_pitch = 60
+volume = 0.480
+pan = 0.150
+mute = false
+solo = false
+mixer_insert = "ins-4"
+
+[generator]
+type = "sfz"
+path = "instruments/bell.sfz"
+
+[[clips]]
+id = "explore-bell"
+name = "explore-bell"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/explore-bell/explore-bell.notes"

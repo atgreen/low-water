@@ -1,0 +1,23 @@
+id = "combat-bell"
+name = "combat-bell"
+type = 0
+default_pitch = 60
+volume = 0.300
+pan = -0.200
+mute = false
+solo = false
+mixer_insert = "ins-16"
+
+[generator]
+type = "sfz"
+path = "instruments/bell.sfz"
+
+[[clips]]
+id = "combat-bell"
+name = "combat-bell"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/combat-bell/combat-bell.notes"

@@ -1,0 +1,8 @@
+// Soft breathy lead for the title's first phrase.
+<group> amp_veltrack=40
+<region> sample=*triangle fil_type=lpf_2p cutoff=1800 fil_keytrack=50
+ lfo01_freq=4.8 lfo01_delay=0.35 lfo01_fade=0.5 lfo01_pitch=10
+ ampeg_attack=0.06 ampeg_sustain=90 ampeg_release=0.35 volume=-8
+<region> sample=*sine transpose=12 ampeg_attack=0.08 ampeg_sustain=60 ampeg_release=0.3 volume=-22
+<region> sample=*noise fil_type=bpf_2p cutoff=2400 resonance=1.5
+ ampeg_attack=0.04 ampeg_decay=0.25 ampeg_sustain=20 ampeg_release=0.2 volume=-31

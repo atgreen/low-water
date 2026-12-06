@@ -1,0 +1,23 @@
+id = "tension-hats"
+name = "tension-hats"
+type = 0
+default_pitch = 60
+volume = 0.500
+pan = 0.200
+mute = false
+solo = false
+mixer_insert = "ins-7"
+
+[generator]
+type = "sfz"
+path = "instruments/kit.sfz"
+
+[[clips]]
+id = "tension-hats"
+name = "tension-hats"
+ctype = 0
+start = 0
+length = 128
+content_length = 64
+looped = true
+notes = "clips/tension-hats/tension-hats.notes"

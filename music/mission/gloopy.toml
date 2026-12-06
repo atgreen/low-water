@@ -1,0 +1,74 @@
+format = "gloopy-composition"
+version = 1
+title = "Low Water - Mission"
+bpm = 100
+ts_num = 4
+ts_den = 4
+swing = 0.5
+
+[[tracks]]
+id = "explore-pad"
+file = "tracks/explore-pad.toml"
+
+[[tracks]]
+id = "explore-sub"
+file = "tracks/explore-sub.toml"
+
+[[tracks]]
+id = "explore-arp"
+file = "tracks/explore-arp.toml"
+
+[[tracks]]
+id = "explore-bell"
+file = "tracks/explore-bell.toml"
+
+[[tracks]]
+id = "explore-metal"
+file = "tracks/explore-metal.toml"
+
+[[tracks]]
+id = "tension-pulse"
+file = "tracks/tension-pulse.toml"
+
+[[tracks]]
+id = "tension-hats"
+file = "tracks/tension-hats.toml"
+
+[[tracks]]
+id = "tension-heart"
+file = "tracks/tension-heart.toml"
+
+[[tracks]]
+id = "tension-swell"
+file = "tracks/tension-swell.toml"
+
+[[tracks]]
+id = "tension-fx"
+file = "tracks/tension-fx.toml"
+
+[[tracks]]
+id = "combat-drums"
+file = "tracks/combat-drums.toml"
+
+[[tracks]]
+id = "combat-metal"
+file = "tracks/combat-metal.toml"
+
+[[tracks]]
+id = "combat-bass"
+file = "tracks/combat-bass.toml"
+
+[[tracks]]
+id = "combat-stabs"
+file = "tracks/combat-stabs.toml"
+
+[[tracks]]
+id = "combat-lead"
+file = "tracks/combat-lead.toml"
+
+[[tracks]]
+id = "combat-bell"
+file = "tracks/combat-bell.toml"
+
+[mixer]
+file = "mixer/inserts.toml"

@@ -1,0 +1,3 @@
+// Sub bass drone: sine with a soft low-passed triangle for definition.
+<region> sample=*sine ampeg_attack=0.5 ampeg_sustain=100 ampeg_release=1.2 volume=-8
+<region> sample=*triangle fil_type=lpf_2p cutoff=260 ampeg_attack=0.6 ampeg_sustain=100 ampeg_release=1.2 volume=-14
