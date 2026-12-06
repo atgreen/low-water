@@ -283,24 +283,31 @@
                      (and ready (not target))
                      :reload (zerop (loaded-rounds game))))))))
 
-(defun run-frames (smoke timing vsync gc-count)
+(defun run-frames (smoke timing vsync gc-count playtest)
   (let ((game (make-game))
         (mixer (make-mixer))
         (buffer (make-array (* 2 +audio-block+) :element-type 'single-float))
         (samples (when timing (map-into (make-array +timing-capacity+) #'make-frame-sample)))
         (playback (make-route-playback))
-        (frame 0) (sample-count 0) heard-warning heard-sentinel-warning mixed-combat
+        (frame 0) (sample-count 0) (elapsed 0d0) (split-start 0d0) (deaths 0)
+        heard-warning heard-sentinel-warning mixed-combat
         (previous (lw-ticks-ns)))
     (loop
       for start = (lw-ticks-ns)
       for gc-start = sb-ext:*gc-run-time*
       for collections-start = (aref gc-count 0)
-      for dt = (min 0.05d0 (/ (- start previous) 1000000000d0))
+      for wall-dt = (/ (- start previous) 1000000000d0)
+      for dt = (min 0.05d0 wall-dt)
+      for old-sector = (game-sector-index game)
+      for old-status = (game-status game)
       for input = (lw-poll)
       until (or (logbitp 7 input)
                 (and smoke (or (= frame 4200) (not (eq (game-status game) :playing)))))
       do (setf previous start)
-         (when (logbitp 10 input) (setf game (make-game)))
+         (when (or (logbitp 10 input)
+                   (and (logbitp 6 input) (eq old-status :won)))
+           (setf game (make-game) elapsed 0d0 split-start 0d0 deaths 0
+                 old-sector 0 old-status :playing))
          (when (and (logbitp 6 input) (not (eq (game-status game) :playing)))
            (setf game (retry-game game)))
          (if smoke
@@ -314,6 +321,16 @@
                         :reload (logbitp 6 input)
                         :sprint (logbitp 11 input) :crouch (logbitp 12 input)
                         :jump (logbitp 13 input) :aim (logbitp 14 input)))
+         (when playtest
+           (when (eq old-status :playing)
+             (incf elapsed (if smoke (if (zerop old-sector) (/ 1d0 60) 0.04d0) wall-dt))
+             (when (eq (game-status game) :lost) (incf deaths))
+             (when (or (/= old-sector (game-sector-index game))
+                       (eq (game-status game) :won))
+               (format t "Playtest split: ~A | sector ~,1F s | run ~,1F s | deaths ~D~%"
+                       (sector-label (aref *intake-route* old-sector))
+                       (- elapsed split-start) elapsed deaths)
+               (setf split-start elapsed))))
          (when (member :warning (game-events game)) (setf heard-warning t))
          (when (member :sentinel-warning (game-events game)) (setf heard-sentinel-warning t))
          (let* ((updated (when timing (lw-ticks-ns)))
@@ -349,6 +366,10 @@
                         (/ 1000000000 internal-time-units-per-second)))
                (incf sample-count))))
          (incf frame))
+    (when playtest
+      (format t "Playtest result (~A): ~A | ~,1F s active | ~D deaths | ~A~%"
+              (if smoke "simulated" "desktop") (game-status game) elapsed deaths
+              (sector-label (current-sector game))))
     (when timing (print-frame-times samples sample-count vsync))
     (when smoke
       (assert (eq :won (game-status game)) ()
@@ -373,11 +394,11 @@
       (format t "Offscreen framebuffer, all ~D intake sectors, and SDL dummy audio passed.~%"
                 (length *intake-route*)))))
 
-(defun desktop-loop (smoke timing vsync)
+(defun desktop-loop (smoke timing vsync playtest)
   (let* ((gc-count (vector 0))
          (hook (lambda () (incf (aref gc-count 0)))))
     (when timing (push hook sb-ext:*after-gc-hooks*))
-    (unwind-protect (run-frames smoke timing vsync gc-count)
+    (unwind-protect (run-frames smoke timing vsync gc-count playtest)
       (when timing
         (setf sb-ext:*after-gc-hooks* (remove hook sb-ext:*after-gc-hooks*))))))
 
@@ -388,9 +409,9 @@
     (apply #'play (rest sb-ext:*posix-argv*))))
 
 (defun play (&rest arguments)
-  (unless (every (lambda (argument) (member argument '("--smoke" "--timing" "--vsync" "--no-vsync") :test #'equal))
+  (unless (every (lambda (argument) (member argument '("--smoke" "--timing" "--playtest" "--vsync" "--no-vsync") :test #'equal))
                  arguments)
-    (error "Usage: sbcl --script launch.lisp [--smoke] [--timing] [--vsync | --no-vsync]"))
+    (error "Usage: sbcl --script launch.lisp [--smoke] [--timing] [--playtest] [--vsync | --no-vsync]"))
   (when (and (member "--vsync" arguments :test #'equal)
              (member "--no-vsync" arguments :test #'equal))
     (error "Choose either --vsync or --no-vsync."))
@@ -399,6 +420,7 @@
     (error "Offscreen smoke checks require software pacing for the audio clock."))
   (let* ((smoke (member "--smoke" arguments :test #'equal))
          (timing (or smoke (member "--timing" arguments :test #'equal)))
+         (playtest (member "--playtest" arguments :test #'equal))
          (library (or *native-library*
                       (asdf:system-relative-pathname "low-water" "build/low-water-native.so"))))
     (unless (probe-file library) (error "Run make before launching Low Water."))
@@ -411,5 +433,5 @@
         (unwind-protect
              (progn
                (when timing (lw-print-graphics-info))
-               (desktop-loop smoke timing (= platform 2)))
+               (desktop-loop smoke timing (= platform 2) playtest))
           (lw-close))))))
