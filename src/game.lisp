@@ -1612,7 +1612,8 @@ are gone), and from its second phase launches skitters from its bays."
                                              (/ dx distance) 0.0 (/ dz distance) wall distance)))
                              (obstacles game)))
             (damage-player game 18 (machine-x machine) (machine-z machine))
-            (effect game :beam-cut (game-x game) (game-z game))))))
+            (effect game :beam-cut (game-x game) (game-z game))
+            (emit game :beam-cut (game-x game) (game-z game))))))
     ;; Launch skitters once a core is gone.
     (when (and (plusp phase) (<= (machine-attack-time machine) 0))
       (setf (machine-attack-time machine) (if (>= phase 2) 7.0 10.0))
