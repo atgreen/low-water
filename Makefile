@@ -31,8 +31,15 @@ play: all | deps
 check: | deps
 	$(SBCL) --noinform --script check.lisp
 
+# make smoke MISSION=2 drives a single mission; plain make smoke drives every
+# playable mission in turn.
 smoke: all | deps
-	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke
+ifdef MISSION
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission $(MISSION)
+else
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission 1
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission 2
+endif
 
 package: build/low-water-linux-x86_64.tar.gz
 
@@ -51,7 +58,8 @@ $(BINARY_DIR)/docs/multigr8.md: docs/multigr8.md
 # playthroughs (reaction delay, aim error, slower movement) reporting deaths,
 # lowest integrity and peak flood per sector.
 balance: deps
-	$(SBCL) --noinform --non-interactive --load tools/sim.lisp
+	$(SBCL) --noinform --non-interactive --load tools/sim.lisp --end-toplevel-options --mission 1
+	$(SBCL) --noinform --non-interactive --load tools/sim.lisp --end-toplevel-options --mission 2
 	$(SBCL) --noinform --non-interactive --load tools/sim-human.lisp
 
 gallery: all | deps

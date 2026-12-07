@@ -252,6 +252,85 @@
     '((3 6)) '((6 6) (6 4) (6 2) (6 1)) :theme 3)))
 
 
+(defparameter *tidal-route*
+  (vector
+   (sector-from-map
+    "LOCK APPROACH" "REACH THE LOCK CONTROL" "CROSS TO THE UPPER LOCK" "OPEN THE UPPER LOCK"
+    '("#############"
+      "#     X     #"
+      "#  c     s  #"
+      "#  B  +  B  #"
+      "#  +    c   #"
+      "##G##########"
+      "#3Q33LLL#   #"
+      "#3333LvL#   #"
+      "#3333LLLD   #"
+      "#3333LLL# S #"
+      "#############")
+    '((10 8) (8 8) (6 8) (6 7 :use) (4 7) (2 7) (2 6))
+    '((2 4) (6 4) (6 2) (6 1)) :theme 5)
+   (sector-from-map
+    "DROWNING CHAMBER" "OPEN THE CHAMBER GALLERY" "SEAL THE CHAMBER" "OPEN THE GALLERY"
+    '("###############"
+      "#X            #"
+      "#   ######### #"
+      "#   #LLLLLLL# #"
+      "#   #LcLdLcL# #"
+      "#   #LLLLLLL# #"
+      "#   ####D#### #"
+      "#     V  s    #"
+      "########G######"
+      "#  +   P      #"
+      "#  +    B     #"
+      "#  S          #"
+      "###############")
+    '((3 9) (7 9))
+    '((8 7) (6 7 :use) (2 7) (2 1) (1 1)) :theme 5)
+   (sector-from-map
+    "VALVE GALLERY" "REACH THE GALLERY CONTROL" "CLEAR THE VALVE GALLERY" "RELEASE THE GALLERY"
+    '("#############"
+      "#    X      #"
+      "#  s    s   #"
+      "#    B      #"
+      "#  d  +  d  #"
+      "#  c  +  c  #"
+      "######G######"
+      "#     3333Q3#"
+      "#  B  3     #"
+      "#  S 123    #"
+      "#############")
+    '((4 9) (6 9) (6 7) (10 7))
+    '((6 5) (6 2) (5 1)) :theme 5)
+   (sector-from-map
+    "EEL CISTERN" "REACH THE CISTERN CONTROL" "CROSS THE CISTERN" "OPEN THE CISTERN"
+    '("#############"
+      "#      X    #"
+      "#  ~~~ ~~~  #"
+      "#  ~w~ ~w~  #"
+      "#  c  +  s  #"
+      "##########G##"
+      "#   #LLL33Q3#"
+      "#   DLvL3333#"
+      "#   #LLL3333#"
+      "# S #LLL3333#"
+      "#############")
+    '((2 7) (4 7) (5 7) (6 7 :use) (8 7) (10 7) (10 6))
+    '((10 4) (7 4) (7 1)) :theme 5)
+   (sector-from-map
+    "SEA LOCK" "ARM THE SEA LOCK" "HOLD THE SEA LOCK" "ARM THE SEA LOCK"
+    '("#############"
+      "#  r qXq r  #"
+      "# s   +   s #"
+      "# B 3 + 3 B #"
+      "# c ~ + ~ c #"
+      "######G######"
+      "#  P  +     #"
+      "#  +  B  B  #"
+      "#  S        #"
+      "#############")
+    '((3 6))
+    '((6 6) (6 4) (6 2) (6 1)) :theme 5)))
+
 ;;; ------------------------------------------------------------ campaign
 
 (defstruct mission
@@ -282,6 +361,7 @@
                 "FLOOD AND DRAIN THE CHAMBERS TO REACH THE UPPER WALKWAYS."
                 "OPEN THE SEA LOCK AND THE CORE'S OUTER ROUTE IS YOURS.")
     :goal "OPEN THE SEA LOCK" :outcome "SEA LOCK OPEN"
+    :sectors *tidal-route* :flood-rates #(0.010 0.011 0.012 0.013 0.014)
     :epilogue "THE LOCKS ARE OPEN.  THE ONLY WAY ON IS UP, INTO THE STORM.")
    (make-mission
     :name "STORM DECK" :code "M3"

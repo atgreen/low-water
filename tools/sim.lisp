@@ -1,12 +1,15 @@
 ;; Headless route simulation: the make smoke autopilot without rendering.
-;; Headless smoke-route simulation: same autopilot as make smoke, no rendering.
 (load (merge-pathnames "../bootstrap.lisp" *load-truename*))
 (load-low-water-system "low-water/desktop")
 (in-package #:low-water)
-(let ((game (make-game)) (playback (make-route-playback)) (frame 0) (low 100)
+(defparameter *sim-mission*
+  (if (boundp 'cl-user::*mission*) (symbol-value 'cl-user::*mission*)
+      (let ((arg (second (member "--mission" sb-ext:*posix-argv* :test #'equal))))
+        (if arg (1- (parse-integer arg)) 0))))
+(let ((game (begin-mission *sim-mission*)) (playback (make-route-playback :sector-index -1)) (frame 0) (low 100)
       (sector -1) (damage 0) (health 100))
   (loop while (and (eq (game-status game) :playing) (< frame 40000))
-        do (if (zerop (game-sector-index game))
+        do (if (and (zerop *sim-mission*) (zerop (game-sector-index game)))
                (advance-smoke-encounter game frame)
                (advance-smoke-route game playback))
            (when (< (game-health game) health) (incf damage (- health (game-health game))))

@@ -430,6 +430,7 @@
          (frame 0) (sample-count 0) (shot-index 0) (title-frames (if screenshots 150 0))
          heard-warning heard-sentinel-warning mixed-combat
          (previous (lw-ticks-ns)))
+    (setf (session-mission session) *start-mission*)
     (if (or smoke) (start-mission session) (enter-title session))
     (when screenshots (enter-title session))
     (start-audio-thread mixer
@@ -473,7 +474,7 @@
                  (cond
                    ((and smoke (eq (game-status game) :playing))
                     (let ((route-frame (- frame title-frames)))
-                      (if (zerop (game-sector-index game))
+                      (if (and (zerop (game-mission game)) (zerop (game-sector-index game)))
                           (advance-smoke-encounter game route-frame)
                           (advance-smoke-route game playback))))
                    ((eq (game-status game) :playing)
@@ -603,8 +604,8 @@
             (assert heard-sentinel-warning)
             (assert (plusp (mixer-cursor mixer)))
             (assert mixed-combat)
-            (format t "Offscreen framebuffer, all ~D intake sectors, ~D machines destroyed, and SDL dummy audio passed.~%"
-                    (length *intake-route*) (session-kills session)))))
+            (format t "Offscreen framebuffer, ~A: all ~D sectors, ~D machines destroyed, and SDL dummy audio passed.~%"
+                    (mission-name (current-mission game)) (sector-count game) (session-kills session)))))
       (stop-audio-thread mixer))))
 
 (defun desktop-loop (smoke timing vsync playtest screenshots)
@@ -616,6 +617,9 @@
         (setf sb-ext:*after-gc-hooks* (remove hook sb-ext:*after-gc-hooks*))))))
 
 (defvar *native-library* nil)
+
+(defvar *start-mission* 0
+  "Mission played by --smoke and --screenshots runs, set with --mission N (1-based).")
 
 (defun packaged-main ()
   (let ((*native-library* #+win32 (merge-pathnames "low-water-native.dll" sb-ext:*runtime-pathname*)
@@ -635,6 +639,14 @@
                             (setf arguments (remove (second tail) (remove "--screenshots" arguments
                                                                           :test #'equal)
                                                     :test #'equal :count 1)))))))
+    (let ((tail (member "--mission" arguments :test #'equal)))
+      (when tail
+        (let ((number (and (second tail) (parse-integer (second tail) :junk-allowed t))))
+          (unless (and number (mission-playable-p (1- number)))
+            (error "--mission needs the number of a playable mission (1 to ~D)."
+                   (count-if-not #'zerop *missions* :key (lambda (m) (length (mission-sectors m))))))
+          (setf *start-mission* (1- number)
+                arguments (append (ldiff arguments tail) (cddr tail))))))
     (unless (every (lambda (argument) (member argument '("--smoke" "--timing" "--playtest" "--vsync" "--no-vsync") :test #'equal))
                    arguments)
       (error "Usage: low-water [--smoke] [--screenshots DIR] [--timing] [--playtest] [--vsync | --no-vsync]"))
