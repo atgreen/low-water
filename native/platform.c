@@ -765,6 +765,7 @@ int lw_poll(void) {
             case SDL_SCANCODE_SPACE: input |= 1 << 13; break;
             case SDL_SCANCODE_ESCAPE: input |= 1 << 15; break;
             case SDL_SCANCODE_3: input |= 1 << 16; break;
+            case SDL_SCANCODE_4: input |= 1 << 27; break;
             case SDL_SCANCODE_RETURN:
             case SDL_SCANCODE_KP_ENTER: input |= 1 << 17; break;
             case SDL_SCANCODE_Q: input |= 1 << 19; break;

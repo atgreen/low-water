@@ -307,6 +307,14 @@ warden while still facing it, or NIL when the shot is already open."
       (when (session-save session) (save-progress (session-progress session)))
       (queue-effects mixer (list :checkpoint)))))
 
+(defun cycle-weapon (game step)
+  "The next weapon the runner holds, STEP places along from the current one."
+  (let* ((held (append '(:sidearm :carbine)
+                       (when (game-has-scatter game) '(:scatter))
+                       (when (game-has-harpoon game) '(:harpoon))))
+         (index (or (position (game-weapon game) held) 0)))
+    (nth (mod (+ index step) (length held)) held)))
+
 (defun menu-mode-p (session)
   "Modes drawn over the title scene rather than gameplay."
   (member (session-mode session) '(:title :missions :briefing :credits)))
@@ -329,7 +337,8 @@ warden while still facing it, or NIL when the shot is already open."
 
 (defun start-mission (session)
   (let ((game (begin-mission (session-mission session)
-                             :difficulty (progress-difficulty (session-progress session)))))
+                             :difficulty (progress-difficulty (session-progress session))
+                             :upgrades (progress-upgrades (session-progress session)))))
     (when (zerop (session-mission session))
       (setf (game-notice game) "THE SURGE IS RISING  -  RUN THE PUMPS" (game-notice-time game) 6.0))
     (setf (session-game session) game))
@@ -358,7 +367,8 @@ warden while still facing it, or NIL when the shot is already open."
     (setf (session-recorded session) t
           (session-record session)
           (record-mission (session-progress session) (session-mission session)
-                          (session-elapsed session)))
+                          (session-elapsed session)
+                          (length (game-caches-found (session-game session)))))
     (when (session-save session) (save-progress (session-progress session)))))
 
 (defun cycle-difficulty (session step)
@@ -446,6 +456,7 @@ warden while still facing it, or NIL when the shot is already open."
                                           (session-kills session) (session-shots session)
                                           (session-hits session)
                                           :mission (session-mission session)
+                                          :caches (length (game-caches-found game))
                                           :record (session-record session)
                                           :best (nth (session-mission session)
                                                      (progress-best (session-progress session)))))))
@@ -621,12 +632,9 @@ warden while still facing it, or NIL when the shot is already open."
                                  :weapon (cond ((logbitp +input-weapon-1+ input) :sidearm)
                                                ((logbitp +input-weapon-2+ input) :carbine)
                                                ((logbitp +input-weapon-3+ input) :scatter)
-                                               ((logbitp +input-wheel-up+ input)
-                                                (if (eq (game-weapon game) :carbine) :sidearm :carbine))
-                                               ((logbitp +input-wheel-down+ input)
-                                                (if (and (game-has-scatter game)
-                                                         (eq (game-weapon game) :carbine))
-                                                    :scatter :carbine)))
+                                               ((logbitp +input-weapon-4+ input) :harpoon)
+                                               ((logbitp +input-wheel-up+ input) (cycle-weapon game -1))
+                                               ((logbitp +input-wheel-down+ input) (cycle-weapon game 1)))
                                  :reload (logbitp +input-reload+ input)
                                  :sprint (logbitp +input-sprint+ input)
                                  :crouch (logbitp +input-crouch+ input)

@@ -82,6 +82,7 @@
 (defconstant +input-aim+ 14)
 (defconstant +input-escape+ 15)
 (defconstant +input-weapon-3+ 16)
+(defconstant +input-weapon-4+ 27)
 (defconstant +input-enter+ 17)
 (defconstant +input-click+ 18)
 (defconstant +input-quit+ 19)

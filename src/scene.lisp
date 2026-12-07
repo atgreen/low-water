@@ -605,6 +605,15 @@
              (box (+ x 0.18) 1.3 (- z 0.24) 0.12 0.12 0.05
                   (if reset +green-light+ +red-light+) 0.0 (if next pulse 1.6))
              (when next (push (list x 1.4 z 2.6 1.6 0.3 0.15) (car dynamic))))
+    ;; Hidden salvage caches: a battered crate with a teal strip, until found.
+    (dolist (point (sector-caches sector))
+      (unless (cache-found-p game point)
+        (destructuring-bind (x z) point
+          (let ((y (ground-height game x z)) (pulse (+ 1.2 (* 0.6 (sin (* 3 time))))))
+            (box x (+ y 0.25) z 0.7 0.5 0.5 +olive+ 0.4)
+            (box x (+ y 0.51) z 0.72 0.04 0.52 +black-steel+ 0.4)
+            (box x (+ y 0.3) z 0.71 0.06 0.51 +sea-green+ 0.4 pulse)
+            (push (list x (+ y 0.8) z 2.0 0.2 0.9 0.7) (car dynamic))))))
     ;; Crew log terminal: a slim pedestal with a softly glowing screen.
     (let ((terminal (sector-terminal sector)))
       (when terminal
@@ -1168,7 +1177,7 @@ a long back slope and foam where it peaks."
   (let* ((weapon (game-weapon game))
          (kick (* (float (game-flash-time game) 1.0) (if (eq weapon :scatter) 1.4 0.55)))
          (reload (game-reload-time game))
-         (reload-k (if (plusp reload) (sin (* pi (min 1.0 (/ reload (reload-duration weapon))))) 0.0))
+         (reload-k (if (plusp reload) (sin (* pi (min 1.0 (/ reload (reload-duration weapon game))))) 0.0))
          (lower (+ (* 0.22 reload-k) (if (game-sprinting game) 0.08 0.0)))
          (aim (float (game-aim game) 1.0))
          (bob (game-bob game))
@@ -1213,6 +1222,18 @@ a long back slope and foam where it peaks."
          (part 0 0.072 -0.05 0.042 0.042 0.004 +cyan-glow+ 0.03)
          (when (> aim 0.6) (part 0 0.072 -0.053 0.006 0.006 0.003 +red-light+ 2.5))
          (part 0.04 0.0 0.18 0.006 0.016 0.08 +orange-light+ 1.4))
+        (:harpoon
+         ;; A pneumatic harpoon gun: verdigris barrel, air reservoir, and the bolt itself.
+         (part 0 0.0 0.05 0.08 0.085 0.32 +steel+)
+         (part 0 0.0 0.36 0.05 0.05 0.34 +verdigris+)
+         (part 0 -0.06 0.1 0.07 0.07 0.28 +blue-paint+)
+         (part 0 -0.06 0.25 0.074 0.012 0.04 +hazard+)
+         (part 0 -0.1 -0.04 0.06 0.13 0.075 +rubber+)
+         (part 0 0.055 0.05 0.03 0.03 0.12 +black-steel+)
+         (when (plusp (game-harpoon-rounds game))
+           (part 0 0.0 0.58 0.018 0.018 0.22 +steel+)
+           (part 0 0.0 0.7 0.04 0.04 0.05 +gunmetal+))
+         (part 0.042 0.02 0.12 0.006 0.016 0.06 +sea-green+ 1.6))
         (:scatter
          (part 0 0.0 0.04 0.085 0.09 0.3 +steel+)
          (part 0 0.012 0.04 0.088 0.02 0.25 +gunmetal+)
@@ -1228,7 +1249,7 @@ a long back slope and foam where it peaks."
            (part 0.047 (- 0.03 (* 0.024 i)) 0.0 0.018 0.018 0.05 +red-paint+)
            (part 0.047 (- 0.03 (* 0.024 i)) -0.028 0.019 0.019 0.008 +yellow-paint+))))
       (when (> (game-flash-time game) 0.03)
-        (let ((muzzle (ecase weapon (:sidearm 0.2) (:carbine 0.44) (:scatter 0.52)))
+        (let ((muzzle (ecase weapon (:sidearm 0.2) (:carbine 0.44) (:scatter 0.52) (:harpoon 0.55)))
               (size (if (eq weapon :scatter) 0.22 0.13)))
           (part 0 0.0 (+ muzzle 0.06) size (* 0.8 size) (* 1.3 size) +spark-glow+ 9.0)
           (part 0 0.0 (+ muzzle 0.1) (* 0.45 size) (* 1.6 size) (* 0.4 size) +amber-light+ 7.0))))

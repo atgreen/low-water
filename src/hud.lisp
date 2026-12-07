@@ -52,7 +52,7 @@
 ;;; ------------------------------------------------------------- in-game
 
 (defun weapon-label (weapon)
-  (ecase weapon (:sidearm "SIDEARM") (:carbine "BURST CARBINE") (:scatter "SCATTERGUN")))
+  (ecase weapon (:sidearm "SIDEARM") (:carbine "BURST CARBINE") (:scatter "SCATTERGUN") (:harpoon "HARPOON GUN")))
 
 (defun objective-text (game)
   (let ((sector (current-sector game)))
@@ -212,7 +212,7 @@ it is to the runner's head."
 (defun draw-ammo (game scale)
   (let* ((weapon (game-weapon game))
          (rounds (loaded-rounds game))
-         (size (magazine-size weapon))
+         (size (magazine-size weapon game))
          (big (* 2 scale))
          (count (format nil "~2,'0D" rounds))
          (label (weapon-label weapon))
@@ -234,7 +234,7 @@ it is to the runner's head."
         (rect (- right (* (1+ i) (+ pip 2))) (- bottom pip -2) pip (* 2 pip)
               (if (< i rounds) +amber+ '(.2 .24 .26)) 0.9)))
     (when (plusp (game-reload-time game))
-      (let* ((k (- 1.0 (/ (game-reload-time game) (reload-duration weapon))))
+      (let* ((k (- 1.0 (/ (game-reload-time game) (reload-duration weapon game))))
              (bw (* 60 scale)) (x (floor (- *hud-width* bw) 2)) (top (+ (floor *hud-height* 2) (* 22 scale))))
         (centered-text (- top (* 10 scale)) scale "RELOADING" +amber+ 0.9)
         (rect x top bw (max 2 (floor scale 1)) '(.15 .18 .2) 0.8)
@@ -535,7 +535,7 @@ it is to the runner's head."
         ((<= deaths 3) "B  RUNNER")
         (t "C  SURVIVOR")))
 
-(defun draw-results-screen (time-in seconds deaths kills shots hits &key (mission 0) best record)
+(defun draw-results-screen (time-in seconds deaths kills shots hits &key (mission 0) best record (caches 0))
   (let* ((scale (hud-scale))
          (alpha (min 1.0 (* 0.8 time-in)))
          (accuracy (if (plusp shots) (/ hits shots) 0.0))
@@ -548,6 +548,11 @@ it is to the runner's head."
     (let* ((rows (list (list "TIME" (if record (format nil "~A  NEW BEST" (format-time seconds))
                                         (format-time seconds)))
                        (list "BEST" (if best (format-time best) "--"))
+                       (list "SALVAGE CACHES" (let ((total (mission-cache-count (aref *missions* mission))))
+                                                (if (and (plusp total) (>= caches total))
+                                                    (format nil "~D/~D  ~A" caches total
+                                                            (mission-upgrade-label (aref *missions* mission)))
+                                                    (format nil "~D/~D" caches total))))
                        (list "MACHINES DESTROYED" (format nil "~D" kills))
                        (list "ACCURACY" (format nil "~D%" (round (* 100 accuracy))))
                        (list "SIGNAL LOSSES" (format nil "~D" deaths))
@@ -560,7 +565,7 @@ it is to the runner's head."
             for shown = (min 1.0 (max 0.0 (- (* 2 time-in) 1.0 (* 0.4 i))))
             do (text x y scale label +dim+ (* alpha shown))
                (text (- (+ x w) (text-width value scale)) y scale value
-                     (if (= i 5) +amber+ +white+) (* alpha shown)))
+                     (if (= i 6) +amber+ +white+) (* alpha shown)))
       (centered-text (+ row-top (* (length rows) 12 scale) (* 22 scale)) scale
                      (if (mission-playable-p (1+ mission)) "ENTER  NEXT MISSION" "ENTER  CONTINUE") +amber+
                      (* alpha (+ 0.6 (* 0.4 (sin (* 3 time-in))))))

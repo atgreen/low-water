@@ -36,7 +36,9 @@
   ;; Lock chambers: boxes over the chamber floor, and the valve that floods them.
   locks valve lock-doors
   ;; A crew log terminal, and the lines it shows.
-  terminal log)
+  terminal log
+  ;; Hidden salvage caches.
+  caches)
 
 (defun tile-point (column row)
   (list (* 3.0 column) (* -3.0 row)))
@@ -71,7 +73,7 @@
                                 :width (* 3.0 columns) :height 0.2 :depth (* 3.0 rows)
                                 :material 0))
          walls gate start panel exit machines markers water fittings reserves breakers locks valve
-         lock-doors terminal)
+         lock-doors terminal caches)
     (loop for line in map for row from 0
           do (assert (= (length line) columns))
              (loop for tile across line for column from 0
@@ -122,6 +124,7 @@
                                    locks))
                        (#\V (setf valve point))
                        (#\T (setf terminal point))
+                       (#\$ (push point caches))
                        (#\v
                         ;; The valve, inside the chamber it floods.
                         (setf valve point)
@@ -191,7 +194,7 @@
                  :theme theme :walls walls :gate gate :floor floor :water water :markers markers
                  :fittings fittings
                  :start start :panel panel :exit exit :machines (nreverse machines)
-                 :locks locks :valve valve :lock-doors lock-doors :terminal terminal :log log
+                 :locks locks :valve valve :lock-doors lock-doors :terminal terminal :log log :caches (nreverse caches)
                  ;; Route points are (column row) or (column row :use) to work a control there.
                  :panel-route (mapcar #'route-point panel-route)
                  :exit-route (mapcar #'route-point exit-route)
@@ -232,7 +235,7 @@
       "# ~ B B ~ #"
       "#####G#####"
       "# P  +    #"
-      "# +B   B  #"
+      "# +B   B $#"
       "# +    B  #"
       "#  T S    #"
       "###########")
@@ -286,7 +289,7 @@
       "############G##"
       "# P         + #"
       "# +     B   + #"
-      "# +  B      + #"
+      "# +  B   $  + #"
       "# +         + #"
       "#       T  S  #"
       "###############")
@@ -358,7 +361,7 @@
       "#  W  +  c  #"
       "######G######"
       "#     3333Q3#"
-      "#  B  3  e  #"
+      "#  B  3  e $#"
       "#  S 123  T #"
       "#############")
     '((4 9) (6 9) (6 7) (10 7))
@@ -369,7 +372,7 @@
     "EEL CISTERN" "REACH THE CISTERN CONTROL" "CROSS THE CISTERN" "OPEN THE CISTERN"
     '("#############"
       "#      X    #"
-      "#  ~~~ ~~~  #"
+      "#  ~~~ ~~~ $#"
       "#  ~w~ ~w~  #"
       "#  c  +  s  #"
       "##########G##"
@@ -427,7 +430,7 @@
       "#######G#######"
       "%   +     P   %"
       "%   +  B      %"
-      "%  B      T   %"
+      "%  B      T  $%"
       "%   S         %"
       "###############")
     '((4 8) (4 7) (10 7)) '((7 5) (7 3) (7 1)) :theme 6
@@ -438,7 +441,7 @@
     '("#############"
       "%  X        %"
       "%33333   s  %"
-      "%3  f    B  %"
+      "%3  f    B $%"
       "%2     +    %"
       "%1  W  +  c %"
       "######G######"
@@ -509,7 +512,7 @@
       "#   +   333Q3 #"
       "# B + B 3     #"
       "#   +   21 T  #"
-      "# S           #"
+      "# S          $#"
       "###############")
     '((9 9) (9 8) (8 8) (8 6) (11 6)) '((7 4) (12 4) (12 3) (12 1) (1 1)) :theme 7
     :log '("EVERY RACK IN HERE IS RUNNING THE SAME ORDER: HOLD THE CORE."
@@ -538,7 +541,7 @@
       "#1 c  +  c 1#"
       "######G######"
       "#    +  3Q33#"
-      "#  B +  3333#"
+      "#$ B +  3333#"
       "#  T  S 1233#"
       "#############")
     '((7 8) (8 8) (10 8) (10 7) (9 6)) '((6 4) (2 4) (1 4) (1 2) (1 1) (6 1)) :theme 7
@@ -568,12 +571,14 @@
   (sectors #())
   ;; Surge rise in metres per second, one per sector.
   (flood-rates #(0.010 0.011 0.012 0.013 0.014 0.016))
-  ;; The sector where the scattergun is recovered, if this mission grants it.
-  scatter-sector
+  ;; The sectors where the scattergun and the harpoon gun are recovered, if any.
+  scatter-sector harpoon-sector
   ;; Whether the main controls run pumps, and how high the surge can climb.
   (pumps t) (flood-cap 1.7)
   ;; The prompt at the mission's final hatch.
-  (final-prompt "OPEN CHANNEL"))
+  (final-prompt "OPEN CHANNEL")
+  ;; The permanent upgrade for finding every salvage cache in the mission.
+  (upgrade :extended-magazine) (upgrade-label "EXTENDED CARBINE MAGAZINE"))
 
 (defparameter *missions*
   (vector
@@ -595,7 +600,8 @@
                 "FLOOD AND DRAIN THE CHAMBERS TO REACH THE UPPER WALKWAYS."
                 "OPEN THE SEA LOCK AND THE CORE'S OUTER ROUTE IS YOURS.")
     :goal "OPEN THE SEA LOCK" :outcome "SEA LOCK OPEN"
-    :sectors *tidal-route* :flood-rates #(0.010 0.011 0.012 0.013 0.014)
+    :sectors *tidal-route* :flood-rates #(0.010 0.011 0.012 0.013 0.014) :harpoon-sector 3
+    :upgrade :choke :upgrade-label "SCATTERGUN CHOKE"
     :final-prompt "OPEN THE SEA LOCK"
     :epilogue "THE LOCKS ARE OPEN.  THE ONLY WAY ON IS UP, INTO THE STORM.")
    (make-mission
@@ -608,6 +614,7 @@
     :goal "REACH THE CORE ACCESS SHAFT" :outcome "SHAFT REACHED"
     :sectors *storm-route* :flood-rates #(0.008 0.009 0.010 0.010 0.011)
     :final-prompt "RIDE THE HOIST DOWN"
+    :upgrade :quick-reload :upgrade-label "QUICK RELOAD"
     :epilogue "THE STORM IS BEHIND YOU.  THE CORE IS BELOW.")
    (make-mission
     :name "CONTROL CORE" :code "M4"
@@ -619,6 +626,7 @@
     :goal "SHUT DOWN THE CONTROL CORE" :outcome "CORE SHUT DOWN"
     :sectors *core-route* :pumps nil :flood-cap 2.0
     :final-prompt "THROW THE MASTER BREAKER"
+    :upgrade :plating :upgrade-label "ARMOUR PLATING"
     :flood-rates #(0.016 0.018 0.019 0.020 0.008)
     :epilogue "THE MACHINES ARE STILL.  THE BARRIER HOLDS.  THE CITY SLEEPS THROUGH THE STORM.")))
 
@@ -654,6 +662,11 @@
   ;; Reserve ammunition (the sidearm never runs dry), salvage on the floor as
   ;; (kind x z) lists, and weak-point feedback.
   (carbine-reserve 36) (scatter-reserve 0) pickups
+  ;; The harpoon gun, recovered in the tidal locks: one bolt at a time.
+  has-harpoon (harpoon-rounds 1) (harpoon-reserve 0)
+  ;; Permanent upgrades earned from salvage caches, carried between missions,
+  ;; and the caches found this mission as (sector-index x z).
+  (upgrades nil) (caches-found nil)
   (crit-time 0.0) (crits 0) (pickup-text nil) (pickup-time 0.0)
   ;; Seconds since the runner started through the exit hatch, or NIL.
   (transit nil)
@@ -713,7 +726,8 @@
                 (game-checkpoint retry) snapshot
                 (game-checkpoint-message-time retry) 2.0)
           retry)
-        (begin-mission (game-mission game) :difficulty (game-difficulty game)))))
+        (begin-mission (game-mission game) :difficulty (game-difficulty game)
+                       :upgrades (game-upgrades game)))))
 
 (defun current-mission (game)
   (aref *missions* (game-mission game)))
@@ -727,16 +741,18 @@
 (defun last-sector-p (game)
   (= (1+ (game-sector-index game)) (sector-count game)))
 
-(defun begin-mission (index &key (difficulty :standard))
-  "A fresh game at the start of mission INDEX."
+(defun begin-mission (index &key (difficulty :standard) upgrades)
+  "A fresh game at the start of mission INDEX, carrying any UPGRADES earned."
   (if (zerop index)
-      (make-game :difficulty difficulty)
+      (make-game :difficulty difficulty :upgrades upgrades)
       (let* ((sector (aref (mission-sectors (aref *missions* index)) 0))
-             (game (make-game :mission index :difficulty difficulty :sector-index 0
+             (game (make-game :mission index :difficulty difficulty :sector-index 0 :upgrades upgrades
                               :machines (mapcar #'copy-machine (sector-machines sector))
                               :yaw (float pi 1.0)
                               ;; Later missions begin with the full arsenal.
-                              :has-scatter t :scatter-reserve 10 :weapon :carbine)))
+                              :has-scatter t :scatter-reserve 10 :weapon :carbine
+                              ;; The harpoon gun is carried on from the tidal locks.
+                              :has-harpoon (>= index 2) :harpoon-reserve (if (>= index 2) 6 0))))
         (destructuring-bind (x z) (sector-start sector)
           (setf (game-x game) x (game-z game) z))
         (set-checkpoint game)
@@ -790,6 +806,11 @@
                 (game-pump-cooldown game) 0.0 (game-lock-level game) 0.0 (game-lock-filling game) nil
                 (game-wave-time game) 16.0 (game-wave-front game) nil
                 (game-health game) (max 66 (game-health game)))
+          (when (and (eql (game-sector-index game) (mission-harpoon-sector (current-mission game)))
+                     (not (game-has-harpoon game)))
+            (setf (game-has-harpoon game) t (game-harpoon-reserve game) 6
+                  (game-notice game) "HARPOON GUN RECOVERED  -  PRESS 4"
+                  (game-notice-time game) 5.0))
           (when (and (eql (game-sector-index game) (mission-scatter-sector (current-mission game)))
                      (not (game-has-scatter game)))
             (setf (game-has-scatter game) t
@@ -977,23 +998,30 @@ sensor bar faces its prey; the sentinel's whole optic head is exposed."
             (sz (- (machine-z machine) (* 0.55 (cos yaw)))))
        (< (+ (expt (- x sx) 2) (expt (- y 0.86) 2) (expt (- z sz) 2)) (* 0.42 0.42))))))
 
-(defun magazine-size (weapon)
-  (ecase weapon (:sidearm 8) (:carbine 18) (:scatter 5)))
+(defun upgraded-p (game upgrade)
+  (and game (member upgrade (game-upgrades game))))
+
+(defun magazine-size (weapon &optional game)
+  (ecase weapon (:sidearm 8) (:carbine (if (upgraded-p game :extended-magazine) 24 18))
+    (:scatter 5) (:harpoon 1)))
 
 (defun loaded-rounds (game)
   (ecase (game-weapon game)
     (:sidearm (game-sidearm-rounds game))
     (:carbine (game-carbine-rounds game))
-    (:scatter (game-scatter-rounds game))))
+    (:scatter (game-scatter-rounds game))
+    (:harpoon (game-harpoon-rounds game))))
 
 (defun (setf loaded-rounds) (rounds game)
   (ecase (game-weapon game)
     (:sidearm (setf (game-sidearm-rounds game) rounds))
     (:carbine (setf (game-carbine-rounds game) rounds))
-    (:scatter (setf (game-scatter-rounds game) rounds))))
+    (:scatter (setf (game-scatter-rounds game) rounds))
+    (:harpoon (setf (game-harpoon-rounds game) rounds))))
 
-(defun reload-duration (weapon)
-  (ecase weapon (:sidearm 0.7) (:carbine 1.0) (:scatter 1.45)))
+(defun reload-duration (weapon &optional game)
+  (* (if (upgraded-p game :quick-reload) 0.7 1.0)
+     (ecase weapon (:sidearm 0.7) (:carbine 1.0) (:scatter 1.45) (:harpoon 1.1))))
 
 (defun drop-salvage (game machine)
   "Destroyed machines shed salvage: ammunition packs and repair cells."
@@ -1017,6 +1045,8 @@ sensor bar faces its prey; the sentinel's whole optic head is exposed."
   (effect game :explode (machine-x machine) (machine-z machine) (machine-kind machine))
   (drop-salvage game machine))
 
+(defvar *passed-through* nil "A machine a piercing round has already gone through.")
+
 (defun trace-shot (game yaw pitch)
   "Fire one ray from the eye. Returns the machine hit, if any, and whether the
 round found its weak point."
@@ -1034,7 +1064,7 @@ round found its weak point."
             ((and (> dy 1e-3) (not (open-sky-p (current-sector game))))
              (let ((hit (/ (- 3.2 y) dy))) (when (< hit closest) (setf closest hit wall-hit t))))))
     (dolist (machine (game-machines game))
-      (when (machine-active-p game machine)
+      (when (and (machine-active-p game machine) (not (eq machine *passed-through*)))
         (let ((hit (ray-box x y z dx dy dz (machine-block machine) closest)))
           (when (and hit (< hit closest))
             (setf closest hit target machine)))))
@@ -1118,13 +1148,24 @@ and the rig grows more desperate."
 
 (defun fire-shot (game)
   (let ((weapon (game-weapon game)))
-    (emit game (ecase weapon (:sidearm :shot) (:carbine :carbine-shot) (:scatter :scatter-shot)))
+    (emit game (ecase weapon (:sidearm :shot) (:carbine :carbine-shot) (:scatter :scatter-shot)
+                 (:harpoon :harpoon-shot)))
     (effect game :muzzle weapon)
-    (incf (game-shake game) (ecase weapon (:sidearm 0.06) (:carbine 0.05) (:scatter 0.22)))
+    (incf (game-shake game) (ecase weapon (:sidearm 0.06) (:carbine 0.05) (:scatter 0.22) (:harpoon 0.14)))
+    (when (eq weapon :harpoon)
+      ;; A heavy bolt that runs on through its first mark into a second.
+      (let ((first (trace-shot game (game-yaw game) (game-pitch game))))
+        (when first
+          (damage-machine game first (if (eq (machine-kind first) :eel) 10 5))
+          (let ((*passed-through* first))
+            (let ((second (trace-shot game (game-yaw game) (game-pitch game))))
+              (when second
+                (damage-machine game second (if (eq (machine-kind second) :eel) 6 3)))))))
+      (return-from fire-shot nil))
     (flet ((jitter (spread) (* spread (- (random 2.0 (game-random game)) 1.0))))
       (if (eq weapon :scatter)
           (let ((tally nil) (crits nil)
-                (spread (- 0.075 (* 0.025 (game-aim game)))))
+                (spread (* (if (upgraded-p game :choke) 0.7 1.0) (- 0.075 (* 0.025 (game-aim game))))))
             (dotimes (pellet 7)
               (multiple-value-bind (target crit)
                   (trace-shot game (+ (game-yaw game) (jitter spread))
@@ -1145,18 +1186,43 @@ and the rig grows more desperate."
   (ecase weapon
     (:sidearm most-positive-fixnum)
     (:carbine (game-carbine-reserve game))
-    (:scatter (game-scatter-reserve game))))
+    (:scatter (game-scatter-reserve game))
+    (:harpoon (game-harpoon-reserve game))))
 
 (defun draw-reserve (game weapon rounds)
   (ecase weapon
     (:sidearm)
     (:carbine (decf (game-carbine-reserve game) rounds))
-    (:scatter (decf (game-scatter-reserve game) rounds))))
+    (:scatter (decf (game-scatter-reserve game) rounds))
+    (:harpoon (decf (game-harpoon-reserve game) rounds))))
 
 (defun start-reload (game)
   (setf (game-burst-left game) 0
-        (game-reload-time game) (reload-duration (game-weapon game)))
+        (game-reload-time game) (reload-duration (game-weapon game) game))
   (emit game :reload))
+
+(defun mission-cache-count (mission)
+  (reduce #'+ (mission-sectors mission) :key (lambda (sector) (length (sector-caches sector)))))
+
+(defun cache-found-p (game point)
+  (member (list (game-sector-index game) (first point) (second point)) (game-caches-found game)
+          :test #'equal))
+
+(defun collect-caches (game)
+  "Hidden salvage caches: a full resupply, and toward the mission's upgrade."
+  (dolist (point (sector-caches (current-sector game)))
+    (when (and (not (cache-found-p game point)) (can-reach-p game (first point) (second point))
+               (near-panel-p game (first point) (second point) 1.2))
+      (push (list (game-sector-index game) (first point) (second point)) (game-caches-found game))
+      (setf (game-health game) (min 100 (+ (game-health game) 30))
+            (game-carbine-reserve game) (min 90 (+ (game-carbine-reserve game) 18))
+            (game-scatter-reserve game) (if (game-has-scatter game) (min 25 (+ (game-scatter-reserve game) 5)) 0)
+            (game-harpoon-reserve game) (if (game-has-harpoon game) (min 16 (+ (game-harpoon-reserve game) 3)) 0)
+            (game-notice game) (format nil "SALVAGE CACHE  ~D/~D" (length (game-caches-found game))
+                                       (mission-cache-count (current-mission game)))
+            (game-notice-time game) 3.0)
+      (emit game :pickup (first point) (second point))
+      (effect game :pickup (first point) (second point) :ammo))))
 
 (defun collect-pickups (game)
   (let ((carbine-cap 90) (scatter-cap 25))
@@ -1172,6 +1238,8 @@ and the rig grows more desperate."
                           (scatter (if (game-has-scatter game)
                                        (min 4 (- scatter-cap (game-scatter-reserve game))) 0)))
                       (incf (game-carbine-reserve game) (max 0 carbine))
+                      (when (game-has-harpoon game)
+                        (setf (game-harpoon-reserve game) (min 16 (+ 2 (game-harpoon-reserve game)))))
                       (incf (game-scatter-reserve game) (max 0 scatter))
                       (setf (game-pickup-text game)
                             (if (plusp scatter)
@@ -1191,7 +1259,8 @@ and the rig grows more desperate."
         (game-hit-time game) (max 0.0 (- (game-hit-time game) dt))
         (game-crit-time game) (max 0.0 (- (game-crit-time game) dt))
         (game-shot-time game) (max 0.0 (- (game-shot-time game) dt)))
-  (when (and (eq weapon :scatter) (not (game-has-scatter game)))
+  (when (or (and (eq weapon :scatter) (not (game-has-scatter game)))
+            (and (eq weapon :harpoon) (not (game-has-harpoon game))))
     (setf weapon nil))
   (when (and weapon (not (eq weapon (game-weapon game))))
     (setf (game-weapon game) weapon (game-burst-left game) 0
@@ -1201,13 +1270,13 @@ and the rig grows more desperate."
     (setf (game-reload-time game) (max 0.0 (- (game-reload-time game) dt)))
     (when (zerop (game-reload-time game))
       (let* ((weapon (game-weapon game))
-             (rounds (min (- (magazine-size weapon) (loaded-rounds game))
+             (rounds (min (- (magazine-size weapon game) (loaded-rounds game))
                           (reserve-rounds game weapon))))
         (draw-reserve game weapon rounds)
         (incf (loaded-rounds game) rounds))))
   (cond
     ((and reload (zerop (game-reload-time game))
-          (< (loaded-rounds game) (magazine-size (game-weapon game)))
+          (< (loaded-rounds game) (magazine-size (game-weapon game) game))
           (plusp (reserve-rounds game (game-weapon game))))
      (start-reload game))
     ((and (zerop (game-reload-time game)) (zerop (game-shot-time game))
@@ -1231,12 +1300,14 @@ and the rig grows more desperate."
            (decf (loaded-rounds game))
            (setf (game-shot-time game)
                  (cond ((plusp (game-burst-left game)) 0.07) (carbine 0.30)
-                       ((eq (game-weapon game) :scatter) 0.78) (t 0.22))
+                       ((eq (game-weapon game) :scatter) 0.78)
+                       ((eq (game-weapon game) :harpoon) 0.5) (t 0.22))
                  (game-flash-time game) 0.065)
            (fire-shot game))))))
 
 (defun damage-player (game amount source-x source-z)
-  (setf amount (max 1 (round (* amount (difficulty-damage (game-difficulty game))))))
+  (setf amount (max 1 (round (* amount (difficulty-damage (game-difficulty game))
+                                (if (upgraded-p game :plating) 0.85 1.0)))))
   (decf (game-health game) amount)
   (setf (game-damage-time game) 1.0 (game-calm-time game) 0.0
         (game-damage-x game) source-x (game-damage-z game) source-z
@@ -2066,6 +2137,7 @@ water sweeping along x that throws down anyone caught in the open."
       (update-weapon game dt (and fire (not (game-sprinting game))) weapon reload)
       (update-machines game dt)
       (collect-pickups game)
+      (collect-caches game)
       (when (eq (game-status game) :playing)
         (update-flood game dt)
         (update-lock game dt)
