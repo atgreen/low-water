@@ -289,13 +289,25 @@ it is to the runner's head."
     (centered-text (+ (floor *hud-height* 5) (* 26 scale)) scale (game-notice game) +amber+
                    (min 1.0 (game-notice-time game)))))
 
+(defun draw-terminal-log (game scale)
+  (let ((log (terminal-log game)))
+    (when log
+      (let* ((w (+ (reduce #'max log :key (lambda (line) (text-width line scale))) (* 12 scale)))
+             (x (floor (- *hud-width* w) 2))
+             (top (+ (floor *hud-height* 2) (* 40 scale))))
+        (panel x top w (+ (* (1+ (length log)) 10 scale) (* 8 scale)) 0.8)
+        (text (+ x (* 6 scale)) (+ top (* 4 scale)) scale "CREW LOG" +teal+ 0.95)
+        (loop for line in log for i from 1
+              do (text (+ x (* 6 scale)) (+ top (* 4 scale) (* i 10 scale)) scale line +white+ 0.9))))))
+
 (defun draw-game-hud (game)
   (let ((scale (hud-scale)))
     (draw-underwater game)
     (when (eq (game-status game) :playing)
       (draw-crosshair game)
       (draw-threat-cues game)
-      (draw-prompt game scale))
+      (draw-prompt game scale)
+      (draw-terminal-log game scale))
     (draw-objective game scale)
     (draw-flood game scale)
     (draw-health game scale)

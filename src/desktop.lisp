@@ -873,7 +873,8 @@ warden while still facing it, or NIL when the shot is already open."
         (shot "35-gallery-walkway" game))
       (shot "36-eel-cistern" (sector-game 3 :mission 1 :open t :at '(21.0 -12.0) :yaw (* 1.2 pi)))
       (shot "37-sea-lock" (sector-game 4 :mission 1 :open t :at '(18.0 -18.0) :yaw pi))
-;; Eels in the flooded cistern lock: one cruising, one rearing to strike.
+(shot "40-terminal" (sector-game 1 :mission 1 :at '(18.0 -31.5) :yaw (* 0.5 pi)))
+      ;; Eels in the flooded cistern lock: one cruising, one rearing to strike.
       (loop for (label mode) in '(("39-eels" nil) ("39b-eel-strike" :strike))
             do (let* ((game (sector-game 3 :mission 1 :at '(16.0 -27.8) :yaw (* 0.92 pi) :pitch -0.32)))
                  (setf (game-lock-level game) 1.22 (game-lock-filling game) t (game-feet game) 0.77)

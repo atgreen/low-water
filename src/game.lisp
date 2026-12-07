@@ -31,7 +31,9 @@
   panel-route exit-route
   reserves breakers
   ;; Lock chambers: boxes over the chamber floor, and the valve that floods them.
-  locks valve lock-doors)
+  locks valve lock-doors
+  ;; A crew log terminal, and the lines it shows.
+  terminal log)
 
 (defun tile-point (column row)
   (list (* 3.0 column) (* -3.0 row)))
@@ -51,14 +53,14 @@
     (append (tile-point column row) (when action (list action)))))
 
 (defun sector-from-map (label objective approach prompt map panel-route exit-route
-                        &key (theme 1))
+                        &key (theme 1) log)
   (let* ((columns (length (first map)))
          (rows (length map))
          (floor (make-world-box :x (* 1.5 (1- columns)) :y -0.1 :z (* -1.5 (1- rows))
                                 :width (* 3.0 columns) :height 0.2 :depth (* 3.0 rows)
                                 :material 0))
          walls gate start panel exit machines markers water fittings reserves breakers locks valve
-         lock-doors)
+         lock-doors terminal)
     (loop for line in map for row from 0
           do (assert (= (length line) columns))
              (loop for tile across line for column from 0
@@ -103,6 +105,7 @@
                                                    :material 29)
                                    locks))
                        (#\V (setf valve point))
+                       (#\T (setf terminal point))
                        (#\v
                         ;; The valve, inside the chamber it floods.
                         (setf valve point)
@@ -155,7 +158,7 @@
                  :theme theme :walls walls :gate gate :floor floor :water water :markers markers
                  :fittings fittings
                  :start start :panel panel :exit exit :machines (nreverse machines)
-                 :locks locks :valve valve :lock-doors lock-doors
+                 :locks locks :valve valve :lock-doors lock-doors :terminal terminal :log log
                  ;; Route points are (column row) or (column row :use) to work a control there.
                  :panel-route (mapcar #'route-point panel-route)
                  :exit-route (mapcar #'route-point exit-route)
@@ -198,9 +201,12 @@
       "# P  +    #"
       "# +B   B  #"
       "# +    B  #"
-      "#    S    #"
+      "#  T S    #"
       "###########")
-    '((2 9) (2 6)) '((5 6) (5 3) (8 3) (8 1) (5 1)))
+    '((2 9) (2 6)) '((5 6) (5 3) (8 3) (8 1) (5 1))
+    :log '("SHIFT LOG 01:52  -  SURGE ALARM.  THE CORE WANTS A FULL SEAL."
+           "01:58  -  THE MAINTENANCE UNITS ARE IGNORING CREW BADGES."
+           "02:03  -  REYES WENT FOR THE PUMPS.  NO ANSWER SINCE."))
    (sector-from-map
     "SCREEN RACKS" "REACH THE SCREEN HOIST" "CROSS THE SCREEN RACKS" "LIFT THE SCREEN"
     '("###############"
@@ -214,9 +220,12 @@
       "#  +   #  +   #"
       "#  +   #  +   #"
       "#  +   #  +   #"
-      "#  S      +   #"
+      "#  S  T   +   #"
       "###############")
-    '((10 11) (10 7)) '((3 7) (3 4) (12 4) (12 1)) :theme 1)
+    '((10 11) (10 7)) '((3 7) (3 4) (12 4) (12 1)) :theme 1
+    :log '("THE SCREEN RACKS ARE CHOKED WITH STORM DEBRIS."
+           "SKITTERS CLEAR THE BARS.  TONIGHT THEY ARE CLEARING US OUT."
+           "I LEFT THE RACK SCATTERGUN BY THE HOIST.  TAKE IT."))
    (sector-from-map
     "SURGE GALLERY" "REACH THE SURGE ISOLATOR" "REACH THE CONTROL LOCK" "ISOLATE THE SURGE"
     '("#############"
@@ -228,9 +237,11 @@
       "#     +  P  #"
       "# BBB    +  #"
       "#  K    KB  #"
-      "#  S        #"
+      "#  S  T     #"
       "#############")
-    '((3 8) (8 8) (8 6) (9 6)) '((6 6) (6 2) (6 1)) :theme 2)
+    '((3 8) (8 8) (8 6) (9 6)) '((6 6) (6 2) (6 1)) :theme 2
+    :log '("BREAKERS WEST, THEN EAST, OR THE ISOLATOR WILL NOT TAKE."
+           "THE CORE RE-ARMS THE SEALS FASTER THAN WE CAN TRIP THEM."))
    (sector-from-map
     "RELIEF MANIFOLD" "VENT THE RELIEF MANIFOLD" "REACH THE EVACUATION RELAY" "VENT THE MANIFOLD"
     '("###############"
@@ -244,9 +255,11 @@
       "# +     B   + #"
       "# +  B      + #"
       "# +         + #"
-      "#          S  #"
+      "#       T  S  #"
       "###############")
-    '((2 11) (2 7)) '((12 7) (12 4) (2 4) (2 1)) :theme 2)
+    '((2 11) (2 7)) '((12 7) (12 4) (2 4) (2 1)) :theme 2
+    :log '("IF THE MANIFOLD DOES NOT VENT, THE INTAKE WALL GOES."
+           "THE OTHERS MADE THE CHANNEL.  I STAYED FOR THE LAST VALVE."))
    (sector-from-map
     "EVACUATION CONTROL" "POWER THE EVACUATION RELAY" "CLEAR THE CONTROL DECK" "POWER RELAY"
     '("#############"
@@ -257,9 +270,11 @@
       "######G######"
       "#  P  +     #"
       "#  +  B     #"
-      "#  S        #"
+      "#  S   T    #"
       "#############")
-    '((3 6)) '((6 6) (6 4) (6 2) (6 1)) :theme 3)))
+    '((3 6)) '((6 6) (6 4) (6 2) (6 1)) :theme 3
+    :log '("THE CHANNEL OPENS FROM THIS DECK.  THE CORE WILL FIGHT FOR IT."
+           "IT PURGES THE DECK WHEN THE RELAY ARMS.  RELOAD WHILE IT FLOODS."))))
 
 
 (defparameter *tidal-route*
@@ -275,10 +290,12 @@
       "#3Q33LLL#   #"
       "#3333LvL#   #"
       "#3333LLLD   #"
-      "#3333LLL# S #"
+      "#3333LLL#TS #"
       "#############")
     '((10 8) (8 8) (6 8) (6 7 :use) (4 7) (2 7) (2 6))
-    '((2 4) (6 4) (6 2) (6 1)) :theme 5)
+    '((2 4) (6 4) (6 2) (6 1)) :theme 5
+    :log '("LOCK CHAMBERS: FLOOD TO RISE, DRAIN TO FALL.  SIMPLE."
+           "THE UPPER CONTROL CAN ONLY BE REACHED ON THE WATER."))
    (sector-from-map
     "DROWNING CHAMBER" "OPEN THE CHAMBER GALLERY" "SEAL THE CHAMBER" "OPEN THE GALLERY"
     '("###############"
@@ -292,10 +309,12 @@
       "########G######"
       "#  +   P      #"
       "#  +    B     #"
-      "#  S          #"
+      "#  S  T       #"
       "###############")
     '((3 9) (7 9))
-    '((8 7) (6 7 :use) (2 7) (2 1) (1 1)) :theme 5)
+    '((8 7) (6 7 :use) (2 7) (2 1) (1 1)) :theme 5
+    :log '("THREE UNITS ARE PARKED IN THE CHAMBER.  ITS VALVE IS OUTSIDE."
+           "SALT WATER AND MOTORS DO NOT MIX."))
    (sector-from-map
     "VALVE GALLERY" "REACH THE GALLERY CONTROL" "CLEAR THE VALVE GALLERY" "RELEASE THE GALLERY"
     '("#############"
@@ -307,10 +326,12 @@
       "######G######"
       "#     3333Q3#"
       "#  B  3  e  #"
-      "#  S 123    #"
+      "#  S 123  T #"
       "#############")
     '((4 9) (6 9) (6 7) (10 7))
-    '((6 5) (6 2) (5 1)) :theme 5)
+    '((6 5) (6 2) (5 1)) :theme 5
+    :log '("WARDENS TURN SLOWLY.  GET BEHIND THEM."
+           "THEY VENT AFTER THEY STRIKE.  THAT IS YOUR WINDOW."))
    (sector-from-map
     "EEL CISTERN" "REACH THE CISTERN CONTROL" "CROSS THE CISTERN" "OPEN THE CISTERN"
     '("#############"
@@ -322,10 +343,12 @@
       "#   #LLL33Q3#"
       "#   DLvL3333#"
       "#   #LeL3333#"
-      "# S #eLL3333#"
+      "#TS #eLL3333#"
       "#############")
     '((2 7) (4 7) (5 7) (6 7 :use) (8 7) (10 7) (10 6))
-    '((10 4) (7 4) (7 1)) :theme 5)
+    '((10 4) (7 4) (7 1)) :theme 5
+    :log '("SOMETHING CAME IN WITH THE TIDE.  LONG.  FAST.  IT GLOWS."
+           "THEY ONLY HUNT IN DEEP WATER.  STAY OUT OF IT WHEN YOU CAN."))
    (sector-from-map
     "SEA LOCK" "ARM THE SEA LOCK" "HOLD THE SEA LOCK" "ARM THE SEA LOCK"
     '("#############"
@@ -336,10 +359,12 @@
       "######G######"
       "#  P  +     #"
       "#  +  B  B  #"
-      "#  S        #"
+      "#  S   T    #"
       "#############")
     '((3 6))
-    '((6 6) (6 4) (6 2) (6 1)) :theme 5)))
+    '((6 6) (6 4) (6 2) (6 1)) :theme 5
+    :log '("ARM THE SEA LOCK AND THE OUTER ROUTE TO THE CORE OPENS."
+           "THE CORE IS LISTENING ON EVERY CHANNEL.  SO AM I."))))
 
 ;;; ------------------------------------------------------------ campaign
 
@@ -1357,6 +1382,13 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
 
 (defun next-breaker (game)
   (nth (game-breakers-reset game) (sector-breakers (current-sector game))))
+
+(defun terminal-log (game)
+  "The crew log to show when the runner stands at the sector's terminal."
+  (let* ((sector (current-sector game)) (terminal (sector-terminal sector)))
+    (when (and terminal (sector-log sector) (eq (game-status game) :playing)
+               (can-reach-p game (first terminal) (second terminal)))
+      (sector-log sector))))
 
 (defun can-reach-p (game x z)
   "Is a control at X Z within arm's reach, horizontally and in height?"

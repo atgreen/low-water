@@ -527,6 +527,14 @@
              (box (+ x 0.18) 1.3 (- z 0.24) 0.12 0.12 0.05
                   (if reset +green-light+ +red-light+) 0.0 (if next pulse 1.6))
              (when next (push (list x 1.4 z 2.6 1.6 0.3 0.15) (car dynamic))))
+    ;; Crew log terminal: a slim pedestal with a softly glowing screen.
+    (let ((terminal (sector-terminal sector)))
+      (when terminal
+        (destructuring-bind (x z) terminal
+          (box x 0.55 z 0.36 1.1 0.3 +black-steel+)
+          (box x 1.18 z 0.5 0.34 0.08 +gunmetal+ 0.0)
+          (box x 1.18 z 0.42 0.26 0.1 +white-light+ 0.0 (+ 0.9 (* 0.2 (sin (* time 2.0)))))
+          (push (list x 1.4 z 2.4 0.5 0.8 1.0) (car dynamic)))))
     ;; Lock gates: steel leaves that rise out of the floor slot while the chamber holds water.
     (let ((sealed (lock-sealed-p game)))
       (dolist (door (sector-lock-doors sector))
