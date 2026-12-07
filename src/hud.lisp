@@ -361,7 +361,7 @@ it is to the runner's head."
 (defparameter +menu-rows+ (1+ (length *missions*))
   "Mission rows, then the difficulty row.")
 
-(defun draw-mission-select (progress cursor time fade-in)
+(defun draw-mission-select (progress cursor time fade-in &optional banner (banner-alpha 0.0))
   (let* ((scale (hud-scale)) (alpha (min 1.0 (* 2 fade-in)))
          (row-h (* 22 scale)) (w (* 6 scale 52))
          (x (floor (- *hud-width* w) 2))
@@ -396,6 +396,8 @@ it is to the runner's head."
       (when selected (rect (- x 10) (- y 5) (max 2 scale) (* 12 scale) +amber+ alpha))
       (text x y scale label (if selected +white+ +dim+) alpha)
       (text (- (+ x w) (text-width "ENTER TO CHANGE" scale)) y scale "ENTER TO CHANGE" +dim+ (* 0.7 alpha)))
+    (when (and banner (plusp banner-alpha))
+      (centered-text (- *hud-height* (* 34 scale)) (* 2 scale) banner +teal+ banner-alpha))
     (centered-text (- *hud-height* (* 16 scale)) scale
                    "UP / DOWN  SELECT     ENTER  CONFIRM     ESC  BACK" +dim+
                    (* alpha (+ 0.7 (* 0.3 (sin (* 3 time))))))))

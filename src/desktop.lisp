@@ -93,7 +93,7 @@
   "Mission played by --smoke and --screenshots runs, set with --mission N (1-based).")
 
 (defstruct route-playback
-  (sector-index 0) gate-open points)
+  (sector-index -1) gate-open points)
 
 (defun smoke-aim-height (machine)
   (ecase (machine-kind machine) (:crawler 0.86) (:sentinel 1.6) (:skitter 0.3) (:warden 1.1)))
@@ -226,7 +226,24 @@ warden while still facing it, or NIL when the shot is already open."
   ;; Campaign: the mission being played, the mission-select cursor, saved
   ;; progress (NIL in automated runs, which never write it), and the last result.
   (mission 0) (cursor 0) (progress (make-progress)) (save nil)
-  (recorded nil) (record nil))
+  (recorded nil) (record nil)
+  ;; Recent arrow presses on the campaign screen, newest first, and a banner.
+  (keys nil) (banner nil) (banner-time 0.0))
+
+(defparameter *unlock-code* '(:up :down :up :down :left :left :right :right)
+  "The tide coming in and going out: unlocks every mission on the campaign screen.")
+
+(defun note-menu-key (session key mixer)
+  "Remember KEY; when the last presses spell the unlock code, open every mission."
+  (let ((keys (cons key (session-keys session))))
+    (setf (session-keys session) (subseq keys 0 (min (length keys) (length *unlock-code*))))
+    (when (equal (reverse (session-keys session)) *unlock-code*)
+      (setf (session-keys session) nil
+            (progress-unlocked (session-progress session)) (length *missions*)
+            (session-banner session) "ALL MISSIONS UNLOCKED"
+            (session-banner-time session) 3.0)
+      (when (session-save session) (save-progress (session-progress session)))
+      (queue-effects mixer (list :checkpoint)))))
 
 (defun menu-mode-p (session)
   "Modes drawn over the title scene rather than gameplay."
@@ -348,7 +365,9 @@ warden while still facing it, or NIL when the shot is already open."
       (case (session-mode session)
         (:title (draw-title-screen time (session-mode-time session)))
         (:missions (draw-mission-select (session-progress session) (session-cursor session)
-                                        time (session-mode-time session)))
+                                        time (session-mode-time session)
+                                        (session-banner session)
+                                        (min 1.0 (session-banner-time session))))
         (:briefing (draw-briefing (session-mission session)
                                   (progress-difficulty (session-progress session))
                                   (session-mode-time session)))
@@ -392,6 +411,9 @@ warden while still facing it, or NIL when the shot is already open."
                             finally (return 0)))
                 (enter-missions session))))
         (:missions
+         (loop for (bit key) in (list (list +input-up+ :up) (list +input-down+ :down)
+                                      (list +input-menu-left+ :left) (list +input-menu-right+ :right))
+               when (pressed bit) do (note-menu-key session key mixer))
          (let ((rows (1+ (length *missions*))) (cursor (session-cursor session)))
            (cond ((pressed +input-escape+) (queue-effects mixer (list :ui-move)) (enter-title session))
                  ((pressed +input-up+)
@@ -494,6 +516,7 @@ warden while still facing it, or NIL when the shot is already open."
           do (setf previous start)
              (incf (session-clock session) dt)
              (incf (session-mode-time session) dt)
+             (setf (session-banner-time session) (max 0.0 (- (session-banner-time session) dt)))
              (setf (session-fade session) (max 0.0 (- (session-fade session) (* 1.4 dt))))
              (when (and screenshots (= frame (1- title-frames)))
                (start-mission session))
