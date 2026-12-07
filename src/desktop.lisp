@@ -849,6 +849,16 @@ warden while still facing it, or NIL when the shot is already open."
         (shot "35-gallery-walkway" game))
       (shot "36-eel-cistern" (sector-game 3 :mission 1 :open t :at '(21.0 -12.0) :yaw (* 1.2 pi)))
       (shot "37-sea-lock" (sector-game 4 :mission 1 :open t :at '(18.0 -18.0) :yaw pi))
+      ;; Wardens: shield up, rearing to slam, and venting with the core exposed.
+      (loop for (label mode yaw) in '(("38-warden" nil 0.0) ("38b-warden-rear" :windup 0.0)
+                                      ("38c-warden-vent" :vent 0.0) ("38d-warden-back" nil 3.1416))
+            do (let* ((game (sector-game 2 :mission 1 :open t :at '(18.0 -13.0) :yaw (* 1.0 pi)
+                                         :pitch -0.08))
+                      (warden (make-machine :kind :warden :x 18.0 :z -9.6 :health 8
+                                            :yaw (float yaw 1.0) :mode mode
+                                            :mode-time (if (eq mode :windup) 0.2 1.0))))
+                 (setf (game-machines game) (list warden))
+                 (shot label game)))
       (let ((game (sector-game 3)))
         (setf (game-health game) 30 (game-damage-time game) 0.8
               (game-damage-x game) 20.0 (game-damage-z game) -22.0)

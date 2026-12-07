@@ -681,7 +681,7 @@ OPEN runs from 0 (sealed) to 1 (leaf slid fully aside)."
          (sink (if alive 0.0 (min 0.5 (* 1.2 dead))))
          (rear (if (eq mode :windup) (* 0.25 (min 1.0 (- 1.0 (/ (max 0.0 (machine-mode-time machine)) 0.75))))
                    0.0))
-         (lower (if (eq mode :vent) 0.55 0.0))
+         (lower (if (eq mode :vent) 0.62 0.0))
          (body-y (- 0.95 sink))
          (armour (if alive +warden-armour+ +wreck+)))
     (flet ((part (dx y dz w h d material &optional (g glow) (extra 0.0))
@@ -701,13 +701,23 @@ OPEN runs from 0 (sealed) to 1 (leaf slid fully aside)."
       (part 0 (+ body-y 0.1) 0.52 0.42 0.42 0.14 +black-steel+)
       (part 0 (+ body-y 0.1) 0.6 0.3 0.3 0.04 (if alive +orange-light+ +black-steel+)
             (if alive (+ (if (eq mode :vent) 7.0 2.4) (* 0.6 (sin (* time 6))) glow) 0.0))
-      ;; Curved shield: five panels on an arc in front, raised in the rear-up, lowered to vent.
+      ;; Sensor turret riding above the shield, its eye flaring as it rears to slam.
+      (part 0 (+ body-y 0.72) -0.05 0.4 0.24 0.36 armour)
+      (part 0 (+ body-y 0.74) -0.24 0.3 0.06 0.02 (if alive +red-light+ +black-steel+)
+            (if alive (if (eq mode :windup) (+ 9.0 (* 4.0 (sin (* time 40)))) 3.0) 0.0))
+      ;; Venting opens a port on its chest: the core shows through, and so it can be hit.
+      (when (eq mode :vent)
+        (part 0 (+ body-y 0.05) -0.47 0.34 0.3 0.02 +orange-light+ (+ 6.0 (* 2.0 (sin (* time 12))))))
+      ;; Curved shield: five riveted plates on an arc, raised in the rear-up, dropped to vent.
       (when alive
         (loop for i from -2 to 2
               for angle = (* i 0.32)
               for ox = (* 0.95 (sin angle)) for oz = (- (* 0.95 (cos angle)))
-              do (part ox (+ 1.0 rear (- lower)) (+ oz 0.25) 0.4 1.5 0.08 +steel+ glow (- angle))
-                 (part ox (+ 1.72 rear (- lower)) (+ oz 0.27) 0.4 0.06 0.1 +hazard+ 0.0 (- angle))))
+              for y = (+ 0.82 rear (- lower))
+              do (part ox y (+ oz 0.25) 0.38 1.2 0.08 +steel+ glow (- angle))
+                 (part ox (+ y 0.62) (+ oz 0.27) 0.4 0.06 0.1 +hazard+ 0.0 (- angle))
+                 (part (+ ox (* 0.2 (cos angle))) y (+ oz 0.25 (* 0.2 (sin angle))) 0.04 1.2 0.11
+                       +gunmetal+ 0.0 (- angle))))
       ;; Shield arm struts.
       (part -0.38 (+ body-y 0.15 rear (- (* 0.5 lower))) -0.4 0.08 0.08 0.5 +gunmetal+)
       (part 0.38 (+ body-y 0.15 rear (- (* 0.5 lower))) -0.4 0.08 0.08 0.5 +gunmetal+))))
