@@ -699,9 +699,9 @@
       (lw-present)))
   (lw-screenshot (format nil "~A/~A.ppm" directory label)))
 
-(defun sector-game (index &key (open nil) (at :start) (yaw pi) (pitch 0.0))
-  (let* ((sector (aref (mission-sectors (aref *missions* 0)) index))
-         (game (make-game :sector-index index :gate-open open
+(defun sector-game (index &key (open nil) (at :start) (yaw pi) (pitch 0.0) (mission 0))
+  (let* ((sector (aref (mission-sectors (aref *missions* mission)) index))
+         (game (make-game :mission mission :sector-index index :gate-open open
                           :water-level (if open 0.0 1.0) :gate-time (if open 5.0 0.0)
                           :machines (mapcar #'copy-machine (sector-machines sector))
                           :has-scatter (>= index (mission-scatter-sector (aref *missions* 0)))
@@ -805,6 +805,21 @@
                                    (react-to-effects (session-fx session) game))
                                  (setf (game-yaw game) pi (game-pitch game) pitch))
                                :frames 8)))
+      ;; Tidal Locks.
+      (shot "30-lock-dry" (sector-game 0 :mission 1 :at '(30.0 -24.0) :yaw (* 1.5 pi)))
+      (let ((game (sector-game 0 :mission 1 :at '(20.5 -18.5) :yaw (* 1.5 pi))))
+        (setf (game-lock-level game) 1.22 (game-lock-filling game) t (game-feet game) 0.77)
+        (shot "31-lock-flooded" game))
+      (shot "32-drowning-chamber" (sector-game 1 :mission 1 :open t :at '(24.0 -21.0) :yaw pi))
+      (let ((game (sector-game 1 :mission 1 :open t :at '(18.0 -21.0) :yaw (* 0.85 pi))))
+        (setf (game-lock-level game) 0.9 (game-lock-filling game) t)
+        (shot "33-chamber-flooding" game))
+      (shot "34-valve-gallery" (sector-game 2 :mission 1 :at '(9.0 -27.0) :yaw (* 0.7 pi)))
+      (let ((game (sector-game 2 :mission 1 :at '(19.0 -21.5) :yaw (* 0.5 pi))))
+        (setf (game-feet game) 1.2)
+        (shot "35-gallery-walkway" game))
+      (shot "36-eel-cistern" (sector-game 3 :mission 1 :open t :at '(21.0 -12.0) :yaw (* 1.2 pi)))
+      (shot "37-sea-lock" (sector-game 4 :mission 1 :open t :at '(18.0 -18.0) :yaw pi))
       (let ((game (sector-game 3)))
         (setf (game-health game) 30 (game-damage-time game) 0.8
               (game-damage-x game) 20.0 (game-damage-z game) -22.0)

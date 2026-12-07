@@ -100,8 +100,10 @@
                    (let ((x (+ cx (* nx depth-out) (if along-x along 0.0)))
                          (z (+ cz (* nz depth-out) (if along-x 0.0 along))))
                      (push (list x y z (if along-x w d) h (if along-x d w) mat glow) boxes))))
-            ;; Poured plinth and a hazard kick strip.
+            ;; Poured plinth and a hazard kick strip; the tidal locks are slimed with algae.
             (on-face 0.06 0.16 length 0.32 0.12 material)
+            (when (= (sector-theme sector) 5)
+              (on-face 0.04 0.55 length 0.5 0.06 +algae+))
             (when (< (hash01 cx cz 11) 0.22)
               (on-face 0.07 0.40 length 0.12 0.04 +hazard+))
             ;; Steel pilaster at every other bay with a bolted cap.
@@ -109,7 +111,7 @@
               (on-face 0.09 (/ top 2) 0.32 top 0.18 +black-steel+ 0.0 (- (/ length 2)))
               (on-face 0.2 (- top 0.35) 0.42 0.12 0.06 +gunmetal+ 0.0 (- (/ length 2))))
             (when pipes
-              (on-face 0.22 (- top 0.62) length 0.2 0.2 +pipe+)
+              (on-face 0.22 (- top 0.62) length 0.2 0.2 (if (= (sector-theme sector) 5) +verdigris+ +pipe+))
               (on-face 0.17 (- top 0.92) length 0.1 0.1 +steel+)
               (when (< (hash01 cx cz 5) 0.3)
                 ;; A valve wheel on the main run.
