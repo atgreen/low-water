@@ -32,6 +32,14 @@
 (defun tile-point (column row)
   (list (* 3.0 column) (* -3.0 row)))
 
+(defconstant +walkway-material+ 38
+  "Platforms and stairs; any wall lower than +STEP-HEIGHT+ above the feet can be stepped onto.")
+
+(defconstant +step-height+ 0.45)
+
+(defun theme-wall-material (theme)
+  (aref #(8 9 10 11 8 32 38 39) theme))
+
 (defun sector-from-map (label objective approach prompt map panel-route exit-route
                         &key (theme 1))
   (let* ((columns (length (first map)))
@@ -53,7 +61,13 @@
                                  (tiles (- end column)))
                             (push (make-world-box :x (+ x (* 1.5 (1- tiles))) :y 1.6 :z z
                                                   :width (* 3.0 tiles) :height 3.2
-                                                  :depth 3.0 :material (+ 8 theme)) walls))))
+                                                  :depth 3.0 :material (theme-wall-material theme)) walls))))
+                       ((#\1 #\2 #\3)
+                        ;; Raised walkway or stair: 0.4 m per digit.
+                        (let ((h (* 0.4 (digit-char-p tile))))
+                          (push (make-world-box :x x :y (/ h 2) :z z :width 3.0 :height h :depth 3.0
+                                                :material +walkway-material+)
+                                walls)))
                        (#\G (setf gate (make-world-box :x x :y 1.6 :z z :width 3.0 :height 3.2
                                                         :depth 3.0 :material 3)))
                        (#\B (push (make-world-box :x x :y 0.60 :z z :width 1.9 :height 1.2
@@ -464,13 +478,29 @@ the face point and the unit normal pointing back into the room."
   (and (< (abs (- x (world-box-x block))) (+ radius (/ (world-box-width block) 2)))
        (< (abs (- z (world-box-z block))) (+ radius (/ (world-box-depth block) 2)))))
 
-(defun move-actor (game x z dx dz radius)
-  (let ((walls (obstacles game)))
+(defun wall-top (wall)
+  (+ (world-box-y wall) (* 0.5 (world-box-height wall))))
+
+(defun move-actor (game x z dx dz radius &optional (feet 0.0))
+  "Slide X Z by DX DZ against the walls. Anything whose top is within a step of
+FEET can be walked onto."
+  (let ((walls (remove-if (lambda (wall) (<= (wall-top wall) (+ feet +step-height+)))
+                          (obstacles game))))
     (unless (some (lambda (wall) (overlaps-p (+ x dx) z radius wall)) walls)
       (incf x dx))
     (unless (some (lambda (wall) (overlaps-p x (+ z dz) radius wall)) walls)
       (incf z dz)))
   (values x z))
+
+(defun ground-height (game x z &optional (feet 100.0))
+  "Height of whatever the runner would stand on at X Z: the floor, or the top of
+a platform no higher than a step above FEET."
+  (let ((ground 0.0))
+    (dolist (wall (obstacles game) ground)
+      (let ((top (wall-top wall)))
+        (when (and (< top 2.0) (<= top (+ feet +step-height+)) (> top ground)
+                   (overlaps-p x z 0.12 wall))
+          (setf ground top))))))
 
 (defun ray-box (x y z dx dy dz box limit)
   (let ((near 0.0) (far limit))
@@ -765,7 +795,7 @@ round found its weak point."
 
 (defun walk-machine (game machine dx dz speed radius &optional (step-sound :crawler-step) (step 0.22))
   (multiple-value-bind (x z)
-      (let ((drag (wading-factor game)))
+      (let ((drag (wade-factor (game-flood game))))
         (move-actor game (machine-x machine) (machine-z machine) (* drag dx) (* drag dz) radius))
     (let ((moved (+ (abs (- x (machine-x machine))) (abs (- z (machine-z machine))))))
       (incf (machine-stride machine) moved)
@@ -779,39 +809,53 @@ round found its weak point."
   "A sideways drift so machines spread out and flank rather than queue."
   (* amount (sin (+ (* 1.3 (game-time game)) (machine-phase machine)))))
 
-(defun path-toward (game x z tx tz &optional (radius 0.3))
+(defun path-toward (game x z tx tz &optional (radius 0.3) climb)
   "Next waypoint from X Z toward TX TZ, by breadth-first search over a 0.5 m grid
-of the sector floor, so a mover can find its way around walls."
+of the sector floor, so a mover can find its way around walls. With CLIMB the
+mover may step up stairs and platforms (and drop off them); without it any low
+block is an obstacle."
   (let* ((floor (sector-floor (current-sector game)))
          (x0 (- (world-box-x floor) (/ (world-box-width floor) 2)))
          (z0 (- (world-box-z floor) (/ (world-box-depth floor) 2)))
          (cols (floor (world-box-width floor) 0.5)) (rows (floor (world-box-depth floor) 0.5))
-         (walls (obstacles game)))
-    (flet ((cell (x z) (cons (max 0 (min (1- cols) (floor (- x x0) 0.5)))
-                             (max 0 (min (1- rows) (floor (- z z0) 0.5)))))
-           (center (c) (list (+ x0 (* 0.5 (car c)) 0.25) (+ z0 (* 0.5 (cdr c)) 0.25))))
-      (flet ((free (c) (destructuring-bind (cx cz) (center c)
-                         (notany (lambda (wall) (overlaps-p cx cz radius wall)) walls))))
-        (let* ((start (cell x z)) (goal (cell tx tz))
-               (previous (make-hash-table :test 'equal))
-               (queue (list start)) (tail queue))
-          (setf (gethash start previous) :start)
-          (loop while queue
-                do (let ((c (pop queue)))
-                     (when (null queue) (setf tail nil))
-                     (when (equal c goal) (return))
-                     (dolist (d '((1 . 0) (-1 . 0) (0 . 1) (0 . -1)))
-                       (let ((n (cons (+ (car c) (car d)) (+ (cdr c) (cdr d)))))
-                         (when (and (< -1 (car n) cols) (< -1 (cdr n) rows)
-                                    (not (gethash n previous)) (or (equal n goal) (free n)))
-                           (setf (gethash n previous) c)
-                           (let ((link (list n)))
-                             (if tail (setf (cdr tail) link tail link) (setf queue link tail link))))))))
-          (if (not (gethash goal previous))
-              (list tx tz)
-              (let ((path (loop for c = goal then (gethash c previous)
-                                until (eq c :start) collect c)))
-                (center (or (nth (max 0 (- (length path) 3)) path) goal)))))))))
+         (walls (obstacles game))
+         (tall (remove-if (lambda (wall) (< (wall-top wall) 2.0)) walls))
+         (heights (make-hash-table :test 'equal)))
+    (labels ((cell (x z) (cons (max 0 (min (1- cols) (floor (- x x0) 0.5)))
+                               (max 0 (min (1- rows) (floor (- z z0) 0.5)))))
+             (center (c) (list (+ x0 (* 0.5 (car c)) 0.25) (+ z0 (* 0.5 (cdr c)) 0.25)))
+             (height (c) (or (gethash c heights)
+                             (setf (gethash c heights)
+                                   (destructuring-bind (cx cz) (center c)
+                                     (let ((h 0.0))
+                                       (dolist (wall walls h)
+                                         (let ((top (wall-top wall)))
+                                           (when (and (< top 2.0) (> top h) (overlaps-p cx cz 0.05 wall))
+                                             (setf h top)))))))))
+             (free (c) (destructuring-bind (cx cz) (center c)
+                         (notany (lambda (wall) (overlaps-p cx cz radius wall)) (if climb tall walls))))
+             (passable (from to) (and (free to)
+                                      (or (not climb) (<= (- (height to) (height from)) +step-height+)))))
+      (let* ((start (cell x z)) (goal (cell tx tz))
+             (previous (make-hash-table :test 'equal))
+             (queue (list start)) (tail queue))
+        (setf (gethash start previous) :start)
+        (loop while queue
+              do (let ((c (pop queue)))
+                   (when (null queue) (setf tail nil))
+                   (when (equal c goal) (return))
+                   (dolist (d '((1 . 0) (-1 . 0) (0 . 1) (0 . -1)))
+                     (let ((n (cons (+ (car c) (car d)) (+ (cdr c) (cdr d)))))
+                       (when (and (< -1 (car n) cols) (< -1 (cdr n) rows)
+                                  (not (gethash n previous)) (or (equal n goal) (passable c n)))
+                         (setf (gethash n previous) c)
+                         (let ((link (list n)))
+                           (if tail (setf (cdr tail) link tail link) (setf queue link tail link))))))))
+        (if (not (gethash goal previous))
+            (list tx tz)
+            (let ((path (loop for c = goal then (gethash c previous)
+                              until (eq c :start) collect c)))
+              (center (or (nth (max 0 (- (length path) 3)) path) goal))))))))
 
 (defun chase-vector (game machine dx dz distance)
   "Unit direction for a machine closing on the runner: straight when the way is
@@ -860,7 +904,7 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
          (walk-machine game machine (* (machine-charge-x machine) speed dt)
                        (* (machine-charge-z machine) speed dt) 0 0.4))
        (let ((ddx (- (game-x game) (machine-x machine))) (ddz (- (game-z game) (machine-z machine))))
-         (cond ((and (< (+ (* ddx ddx) (* ddz ddz)) (* 0.75 0.75)) (< (game-feet game) 0.35))
+         (cond ((and (< (+ (* ddx ddx) (* ddz ddz)) (* 0.75 0.75)) (< (game-feet game) 0.5))
                 (setf (machine-mode machine) :recover (machine-mode-time machine) 0.8
                       (machine-attack-time machine) 2.0)
                 (effect game :lunge (machine-x machine) (machine-z machine))
@@ -891,7 +935,9 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
          ((<= (machine-attack-time machine) 0)
           (setf (machine-attack-time machine) 0.85)
           (effect game :lunge (machine-x machine) (machine-z machine))
-          (damage-player game 20 (machine-x machine) (machine-z machine))))))))
+          ;; A crawler cannot bite a runner up on a walkway.
+          (when (< (game-feet game) 0.7)
+            (damage-player game 20 (machine-x machine) (machine-z machine)))))))))
 
 (defun update-skitter (game machine dt dx dz distance)
   (when (< distance 4.4) (setf (game-intensity game) 2))
@@ -916,7 +962,8 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
          (setf (machine-attack-time machine) 1.1
                (machine-mode machine) :recover (machine-mode-time machine) 0.45)
          (effect game :lunge (machine-x machine) (machine-z machine))
-         (damage-player game 9 (machine-x machine) (machine-z machine)))))))
+         (when (< (game-feet game) 0.7)
+           (damage-player game 9 (machine-x machine) (machine-z machine))))))))
 
 (defun sentinel-can-see-p (game machine dx dz distance)
   (and (> distance 0.01) (< distance 12.5) (or (plusp (game-sector-index game)) (< (game-z game) -5.0))
@@ -1055,9 +1102,16 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
 (defun head-under-p (game)
   (> (game-flood game) (- (eye-height game) +drown-margin+)))
 
-(defun wading-factor (game)
+(defun water-depth (game)
+  "Depth of the surge water where the runner stands."
+  (max 0.0 (- (game-flood game) (game-feet game))))
+
+(defun wade-factor (depth)
   "Deep water drags at the legs: full pace below the shins, half at chest depth."
-  (- 1.0 (* 0.5 (min 1.0 (max 0.0 (/ (- (game-flood game) 0.15) 1.0))))))
+  (- 1.0 (* 0.5 (min 1.0 (max 0.0 (/ (- depth 0.15) 1.0))))))
+
+(defun wading-factor (game)
+  (wade-factor (water-depth game)))
 
 (defconstant +pump-recharge+ 40.0
   "Seconds before a sector's main control can run the pumps again.")
@@ -1116,7 +1170,7 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
   (if (< value target) (min target (+ value change)) (max target (- value change))))
 
 (defun standing-in-water-p (game)
-  (or (> (game-flood game) 0.04)
+  (or (> (water-depth game) 0.04)
       (and (> (game-water-level game) 0.3)
            (some (lambda (pool) (overlaps-p (game-x game) (game-z game) 0.0 pool))
                  (sector-water (current-sector game))))))
@@ -1125,17 +1179,24 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
   (setf (game-aim game) (approach-value (game-aim game) (if aim 1.0 0.0) (* dt 7.0))
         (game-stance game) (approach-value (game-stance game) (if crouch 1.0 1.45) (* dt 3.0))
         (game-sprinting game) (and sprint (plusp forward) (not (or crouch aim))
-                                   (< (game-flood game) 0.7)))
-  (when (and jump (not crouch) (zerop (game-feet game)))
-    (setf (game-rise-speed game) 4.4)
-    (emit game :jump))
-  (when (or (plusp (game-feet game)) (plusp (game-rise-speed game)))
-    (incf (game-feet game) (* dt (game-rise-speed game)))
-    (decf (game-rise-speed game) (* dt 15.0))
-    (when (<= (game-feet game) 0.0)
-      (setf (game-feet game) 0.0 (game-rise-speed game) 0.0
-            (game-shake game) (max (game-shake game) 0.08))
-      (emit game :land))))
+                                   (< (water-depth game) 0.7)))
+  (let ((ground (ground-height game (game-x game) (game-z game) (game-feet game))))
+    (when (and jump (not crouch) (<= (game-feet game) ground) (zerop (game-rise-speed game)))
+      (setf (game-rise-speed game) 4.4)
+      (emit game :jump))
+    (cond
+      ((or (> (game-feet game) ground) (plusp (game-rise-speed game)))
+       ;; Airborne: jumping, or walked off an edge.
+       (incf (game-feet game) (* dt (game-rise-speed game)))
+       (decf (game-rise-speed game) (* dt 15.0))
+       (when (<= (game-feet game) ground)
+         (let ((hard (< (game-rise-speed game) -3.0)))
+           (setf (game-feet game) ground (game-rise-speed game) 0.0
+                 (game-shake game) (max (game-shake game) (if hard 0.14 0.08)))
+           (emit game :land))))
+      (t
+       ;; Stepping up stairs keeps the runner on the surface.
+       (setf (game-feet game) ground (game-rise-speed game) 0.0)))))
 
 (defun update-world (game dt)
   "Advance water, gate, recovery and presentation timers."
@@ -1178,10 +1239,10 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
       (multiple-value-bind (x z)
           (move-actor game (game-x game) (game-z game)
                       (* speed (+ (* sine forward) (* cosine strafe)))
-                      (* speed (+ (* (- cosine) forward) (* sine strafe))) 0.25)
+                      (* speed (+ (* (- cosine) forward) (* sine strafe))) 0.25 (game-feet game))
         (setf (game-x game) x (game-z game) z)
         (let ((moved (sqrt (+ (expt (- x old-x) 2) (expt (- z old-z) 2)))))
-          (when (zerop (game-feet game))
+          (when (zerop (game-rise-speed game))
             (incf (game-bob game) (* moved 2.6))
             (incf (game-stride game) moved)
             (when (> (game-stride game) (if (game-sprinting game) 2.3 1.8))

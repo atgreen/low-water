@@ -295,9 +295,49 @@
   (assert (mission-playable-p 0))
   (format t "Campaign progress, difficulty and mission start checks passed.~%"))
 
+(defun check-platforms ()
+  ;; A test room: stairs climb east to a walkway; the gate leads on to the exit.
+  (let* ((sector (sector-from-map "TEST" "TEST" "TEST" "TEST"
+                                  '("#######"
+                                    "#  X  #"
+                                    "#     #"
+                                    "###G###"
+                                    "# P   #"
+                                    "#S1233#"
+                                    "#######")
+                                  '((1 5)) '((3 1))))
+         (*missions* (vector (make-mission :name "TEST" :sectors (vector sector)))))
+    (let ((game (make-game :machines nil)))
+      (destructuring-bind (x z) (sector-start sector)
+        (setf (game-x game) x (game-z game) z (game-yaw game) (/ pi 2)))
+      ;; Walk east up the stairs onto the walkway.
+      (dotimes (i 150) (step-game game (/ 1.0 60) 1 0 0 0 nil nil))
+      (assert (> (game-x game) 12.0))
+      (assert (< 1.1 (game-feet game) 1.3))
+      ;; A crawler on the floor below cannot bite a runner on the walkway.
+      (let ((crawler (make-machine :x (game-x game) :z (+ (game-z game) 1.6) :alert t)))
+        (setf (game-machines game) (list crawler) (game-gate-open game) t)
+        (dotimes (i 120) (step-game game (/ 1.0 60) 0 0 0 0 nil nil))
+        (assert (= 100 (game-health game))))
+      ;; Walking back west drops the runner off the end of the stairs to the floor.
+      (setf (game-machines game) nil (game-yaw game) (* 1.5 pi))
+      (dotimes (i 200) (step-game game (/ 1.0 60) 1 0 0 0 nil nil))
+      (assert (< (game-x game) 4.0))
+      (assert (zerop (game-feet game)))
+      ;; Raised ground keeps the runner's head out of the surge longer.
+      (setf (game-x game) 15.0 (game-feet game) 1.2 (game-flood game) 1.5)
+      (assert (not (head-under-p game)))
+      (assert (< (water-depth game) 0.4))
+      ;; The autopilot's path search climbs the stairs; a machine's does not.
+      (setf (game-x game) 3.0 (game-feet game) 0.0)
+      (let ((step (path-toward game 3.0 -15.0 15.0 -15.0 0.3 t)))
+        (assert (> (first step) 3.0)))))
+  (format t "Walkway, stair and climbing checks passed.~%"))
+
 (check-prototype)
 (check-finale)
 (check-surge-breakers)
 (check-combat)
 (check-flood)
 (check-campaign)
+(check-platforms)

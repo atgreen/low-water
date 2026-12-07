@@ -131,7 +131,7 @@ static const char *scene_fragment_source =
     "uniform float torch; uniform int viewModel;\n"
     "uniform vec3 fogColor, ambientSky, ambientGround;\n"
     "uniform vec4 lightPos[16]; uniform vec3 lightColor[16]; uniform int lightCount;\n"
-    "uniform vec3 albedos[32]; uniform int kinds[32];\n"
+    "uniform vec3 albedos[40]; uniform int kinds[40];\n"
     "float hash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }\n"
     "float noise(vec2 q) { vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f);\n"
     "  return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }\n"
@@ -332,7 +332,7 @@ static const char *hud_fragment_source =
 enum { K_FLOOR, K_CONCRETE, K_PAINT, K_HAZARD, K_STEEL, K_GRATE, K_WATER, K_EMISSIVE, K_PIPE };
 
 /* Material ids are shared with src/desktop.lisp (+material-...+ constants). */
-static const struct { float r, g, b; int kind; } materials[32] = {
+static const struct { float r, g, b; int kind; } materials[40] = {
     {.36f,.37f,.37f,K_FLOOR},    /* 0 floor */
     {.50f,.53f,.54f,K_CONCRETE}, /* 1 concrete, service lock */
     {.42f,.46f,.36f,K_PAINT},    /* 2 olive machinery */
@@ -365,6 +365,14 @@ static const struct { float r, g, b; int kind; } materials[32] = {
     {.10f,.25f,.27f,K_WATER},    /* 29 flood water */
     {.70f,.80f,1.0f,K_EMISSIVE}, /* 30 lightning */
     {.55f,.10f,.07f,K_PAINT},    /* 31 dark red */
+    {.36f,.45f,.40f,K_CONCRETE}, /* 32 concrete, tidal locks (algae-stained) */
+    {.30f,.52f,.44f,K_PIPE},     /* 33 verdigris bronze */
+    {.10f,.20f,.12f,K_PAINT},    /* 34 algae slime */
+    {.12f,.30f,.34f,K_PAINT},    /* 35 warden armour */
+    {.06f,.09f,.07f,K_PAINT},    /* 36 eel skin */
+    {.40f,1.0f,.85f,K_EMISSIVE}, /* 37 sea-green signal */
+    {.38f,.40f,.42f,K_CONCRETE}, /* 38 concrete, storm deck */
+    {.20f,.22f,.27f,K_PAINT},    /* 39 core panelling */
 };
 
 static int is_additive(int material) { return material >= 18 && material <= 21; }
@@ -527,16 +535,16 @@ static int setup_renderer(void) {
     su.right_v = glGetUniformLocation(scene_program, "rightAxisV");
 #undef U
     glUseProgram(scene_program);
-    float albedo[32][3];
-    int kind[32];
-    for (int i = 0; i < 32; ++i) {
+    float albedo[40][3];
+    int kind[40];
+    for (int i = 0; i < 40; ++i) {
         albedo[i][0] = materials[i].r;
         albedo[i][1] = materials[i].g;
         albedo[i][2] = materials[i].b;
         kind[i] = materials[i].kind;
     }
-    glUniform3fv(su.albedos, 32, &albedo[0][0]);
-    glUniform1iv(su.kinds, 32, kind);
+    glUniform3fv(su.albedos, 40, &albedo[0][0]);
+    glUniform1iv(su.kinds, 40, kind);
 
     glGenVertexArrays(1, &cube_vao);
     glBindVertexArray(cube_vao);
@@ -745,6 +753,9 @@ static const struct { float fog[3], sky[3], ground[3], density, tide; } themes[]
     {{0.034f,0.020f,0.014f}, {0.131f,0.094f,0.072f}, {0.052f,0.038f,0.032f}, .065f, 1.40f},
     {{0.016f,0.034f,0.026f}, {0.080f,0.131f,0.104f}, {0.041f,0.052f,0.043f}, .055f, 0.90f},
     {{0.010f,0.012f,0.018f}, {0.043f,0.049f,0.067f}, {0.017f,0.017f,0.023f}, .050f, 1.05f},
+    {{0.010f,0.032f,0.030f}, {0.060f,0.128f,0.120f}, {0.030f,0.048f,0.042f}, .062f, 1.60f}, /* 5 tidal locks */
+    {{0.030f,0.036f,0.046f}, {0.150f,0.165f,0.190f}, {0.050f,0.052f,0.058f}, .040f, 0.70f}, /* 6 storm deck */
+    {{0.020f,0.014f,0.030f}, {0.080f,0.070f,0.120f}, {0.030f,0.026f,0.040f}, .055f, 1.20f}, /* 7 control core */
 };
 static float cam[3], cam_right[3], cam_up[3], cam_look[3], cam_focal, cam_aspect;
 static int scene_theme;
@@ -760,7 +771,7 @@ void lw_begin(float x, float y, float z, float yaw, float pitch, float zoom, int
     cam_look[0] = sy * cp; cam_look[1] = sp; cam_look[2] = -cy * cp;
     cam_focal = 1.43f + zoom * .60f;
     cam_aspect = (float)width / (float)(height > 0 ? height : 1);
-    scene_theme = theme < 0 || theme > 4 ? 0 : theme;
+    scene_theme = theme < 0 || theme > 7 ? 0 : theme;
     frame_time = time;
     frame_flash = flash;
     scene_water = water_level;
@@ -784,7 +795,7 @@ void lw_light(float x, float y, float z, float radius, float r, float g, float b
 
 void lw_box(float x, float y, float z, float w, float h, float d, float yaw, int material,
             float glow) {
-    if (material < 0 || material >= 32) material = 0;
+    if (material < 0 || material >= 40) material = 0;
     Instance instance = {x, y, z, w, h, d, yaw, (float)material, glow};
     if (weapon_mode) {
         if (weapon_count < sizeof weapon / sizeof weapon[0]) weapon[weapon_count++] = instance;

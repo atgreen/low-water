@@ -64,7 +64,9 @@
                (cons (sector-gate sector) (sector-walls sector)))))
 
 (defun theme-lamp-color (theme)
-  (aref #((0.95 1.02 1.1) (1.05 1.45 1.55) (1.7 1.05 .62) (1.0 1.6 1.25)) theme))
+  (aref #((0.95 1.02 1.1) (1.05 1.45 1.55) (1.7 1.05 .62) (1.0 1.6 1.25)
+           (0.95 1.02 1.1) (0.85 1.55 1.3) (1.2 1.25 1.45) (1.25 0.9 1.65))
+        theme))
 
 (defun dress-wall-face (sector wall nx nz boxes lights top)
   "Add pilasters, plinths, pipes and lamps along one exposed face of WALL."
@@ -150,6 +152,17 @@
           (loop for (nx nz) in '((1 0) (-1 0) (0 1) (0 -1))
                 do (multiple-value-setq (boxes lights)
                      (dress-wall-face sector wall nx nz boxes lights top)))
+          (if (eql (world-box-material wall) +walkway-material+)
+          ;; Walkways and stairs: a poured slab with a grated top and hazard nosing.
+          (let ((x (world-box-x wall)) (z (world-box-z wall))
+                (w (world-box-width wall)) (d (world-box-depth wall)) (h (world-box-height wall)))
+            (push (list x (* h 0.5) z w h d +walkway-material+ 0.0) boxes)
+            (push (list x (+ h 0.01) z (* w 0.9) 0.02 (* d 0.9) +grate+ 0.0) boxes)
+            (dolist (side '((1 0) (-1 0) (0 1) (0 -1)))
+              (destructuring-bind (sx sz) side
+                (push (list (+ x (* sx (- (/ w 2) 0.06))) (+ h 0.012) (+ z (* sz (- (/ d 2) 0.06)))
+                            (if (zerop sx) w 0.1) 0.025 (if (zerop sz) d 0.1) +hazard+ 0.0)
+                      boxes))))
           ;; Machinery blocks become pump housings.
           (let ((x (world-box-x wall)) (z (world-box-z wall))
                 (w (world-box-width wall)) (d (world-box-depth wall)) (h (world-box-height wall)))
@@ -160,7 +173,7 @@
             (push (list x (* h 0.62) (- z (/ d 2) 0.005) (* w 0.6) 0.09 0.01 +hazard+ 0.0) boxes)
             (push (list (- x (* w 0.32)) (* h 0.82) (- z (/ d 2) 0.012) 0.08 0.08 0.02
                         +green-light+ 2.0)
-                  boxes))))
+                  boxes)))))
     ;; Ceiling lamps over the marked route.
     (dolist (point (sector-lamp-points sector))
       (destructuring-bind (x z) point

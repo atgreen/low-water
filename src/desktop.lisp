@@ -127,7 +127,7 @@
 
 (defun path-step (game tx tz)
   "Next waypoint for the runner toward TX TZ (autopilot)."
-  (path-toward game (game-x game) (game-z game) tx tz))
+  (path-toward game (game-x game) (game-z game) tx tz 0.3 t))
 
 (defun advance-smoke-route (game playback)
   (let* ((sector (current-sector game))
@@ -276,7 +276,7 @@
         (if title
             (title-camera time)
             (let* ((shake (expt (min 1.0 (game-shake game)) 2))
-                   (bob-k (if (zerop (game-feet game)) (- 1.0 (* 0.7 (game-aim game))) 0.0)))
+                   (bob-k (if (zerop (game-rise-speed game)) (- 1.0 (* 0.7 (game-aim game))) 0.0)))
               (values (+ (game-x game) (* 0.05 shake (sin (* time 53))))
                       (+ (eye-height game) (* bob-k 0.035 (abs (sin (game-bob game))))
                          (* 0.04 shake (sin (* time 61))))
