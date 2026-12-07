@@ -8,7 +8,11 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
 [ -f build/mingw-sysroot/usr/x86_64-w64-mingw32/sys-root/mingw/bin/SDL3.dll ] && exit 0
 mkdir -p build/mingw-rpms build/mingw-sysroot
-dnf --setopt="persistdir=$PWD/build/dnf/state" \
+# Leave dnf on the system trust store unless the caller names a CA bundle.
+set -- ${CURL_CA_BUNDLE:+--setopt="*.sslcacert=$CURL_CA_BUNDLE"}
+# --resolve skips dependencies the host already has installed, so the
+# toolchain packages are named rather than left to dependency resolution.
+dnf "$@" --setopt="persistdir=$PWD/build/dnf/state" \
     --setopt="system_cachedir=$PWD/build/dnf/system" \
     --setopt="cachedir=$PWD/build/dnf/cache" \
     --setopt="*.sslcacert=${CURL_CA_BUNDLE:-/etc/pki/tls/certs/ca-bundle.crt}" \
