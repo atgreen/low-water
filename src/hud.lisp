@@ -92,13 +92,16 @@
     (rect cx (+ cy gap) 1 8 color alpha)
     (rect cx (- cy gap 8) 1 8 color alpha)
     (when (plusp (game-hit-time game))
-      ;; Hit marker.
-      (let ((k (/ (game-hit-time game) 0.12)))
-        (loop for i from 6 to 12
-              do (rect (+ cx i) (+ cy i) 2 2 +white+ k)
-                 (rect (- cx i 1) (+ cy i) 2 2 +white+ k)
-                 (rect (+ cx i) (- cy i 1) 2 2 +white+ k)
-                 (rect (- cx i 1) (- cy i 1) 2 2 +white+ k))))))
+      ;; Hit marker; a weak-point hit draws a larger gold one.
+      (let* ((crit (plusp (game-crit-time game)))
+             (k (if crit (min 1.0 (/ (game-crit-time game) 0.12)) (/ (game-hit-time game) 0.12)))
+             (c (if crit +amber+ +white+))
+             (far (if crit 17 12)) (size (if crit 3 2)))
+        (loop for i from 6 to far
+              do (rect (+ cx i) (+ cy i) size size c k)
+                 (rect (- cx i 1) (+ cy i) size size c k)
+                 (rect (+ cx i) (- cy i 1) size size c k)
+                 (rect (- cx i 1) (- cy i 1) size size c k))))))
 
 (defun draw-direction-marker (game source-x source-z color alpha &optional (radius 90))
   "A chevron on a ring around the crosshair pointing toward a world position."
@@ -117,12 +120,12 @@
 (defun draw-threat-cues (game)
   ;; PRD: pair essential warnings with an accessible visual cue.
   (dolist (machine (game-machines game))
-    (when (and (plusp (machine-health machine)) (game-gate-open game))
+    (when (and (machine-active-p game machine) (game-gate-open game))
       (let ((distance (sqrt (+ (expt (- (machine-x machine) (game-x game)) 2)
                                (expt (- (machine-z machine) (game-z game)) 2)))))
-        (cond ((machine-charging machine)
+        (cond ((or (machine-charging machine) (eq (machine-mode machine) :windup))
                (draw-direction-marker game (machine-x machine) (machine-z machine) +red+ 0.95 70))
-              ((and (eq (machine-kind machine) :crawler) (< distance 8.0))
+              ((and (member (machine-kind machine) '(:crawler :skitter)) (< distance 8.0))
                (draw-direction-marker game (machine-x machine) (machine-z machine) +amber+
                                       (* 0.8 (- 1.0 (/ distance 8.0))) 80))))))
   (when (> (game-damage-time game) 0.0)
@@ -155,7 +158,9 @@
          (count (format nil "~2,'0D" rounds))
          (label (weapon-label weapon))
          (right (- *hud-width* 24)) (bottom (- *hud-height* 24))
-         (w (max (+ (text-width count big) (text-width (format nil "/~D" size) scale) (* 3 scale))
+         (reserve (unless (eq weapon :sidearm) (reserve-rounds game weapon)))
+         (tail (if reserve (format nil "/~D" reserve) "/--"))
+         (w (max (+ (text-width count big) (text-width tail scale) (* 3 scale))
                  (text-width label scale)))
          (empty (zerop rounds)))
     (panel (- right w 10) (- bottom (* 26 scale)) (+ w 20) (+ (* 26 scale) 10))
@@ -163,7 +168,7 @@
     (let ((x (- right w)))
       (text x (- bottom (* 14 scale)) big count (if empty +red+ +white+))
       (text (+ x (text-width count big) (* 2 scale)) (- bottom (* 7 scale)) scale
-            (format nil "/~D" size) +dim+))
+            tail (if (and reserve (zerop reserve)) +red+ +dim+)))
     ;; Round pips.
     (let ((pip (max 2 (floor scale 1))))
       (dotimes (i size)
@@ -176,7 +181,8 @@
         (rect x top bw (max 2 (floor scale 1)) '(.15 .18 .2) 0.8)
         (rect x top (round (* bw k)) (max 2 (floor scale 1)) +amber+ 0.95)))
     (when (and empty (zerop (game-reload-time game)))
-      (centered-text (+ (floor *hud-height* 2) (* 14 scale)) scale "R  RELOAD" +red+
+      (centered-text (+ (floor *hud-height* 2) (* 14 scale)) scale
+                     (if (and reserve (zerop reserve)) "NO RESERVE  -  PRESS 1" "R  RELOAD") +red+
                      (+ 0.55 (* 0.45 (sin (* 10 (game-time game)))))))))
 
 (defun draw-objective (game scale)
@@ -219,6 +225,9 @@
   (when (and (plusp (game-checkpoint-message-time game)) (> (game-sector-time game) 4.0))
     (centered-text (floor *hud-height* 5) scale "CHECKPOINT SAVED" +teal+
                    (min 1.0 (game-checkpoint-message-time game))))
+  (when (plusp (game-pickup-time game))
+    (centered-text (+ (floor *hud-height* 2) (* 30 scale)) scale (game-pickup-text game) +teal+
+                   (min 1.0 (* 2 (game-pickup-time game)))))
   (when (plusp (game-notice-time game))
     (centered-text (+ (floor *hud-height* 5) (* 26 scale)) scale (game-notice game) +amber+
                    (min 1.0 (game-notice-time game)))))

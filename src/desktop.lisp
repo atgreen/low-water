@@ -78,27 +78,41 @@
 
 (defun advance-smoke-encounter (game frame)
   ;; Exercise the same gameplay entry point as live input.
-  (let* ((target (when (<= 135 frame 217)
-                   (find-if (lambda (machine) (plusp (machine-health machine)))
-                            (game-machines game))))
-         (yaw (if target
-                  (atan (- (machine-x target) (game-x game))
-                        (- (game-z game) (machine-z target)))
-                  0.0)))
-    (step-game game (/ 1.0 60)
-               (if (or (<= 1 frame 59) (<= 61 frame 88) (<= 218 frame 315)) 1 0) 0
-               (/ (- yaw (game-yaw game)) 0.0025) 0
-               target (or (= frame 60) (= frame 316))
-               :weapon (when (= frame 125) :carbine))))
+  (let ((target (when (<= 135 frame 217)
+                  (find-if (lambda (machine) (machine-active-p game machine))
+                           (game-machines game)))))
+    (multiple-value-bind (yaw-delta pitch-delta)
+        (if target (smoke-aim game target) (values (- (game-yaw game)) (- (game-pitch game))))
+      (step-game game (/ 1.0 60)
+                 (if (or (<= 1 frame 59) (<= 61 frame 88) (<= 218 frame 315)) 1 0) 0
+                 (/ yaw-delta 0.0025) (/ pitch-delta -0.0025)
+                 target (or (= frame 60) (= frame 316))
+                 :weapon (when (= frame 125) :carbine)))))
 
 (defstruct route-playback
   (sector-index 0) gate-open points)
 
+(defun smoke-aim-height (machine)
+  (ecase (machine-kind machine) (:crawler 0.86) (:sentinel 1.6) (:skitter 0.3)))
+
+(defun smoke-aim (game target)
+  "Yaw and pitch deltas that put the crosshair on TARGET's weak point."
+  (let* ((dx (- (machine-x target) (game-x game)))
+         (dz (- (machine-z target) (game-z game)))
+         (distance (max 0.01 (sqrt (+ (* dx dx) (* dz dz)))))
+         (yaw (atan dx (- dz)))
+         (pitch (atan (- (smoke-aim-height target) (eye-height game)) distance)))
+    (values (- (mod (+ (- yaw (game-yaw game)) pi) (* 2 pi)) pi)
+            (- pitch (game-pitch game)))))
+
 (defun smoke-visible-target (game)
   (when (game-gate-open game)
-    (find-if
+    (first
+     (sort
+      (copy-list
+      (remove-if-not
      (lambda (machine)
-       (and (plusp (machine-health machine))
+       (and (machine-active-p game machine)
             (let* ((dx (- (machine-x machine) (game-x game)))
                    (dz (- (machine-z machine) (game-z game)))
                    (distance (sqrt (+ (* dx dx) (* dz dz)))))
@@ -107,7 +121,9 @@
                              (ray-box (game-x game) (eye-height game) (game-z game)
                                       (/ dx distance) 0.0 (/ dz distance) wall distance))
                            (obstacles game))))))
-     (game-machines game))))
+     (game-machines game)))
+      #'< :key (lambda (machine) (+ (expt (- (machine-x machine) (game-x game)) 2)
+                                    (expt (- (machine-z machine) (game-z game)) 2)))))))
 
 (defun advance-smoke-route (game playback)
   (let* ((sector (current-sector game))
@@ -136,10 +152,15 @@
                (ready (or (eq panel :breaker)
                           (and (null (rest (route-playback-points playback)))
                                (member panel '(:gate :evacuation))))))
+          (multiple-value-bind (yaw-delta pitch-delta)
+              (if target (smoke-aim game target) (values delta (- (game-pitch game))))
           (step-game game dt (if (or target ready) 0 (min 1.0 (/ distance (* 3.6 dt))))
-                     0 (/ delta 0.0025) 0 (and target (plusp (loaded-rounds game)))
+                     ;; Sidestep while fighting, as a player dodging pounces would.
+                     (if target (if (plusp (sin (* 2.2 (game-time game)))) 1 -1) 0)
+                     (/ yaw-delta 0.0025) (/ pitch-delta -0.0025)
+                     target
                      (and ready (not target))
-                     :reload (zerop (loaded-rounds game))))))))
+                     :reload (zerop (loaded-rounds game)))))))))
 
 ;;; ------------------------------------------------------------ main loop
 
@@ -222,7 +243,8 @@
                          (min 1.0 (+ (* 0.7 (game-damage-time game))
                                      (if low (* 0.35 (+ 1 (sin (* 6 time)))) 0.0)))))
              (lost (and (not title) (eq (game-status game) :lost))))
-        (lw-end-scene (float damage 1.0) (float (session-fade session) 1.0)
+        (lw-end-scene (float damage 1.0)
+                      (float (max (session-fade session) (if title 0.0 (transit-fade game))) 1.0)
                       (if title 0.85 1.0)
                       (if lost (float (min 0.85 (session-outcome-time session)) 1.0) 0.0)))
       (when (and check (zerop (lw-scene-ok)))
@@ -563,6 +585,7 @@
                           :water-level (if open 0.0 1.0) :gate-time (if open 5.0 0.0)
                           :machines (mapcar #'copy-machine (sector-machines sector))
                           :has-scatter (>= index +scatter-sector+)
+                          :scatter-reserve (if (>= index +scatter-sector+) 10 0)
                           :weapon (if (>= index +scatter-sector+) :scatter :carbine)
                           :sector-time 10.0)))
     (destructuring-bind (x z) (if (consp at) at (ecase at
@@ -608,6 +631,27 @@
         (let ((game (sector-game 2 :at '(30.0 -27.0) :yaw (* 0.9 pi))))
           (setf (game-weapon game) weapon)
           (shot (format nil "13-~(~A~)" weapon) game)))
+      ;; Hatches, new machines and salvage.
+      (shot "14-exit-hatch" (sector-game 1 :open t :at '(15.0 -7.5) :yaw pi))
+      (let ((game (sector-game 1 :open t :at '(15.0 -3.4) :yaw pi)))
+        (setf (game-transit game) 0.3)
+        (shot "15-transit" game))
+      (let ((game (sector-game 2 :at '(9.0 -30.6) :yaw 0.0)))
+        (setf (game-sector-time game) 0.3)
+        (shot "16-entry-hatch" game))
+      (shot "17-gate-pass" (sector-game 1 :open t :at '(15.0 -19.0) :yaw pi))
+      (let* ((game (sector-game 3 :open t :at '(18.0 -13.2) :yaw pi :pitch -0.12))
+             (machines (game-machines game)))
+        (loop for machine in machines
+              for (x z) in '((16.4 -8.4) (19.6 -8.8) (17.0 -10.2) (19.0 -6.4) (14.0 -5.0) (22.0 -5.0))
+              do (setf (machine-x machine) x (machine-z machine) z
+                       (machine-yaw machine) (atan (- 18.0 x) (- z -13.2))))
+        (setf (game-pickups game) '((:ammo 16.9 -11.4) (:repair 19.2 -11.6)))
+        (let ((crawler (find :crawler machines :key #'machine-kind)))
+          (when crawler
+            (setf (machine-x crawler) 18.2 (machine-z crawler) -9.6 (machine-mode crawler) :windup
+                  (machine-yaw crawler) (atan (- 18.0 18.2) (- -9.6 -13.2)))))
+        (shot "18-swarm" game))
       (let ((game (sector-game 3)))
         (setf (game-health game) 30 (game-damage-time game) 0.8
               (game-damage-x game) 20.0 (game-damage-z game) -22.0)

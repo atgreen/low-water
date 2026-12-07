@@ -82,7 +82,12 @@
              (cx (if along-x (+ wx offset) face-x))
              (cz (if along-x face-z (+ wz offset)))
              (probe-x (+ cx (* nx 0.45))) (probe-z (+ cz (* nz 0.45))))
-        (when (open-point-p sector probe-x probe-z)
+        (when (and (open-point-p sector probe-x probe-z)
+                   ;; Keep the hatches clear of pilasters and pipes.
+                   (notany (lambda (kind)
+                             (multiple-value-bind (hx hz) (sector-hatch sector kind)
+                               (< (+ (expt (- cx hx) 2) (expt (- cz hz) 2)) (expt 1.6 2))))
+                           '(:exit :entry)))
           (flet ((on-face (depth-out y w h d mat &optional (glow 0.0) (along 0.0))
                    (let ((x (+ cx (* nx depth-out) (if along-x along 0.0)))
                          (z (+ cz (* nz depth-out) (if along-x 0.0 along))))
@@ -223,6 +228,24 @@
   (dolist (effect (game-effects game))
     (destructuring-bind (kind &rest args) effect
       (case kind
+        (:crit (destructuring-bind (x y z dx dz) args
+                 (spray fx :spark 14 x y z :speed 4.0 :up 2.6 :dx (- dx) :dz (- dz) :span 0.35 :size 0.025)
+                 (add-flash fx x y z 3.5 2.4 1.5 .4 0.1)))
+        ((:windup :pounce) (destructuring-bind (x z) args
+                             (spray fx :spark 4 x 0.2 z :speed 1.2 :up 0.8 :span 0.25 :size 0.02)))
+        ((:skid :stagger) (destructuring-bind (x z) args
+                            (spray fx :spark 10 x 0.15 z :speed 2.5 :up 1.0 :span 0.35 :size 0.02)
+                            (spray fx :droplet 6 x 0.15 z :speed 1.2 :up 1.6 :span 0.4 :size 0.025
+                                                          :material +rain-glow+)))
+        (:emerge (destructuring-bind (x z) args
+                   (spray fx :droplet 22 x 0.2 z :speed 1.6 :up 3.6 :span 0.8 :size 0.03
+                                                 :material +rain-glow+)
+                   (add-flash fx x 0.5 z 3.0 1.6 0.8 0.2 0.25)))
+        (:pickup (destructuring-bind (x z kind) args
+                   (spray fx :spark 10 x 0.4 z :speed 1.5 :up 2.5 :span 0.4 :size 0.02)
+                   (if (eq kind :repair)
+                       (add-flash fx x 0.8 z 4.0 0.4 2.2 1.0 0.25)
+                       (add-flash fx x 0.8 z 4.0 2.2 1.4 0.3 0.25))))
         (:hit (destructuring-bind (x y z dx dz) args
                 (spray fx :spark 7 x y z :speed 3.0 :up 2.2 :dx (- dx) :dz (- dz) :span 0.3 :size 0.02)
                 (add-flash fx x y z 2.5 1.2 0.8 .35 0.08)))
@@ -232,11 +255,13 @@
                    (spray fx :debris 3 x y z :speed 1.2 :up 1.0 :span 0.6 :size 0.035
                                              :material +ceiling+)))
         (:explode (destructuring-bind (x z machine-kind) args
-                    (let ((y (if (eq machine-kind :sentinel) 1.5 0.7)))
+                    (let ((y (case machine-kind (:sentinel 1.5) (:skitter 0.3) (t 0.7))))
                       (spray fx :spark 28 x y z :speed 5.0 :up 4.5 :span 0.8 :size 0.03)
                       (spray fx :debris 14 x y z :speed 4.0 :up 4.5 :span 2.2 :size 0.12
-                                                 :material (if (eq machine-kind :sentinel)
-                                                               +enamel+ +red-paint+))
+                                                 :material (case machine-kind
+                                                             (:sentinel +enamel+)
+                                                             (:skitter +yellow-paint+)
+                                                             (t +red-paint+)))
                       (add-flash fx x y z 8.0 3.2 1.7 0.6 0.4))))
         (:muzzle (let* ((yaw (game-yaw game)) (pitch (game-pitch game))
                         (x (+ (game-x game) (* 0.6 (sin yaw)) (* 0.15 (cos yaw))))
@@ -380,7 +405,8 @@
         (box x (+ (world-box-y gate) lift (* (- i 1) 0.9)) z (* w 0.98) 0.14 (* d 0.65) +black-steel+)))
     ;; Frame posts and lintel beacon.
     (let ((post (if thin 0.18 0.3)))
-      (if (> w d)
+      ;; Every gate sits in a wall running along x, so the posts flank it in x.
+      (if (>= w d)
           (progn (box (- x (/ w 2)) (/ h 2) z post h (+ d 0.12) +black-steel+)
                  (box (+ x (/ w 2)) (/ h 2) z post h (+ d 0.12) +black-steel+))
           (progn (box x (/ h 2) (- z (/ d 2)) (+ w 0.12) h post +black-steel+)
@@ -414,19 +440,57 @@
              (box (+ x 0.18) 1.3 (- z 0.24) 0.12 0.12 0.05
                   (if reset +green-light+ +red-light+) 0.0 (if next pulse 1.6))
              (when next (push (list x 1.4 z 2.6 1.6 0.3 0.15) (car dynamic))))
-    (destructuring-bind (x z) (sector-exit sector)
-      (let* ((locked (finale-locked-p game))
-             (ready (and (game-gate-open game) (not locked)))
-             (material (cond (ready +green-light+) (locked +red-light+) (t +amber-light+)))
-             (glow (if ready pulse 1.2)))
-        (draw-console x z material glow :height 1.05)
-        (box x 1.9 z 0.12 1.6 0.12 +black-steel+)
-        (box x 2.75 z 0.3 0.22 0.3 material 0.0 (* 1.6 glow))
-        (push (list x 2.4 z (if ready 5.5 3.5)
+    (let* ((locked (finale-locked-p game))
+           (ready (and (game-gate-open game) (not locked)))
+           (material (cond (ready +green-light+) (locked +red-light+) (t +amber-light+)))
+           (glow (if ready pulse 1.2))
+           (transit (game-transit game))
+           (open (if transit (min 1.0 (/ transit 0.5)) 0.0)))
+      (multiple-value-bind (fx fz nx nz) (sector-hatch sector :exit)
+        (draw-hatch fx fz nx nz open material glow)
+        ;; The release console stands beside the hatch, clear of the doorway.
+        (let ((cx (+ fx (* nx 0.35) (* nz -1.6))) (cz (+ fz (* nz 0.35) (* nx 1.6))))
+          (draw-console cx cz material glow :height 1.05))
+        (push (list (+ fx (* nx 0.6)) 2.6 (+ fz (* nz 0.6)) (if ready 5.5 3.5)
                     (if (eq material +red-light+) 2.0 (if ready 0.35 1.6))
                     (if (eq material +red-light+) 0.15 (if ready 1.8 0.9))
                     (if ready 1.0 0.2))
-              (car dynamic))))))
+              (car dynamic))))
+    ;; The hatch the runner came through, sealing behind them.
+    (multiple-value-bind (fx fz nx nz) (sector-hatch sector :entry)
+      (let ((closing (if (plusp (game-sector-index game))
+                         (max 0.0 (- 1.0 (/ (game-sector-time game) 1.4)))
+                         0.0)))
+        (draw-hatch fx fz nx nz closing +red-light+ 1.2)))))
+
+(defun draw-hatch (fx fz nx nz open material glow)
+  "A pressure hatch set into the wall face at FX FZ, facing along NX NZ.
+OPEN runs from 0 (sealed) to 1 (leaf slid fully aside)."
+  (let* ((yaw (if (zerop nx) 0.0 (/ pi 2)))
+         (tx (- nz)) (tz nx)            ; along the wall
+         (w 1.5) (h 2.3))
+    (flet ((at (along out y width height depth material &optional (g 0.0))
+             (box (+ fx (* tx along) (* nx out)) y (+ fz (* tz along) (* nz out))
+                  width height depth material yaw g)))
+      ;; Dark passage behind the opening.
+      (at 0 0.025 (/ h 2) w h 0.03 +lightning+ 0.0)
+      ;; Guide strip running away down the dark passage.
+      (at 0 0.04 0.02 0.12 0.02 0.01 +green-light+ (* 1.5 open))
+      ;; Frame: posts, lintel, sill and hazard chevrons.
+      (at (- (/ w 2) -0.14) 0.08 (/ (+ h 0.2) 2) 0.28 (+ h 0.2) 0.16 +gunmetal+)
+      (at (+ (/ w -2) -0.14) 0.08 (/ (+ h 0.2) 2) 0.28 (+ h 0.2) 0.16 +gunmetal+)
+      (at 0 0.08 (+ h 0.12) (+ w 0.56) 0.24 0.16 +gunmetal+)
+      (at 0 0.1 (+ h 0.12) (* w 0.8) 0.08 0.17 +hazard+)
+      (at 0 0.06 0.03 (+ w 0.2) 0.06 0.12 +steel+)
+      ;; Status lamp over the door.
+      (at 0 0.18 (+ h 0.36) 0.3 0.12 0.08 material glow)
+      ;; Leaf: slides along the wall into the pocket.
+      (let ((slide (* (+ w 0.1) open)))
+        (when (< open 0.99)
+          (at slide 0.05 (/ h 2) w h 0.1 +steel+)
+          (at slide 0.105 (/ h 2) (* w 0.85) 0.12 0.02 +hazard+)
+          (at slide 0.105 (* h 0.78) (* w 0.3) 0.32 0.02 +black-steel+)
+          (at (+ slide (* w 0.32)) 0.11 (* h 0.48) 0.06 0.34 0.04 +gunmetal+))))))
 
 (defun rotate-offset (yaw dx dz)
   (values (- (* (cos yaw) dx) (* (sin yaw) dz))
@@ -440,7 +504,12 @@
          (phase (* 7.0 (machine-stride machine)))
          (sink (if alive 0.0 (min 0.42 (* 1.6 dead))))
          (bob (if alive (* 0.03 (sin (* 2 phase))) 0.0))
-         (body-y (- (+ 0.78 bob) sink))
+         (mode (and alive (machine-mode machine)))
+         ;; Crouch to wind up, flatten in the leap, sag while recovering.
+         (crouch (case mode
+                   (:windup (+ 0.18 (* 0.03 (sin (* time 60)))))
+                   (:pounce -0.12) (:recover 0.12) (t 0.0)))
+         (body-y (- (+ 0.78 bob) sink crouch))
          (hull (if alive +red-paint+ +wreck+)))
     (flet ((part (dx y dz w h d material &optional (g glow) (extra-yaw 0.0))
              (multiple-value-bind (ox oz) (rotate-offset yaw dx dz)
@@ -451,7 +520,10 @@
       (part 0 (+ body-y 0.05) -0.55 0.42 0.3 0.26 +gunmetal+)
       ;; Sensor bar.
       (part 0 (+ body-y 0.08) -0.69 0.32 0.06 0.03 (if alive +red-light+ +black-steel+)
-            (if alive (+ 3.0 (* 1.5 (sin (* time 9))) glow) 0.0))
+            (cond ((not alive) 0.0)
+                  ((eq mode :windup) (+ 9.0 (* 5.0 (sin (* time 40))) glow))
+                  ((eq mode :recover) (+ 0.6 glow))
+                  (t (+ 3.0 (* 1.5 (sin (* time 9))) glow))))
       ;; Mandibles.
       (part -0.14 (- body-y 0.12) -0.72 0.07 0.07 0.22 +steel+)
       (part 0.14 (- body-y 0.12) -0.72 0.07 0.07 0.22 +steel+)
@@ -469,6 +541,46 @@
                      (+ along (* 1.4 swing)) 0.08 (max 0.1 (- body-y sink -0.05)) 0.08
                      +black-steel+)
                (part (* side spread) (+ 0.03 lift) (+ along (* 1.4 swing)) 0.14 0.06 0.16 +rubber+)))))
+
+(defun draw-skitter (machine time)
+  (let* ((x (machine-x machine)) (z (machine-z machine)) (yaw (machine-yaw machine))
+         (alive (plusp (machine-health machine)))
+         (dead (machine-dead-time machine))
+         (glow (* 9.0 (machine-hit-time machine)))
+         (phase (* 11.0 (machine-stride machine)))
+         (body-y (if alive (+ 0.3 (* 0.025 (sin (* 2 phase)))) (max 0.08 (- 0.3 (* 2 dead))))))
+    (flet ((part (dx y dz w h d material &optional (g glow))
+             (multiple-value-bind (ox oz) (rotate-offset yaw dx dz)
+               (box (+ x ox) y (+ z oz) w h d material yaw g))))
+      ;; A low wedge of a hull with a single sensor eye.
+      (part 0 body-y 0 0.42 0.16 0.52 (if alive +yellow-paint+ +wreck+))
+      (part 0 (+ body-y 0.1) 0.06 0.3 0.06 0.34 +black-steel+)
+      (part 0 (+ body-y 0.02) -0.27 0.2 0.1 0.1 +gunmetal+)
+      (part 0 (+ body-y 0.03) -0.325 0.1 0.05 0.02 (if alive +orange-light+ +black-steel+)
+            (if alive (+ 4.0 (* 2.0 (sin (* time 14))) glow) 0.0))
+      ;; Four quick legs.
+      (loop for (side along offset) in '((-1 -0.16 0.0) (1 -0.16 3.14) (-1 0.18 3.14) (1 0.18 0.0))
+            for lift = (if alive (* 0.08 (max 0.0 (sin (+ phase offset)))) 0.0)
+            do (part (* side 0.3) (+ (* 0.5 body-y) lift) along 0.22 0.05 0.05 +black-steel+)
+               (part (* side 0.4) (* 0.5 (+ 0.02 lift body-y -0.05)) along 0.04
+                     (max 0.05 (- body-y 0.05)) 0.04 +gunmetal+)))))
+
+(defun draw-pickups (game time dynamic)
+  (dolist (pickup (game-pickups game))
+    (destructuring-bind (kind x z) pickup
+      (let* ((bob (+ 0.32 (* 0.06 (sin (+ (* 3 time) x z)))))
+             (spin (* 1.4 time))
+             (pulse (+ 2.0 (* 1.2 (sin (* 5 time))))))
+        (ecase kind
+          (:ammo
+           (box x bob z 0.34 0.2 0.22 +olive+ spin)
+           (box x (+ bob 0.11) z 0.3 0.03 0.18 +amber-light+ spin pulse)
+           (push (list x 0.6 z 2.2 (* 0.5 pulse) (* 0.3 pulse) (* 0.06 pulse)) (car dynamic)))
+          (:repair
+           (box x bob z 0.26 0.3 0.26 +enamel+ spin)
+           (box x bob z 0.28 0.07 0.1 +green-light+ spin pulse)
+           (box x bob z 0.1 0.07 0.28 +green-light+ spin pulse)
+           (push (list x 0.6 z 2.2 (* 0.1 pulse) (* 0.55 pulse) (* 0.25 pulse)) (car dynamic))))))))
 
 (defun draw-sentinel (machine time game)
   (let* ((x (machine-x machine)) (z (machine-z machine)) (yaw (machine-yaw machine))
@@ -553,12 +665,15 @@
     (draw-gate game sector time dynamic)
     (draw-controls game sector time dynamic)
     (draw-water game sector)
+    (draw-pickups game time dynamic)
     (dolist (machine (game-machines game))
-      (if (eq (machine-kind machine) :sentinel)
-          (draw-sentinel machine time game)
-          (draw-crawler machine time))
-      (when (plusp (machine-health machine))
-        (let ((charging (machine-charging machine)))
+      (when (or (machine-active-p game machine) (not (plusp (machine-health machine))))
+        (ecase (machine-kind machine)
+          (:sentinel (draw-sentinel machine time game))
+          (:crawler (draw-crawler machine time))
+          (:skitter (draw-skitter machine time))))
+      (when (and (machine-active-p game machine) (not (eq (machine-kind machine) :skitter)))
+        (let ((charging (or (machine-charging machine) (eq (machine-mode machine) :windup))))
           (push (list (machine-x machine) (if (eq (machine-kind machine) :sentinel) 1.6 0.9)
                       (machine-z machine) (if charging 4.0 2.2)
                       (if charging 2.6 (if (eq (machine-kind machine) :sentinel) 0.2 1.1))

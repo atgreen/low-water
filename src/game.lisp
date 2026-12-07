@@ -9,7 +9,13 @@
   (attack-time 0.0) (warning-time 0.0) charging
   ;; Presentation state: facing, hit flash, time since destruction, gait.
   (yaw 0.0) (hit-time 0.0) (dead-time 0.0) (stride 0.0) (step-time 0.0)
-  (charge-x 0.0) (charge-z 0.0))
+  (charge-x 0.0) (charge-z 0.0)
+  ;; Behaviour: MODE is NIL, :WINDUP, :POUNCE or :RECOVER. DELAY keeps an ambusher
+  ;; dormant until the gate has been open that long. PHASE desynchronises weaving.
+  (mode nil) (mode-time 0.0) (delay 0.0) (phase 0.0) (emerged nil) (alert nil))
+
+(defun machine-height (machine)
+  (ecase (machine-kind machine) (:crawler 1.25) (:sentinel 2.0) (:skitter 0.56)))
 
 (defun intake-machines ()
   (list (make-machine)
@@ -51,8 +57,15 @@
                                                         :depth 3.0 :material 3)))
                        (#\B (push (make-world-box :x x :y 0.60 :z z :width 1.9 :height 1.2
                                                    :depth 1.6 :material 2) walls))
-                       (#\~ (push (make-world-box :x x :y 0.01 :z z :width 3.0 :height 0.02
-                                                   :depth 3.0 :material 6) water))
+                       ((#\~ #\w)
+                        (push (make-world-box :x x :y 0.01 :z z :width 3.0 :height 0.02
+                                              :depth 3.0 :material 6) water)
+                        (when (char= tile #\w)
+                          ;; A skitter waiting in the pool until the bed drains.
+                          (push (make-machine :kind :skitter :x x :z z :health 1
+                                              :delay (+ 2.5 (* 0.35 (mod (+ row column) 4)))
+                                              :phase (* 1.7 (+ row column)))
+                                machines)))
                        (#\+
                         (push (make-world-box :x x :y 0.029 :z z :width 0.26 :height 0.02
                                               :depth 0.63 :material 7) markers)
@@ -65,7 +78,15 @@
                        (#\X (setf exit point))
                        (#\K (push point breakers))
                        (#\r (push (make-machine :x x :z z :health 4) reserves))
-                       (#\c (push (make-machine :x x :z z) machines))
+                       (#\q (push (make-machine :kind :skitter :x x :z z :health 1
+                                                 :phase (* 1.3 (+ row column)))
+                                   reserves))
+                       (#\c (push (make-machine :x x :z z :phase (* 0.9 (+ row column))) machines))
+                       (#\a (push (make-machine :x x :z z :delay 3.0 :phase (* 0.9 (+ row column)))
+                                   machines))
+                       (#\d (push (make-machine :kind :skitter :x x :z z :health 1
+                                                 :phase (* 1.3 (+ row column)))
+                                   machines))
                        (#\s (push (make-machine :kind :sentinel :x x :z z :health 5
                                                  :attack-time 0.4) machines)))))
     (assert (and start panel gate exit))
@@ -109,7 +130,7 @@
     '("###########"
       "#    X    #"
       "# c BBB s #"
-      "#  ~ + ~  #"
+      "#  w + w  #"
       "# ~ B B ~ #"
       "#####G#####"
       "# P  +    #"
@@ -121,11 +142,11 @@
    (sector-from-map
     "SCREEN RACKS" "REACH THE SCREEN HOIST" "CROSS THE SCREEN RACKS" "LIFT THE SCREEN"
     '("###############"
-      "#           X #"
-      "#      s   +  #"
+      "#  a        X #"
+      "#   d  s   +  #"
       "##########  + #"
       "#  c   ~ +  + #"
-      "#  + B   ~  B #"
+      "#  + B   w  B #"
       "###G###########"
       "#  +      P   #"
       "#  +   #  +   #"
@@ -137,10 +158,10 @@
    (sector-from-map
     "SURGE GALLERY" "REACH THE SURGE ISOLATOR" "REACH THE CONTROL LOCK" "ISOLATE THE SURGE"
     '("#############"
-      "#     X     #"
+      "#  d  X  d  #"
       "# s   +  c  #"
       "# BB  +  BB #"
-      "# ~ ~ + ~ ~ #"
+      "# w ~ + ~ w #"
       "######G######"
       "#     +  P  #"
       "# BBB    +  #"
@@ -154,7 +175,7 @@
       "# X           #"
       "# +   s   c   #"
       "# + B   B   + #"
-      "# +         + #"
+      "# +  d   d  + #"
       "# ######### c #"
       "############G##"
       "# P         + #"
@@ -167,8 +188,8 @@
    (sector-from-map
     "EVACUATION CONTROL" "POWER THE EVACUATION RELAY" "CLEAR THE CONTROL DECK" "POWER RELAY"
     '("#############"
-      "#  r  X  r  #"
-      "# s ~ + ~ s #"
+      "#  r qXq r  #"
+      "# s w + w s #"
       "# B B + B B #"
       "# c   +   c #"
       "######G######"
@@ -194,7 +215,13 @@
   effects (time 0.0) (water-level 1.0) (gate-time 0.0) (shake 0.0)
   (damage-time 0.0) (damage-x 0.0) (damage-z 0.0) (calm-time 0.0)
   (stride 0.0) (bob 0.0) (notice nil) (notice-time 0.0) (sector-time 0.0)
-  (random (sb-ext:seed-random-state 4242)))
+  (random (sb-ext:seed-random-state 4242))
+  ;; Reserve ammunition (the sidearm never runs dry), salvage on the floor as
+  ;; (kind x z) lists, and weak-point feedback.
+  (carbine-reserve 36) (scatter-reserve 0) pickups
+  (crit-time 0.0) (crits 0) (pickup-text nil) (pickup-time 0.0)
+  ;; Seconds since the runner started through the exit hatch, or NIL.
+  (transit nil))
 
 (defun eye-height (game)
   (+ (game-feet game) (game-stance game)))
@@ -272,13 +299,68 @@
                 (game-burst-left game) 0 (game-flash-time game) 0.0 (game-hit-time game) 0.0
                 (game-water-level game) 1.0 (game-gate-time game) 0.0
                 (game-damage-time game) 0.0 (game-sector-time game) 0.0
+                (game-pickups game) nil
                 (game-health game) (max 66 (game-health game)))
           (when (and (= (game-sector-index game) +scatter-sector+) (not (game-has-scatter game)))
             (setf (game-has-scatter game) t
+                  (game-scatter-reserve game) 10
                   (game-notice game) "SCATTERGUN RECOVERED  -  PRESS 3"
                   (game-notice-time game) 5.0))
           (set-checkpoint game)
           (emit game :gate)))))
+
+(defvar *hatch-cache* (make-hash-table :test 'equal))
+
+(defun sector-hatch (sector kind)
+  "The wall face behind the sector's exit (KIND :EXIT) or start (:ENTRY): returns
+the face point and the unit normal pointing back into the room."
+  (values-list
+   (or (gethash (cons sector kind) *hatch-cache*)
+       (setf (gethash (cons sector kind) *hatch-cache*)
+             (destructuring-bind (x z) (if (eq kind :exit) (sector-exit sector) (sector-start sector))
+               (let ((walls (remove-if (lambda (wall) (< (world-box-height wall) 2.0))
+                                       (sector-walls sector)))
+                     best)
+                 (loop for (dx dz) in '((0 1) (0 -1) (1 0) (-1 0))
+                       do (loop for d from 0.02 to 4.0 by 0.02
+                                when (some (lambda (wall) (overlaps-p (+ x (* dx d)) (+ z (* dz d)) 0.0 wall))
+                                           walls)
+                                  do (when (or (null best) (< d (first best)))
+                                       (setf best (list d dx dz)))
+                                     (return)))
+                 (destructuring-bind (d dx dz) best
+                   (list (+ x (* dx d)) (+ z (* dz d)) (float (- dx) 1.0) (float (- dz) 1.0)))))))))
+
+(defconstant +transit-time+ 1.6
+  "Seconds from opening the exit hatch to arriving in the next sector.")
+
+(defun update-transit (game dt)
+  "Walk the runner through the open exit hatch, then into the next sector."
+  (let ((time (incf (game-transit game) dt)))
+    (multiple-value-bind (fx fz nx nz) (sector-hatch (current-sector game) :exit)
+      (let ((yaw (float (atan (- nx) nz) 1.0))
+            (k (min 1.0 (* dt 4.0))))
+        (setf (game-yaw game) (+ (game-yaw game)
+                                 (* k (- (mod (+ (- yaw (game-yaw game)) pi) (* 2 pi)) pi)))
+              (game-pitch game) (* (game-pitch game) (- 1.0 k))
+              (game-aim game) 0.0 (game-sprinting game) nil)
+        (when (> time 0.45)
+          ;; Through the doorway as the leaf clears.
+          (let ((tx (- fx (* nx 0.15))) (tz (- fz (* nz 0.15)))
+                (step (min 1.0 (* dt 2.6))))
+            (incf (game-x game) (* step (- tx (game-x game))))
+            (incf (game-z game) (* step (- tz (game-z game))))
+            (incf (game-bob game) (* dt 5.0))))))
+    (when (>= time +transit-time+)
+      (setf (game-transit game) nil)
+      (advance-sector game))))
+
+(defun transit-fade (game)
+  "Screen fade for the hatch transition: out through the door, in on arrival."
+  (max (if (game-transit game) (min 1.0 (max 0.0 (/ (- (game-transit game) 0.7) 0.8))) 0.0)
+       (if (and (plusp (game-sector-index game)) (< (game-sector-time game) 0.7))
+           (- 1.0 (/ (game-sector-time game) 0.7))
+           0.0)))
 
 (defun overlaps-p (x z radius block)
   (and (< (abs (- x (world-box-x block))) (+ radius (/ (world-box-width block) 2)))
@@ -311,13 +393,30 @@
         near))))
 
 (defun machine-block (machine)
+  (let ((height (machine-height machine)))
+    (multiple-value-bind (width depth)
+        (ecase (machine-kind machine) (:crawler (values 0.85 0.85)) (:sentinel (values 0.72 0.64))
+                                      (:skitter (values 0.6 0.6)))
+      (make-world-box :x (machine-x machine) :y (* 0.5 height) :z (machine-z machine)
+                      :width width :height height :depth depth :material 4))))
+
+(defun machine-active-p (game machine)
+  "Alive, and not still lying dormant waiting for its ambush."
+  (and (plusp (machine-health machine))
+       (or (zerop (machine-delay machine))
+           (and (game-gate-open game) (>= (game-gate-time game) (machine-delay machine))))))
+
+(defun weak-point-p (machine x y z)
+  "Does a round striking MACHINE at X Y Z land on its weak point? The crawler's
+sensor bar faces its prey; the sentinel's whole optic head is exposed."
   (ecase (machine-kind machine)
+    (:sentinel (> y 1.3))
+    (:skitter nil)
     (:crawler
-     (make-world-box :x (machine-x machine) :y 0.8 :z (machine-z machine)
-                     :width 0.85 :height 1.6 :depth 0.85 :material 4))
-    (:sentinel
-     (make-world-box :x (machine-x machine) :y 1.0 :z (machine-z machine)
-                     :width 0.72 :height 2.0 :depth 0.64 :material 8))))
+     (let* ((yaw (machine-yaw machine))
+            (sx (+ (machine-x machine) (* 0.55 (sin yaw))))
+            (sz (- (machine-z machine) (* 0.55 (cos yaw)))))
+       (< (+ (expt (- x sx) 2) (expt (- y 0.86) 2) (expt (- z sz) 2)) (* 0.42 0.42))))))
 
 (defun magazine-size (weapon)
   (ecase weapon (:sidearm 8) (:carbine 18) (:scatter 5)))
@@ -337,15 +436,27 @@
 (defun reload-duration (weapon)
   (ecase weapon (:sidearm 0.7) (:carbine 1.0) (:scatter 1.45)))
 
+(defun drop-salvage (game machine)
+  "Destroyed machines shed salvage: ammunition packs and repair cells."
+  (let* ((roll (random 1.0 (game-random game)))
+         (kind (ecase (machine-kind machine)
+                 (:sentinel (if (< roll 0.5) :repair :ammo))
+                 (:crawler (if (< roll 0.3) :repair :ammo))
+                 (:skitter (cond ((< roll 0.25) :repair) ((< roll 0.6) :ammo))))))
+    (when kind
+      (push (list kind (machine-x machine) (machine-z machine)) (game-pickups game)))))
+
 (defun destroy-machine (game machine)
   (setf (machine-health machine) 0 (machine-dead-time machine) 0.0
-        (machine-charging machine) nil
-        (game-shake game) (max (game-shake game) 0.35))
+        (machine-charging machine) nil (machine-mode machine) nil
+        (game-shake game) (max (game-shake game) (if (eq (machine-kind machine) :skitter) 0.15 0.35)))
   (emit game :machine-death (machine-x machine) (machine-z machine))
-  (effect game :explode (machine-x machine) (machine-z machine) (machine-kind machine)))
+  (effect game :explode (machine-x machine) (machine-z machine) (machine-kind machine))
+  (drop-salvage game machine))
 
 (defun trace-shot (game yaw pitch)
-  "Fire one ray from the eye. Returns the machine hit, if any."
+  "Fire one ray from the eye. Returns the machine hit, if any, and whether the
+round found its weak point."
   (let* ((dx (* (sin yaw) (cos pitch)))
          (dy (sin pitch))
          (dz (- (* (cos yaw) (cos pitch))))
@@ -359,29 +470,40 @@
       (cond ((< dy -1e-3) (let ((hit (/ (- y) dy))) (when (< hit closest) (setf closest hit wall-hit t))))
             ((> dy 1e-3) (let ((hit (/ (- 3.2 y) dy))) (when (< hit closest) (setf closest hit wall-hit t))))))
     (dolist (machine (game-machines game))
-      (when (plusp (machine-health machine))
+      (when (machine-active-p game machine)
         (let ((hit (ray-box x y z dx dy dz (machine-block machine) closest)))
           (when (and hit (< hit closest))
             (setf closest hit target machine)))))
-    (let ((hx (+ x (* dx closest))) (hy (+ y (* dy closest))) (hz (+ z (* dz closest))))
+    (let* ((hx (+ x (* dx closest))) (hy (+ y (* dy closest))) (hz (+ z (* dz closest)))
+           (crit (and target (weak-point-p target hx hy hz))))
       (cond (target
-             (effect game :hit hx hy hz dx dz))
+             (effect game (if crit :crit :hit) hx hy hz dx dz))
             (wall-hit
              (effect game :impact hx hy hz dx dz)
-             (emit game :impact hx hz))))
-    target))
+             (emit game :impact hx hz)))
+      (values target crit))))
 
-(defun damage-machine (game machine amount)
+(defun damage-machine (game machine amount &optional crit)
   (when (plusp (machine-health machine))
     (setf (machine-health machine) (max 0 (- (machine-health machine) amount))
           (machine-hit-time machine) 0.1
           (game-hit-time game) 0.12)
+    (setf (machine-alert machine) t)
     (emit game :hit (machine-x machine) (machine-z machine))
-    (if (zerop (machine-health machine))
-        (destroy-machine game machine)
-        (when (eq (machine-kind machine) :crawler)
-          ;; Rounds stagger a crawler briefly.
-          (setf (machine-attack-time machine) (max (machine-attack-time machine) 0.25))))))
+    (when crit
+      (setf (game-crit-time game) 0.2)
+      (incf (game-crits game))
+      (emit game :crit (machine-x machine) (machine-z machine)))
+    (cond ((zerop (machine-health machine))
+           (destroy-machine game machine))
+          ((and crit (member (machine-mode machine) '(:windup :pounce)))
+           ;; A round through the sensor breaks a crawler's pounce.
+           (setf (machine-mode machine) :recover (machine-mode-time machine) 0.9
+                 (machine-attack-time machine) 1.6)
+           (effect game :stagger (machine-x machine) (machine-z machine)))
+          ((member (machine-kind machine) '(:crawler :skitter))
+           ;; Rounds stagger crawlers and skitters briefly.
+           (setf (machine-attack-time machine) (max (machine-attack-time machine) 0.25))))))
 
 (defun fire-shot (game)
   (let ((weapon (game-weapon game)))
@@ -390,22 +512,73 @@
     (incf (game-shake game) (ecase weapon (:sidearm 0.06) (:carbine 0.05) (:scatter 0.22)))
     (flet ((jitter (spread) (* spread (- (random 2.0 (game-random game)) 1.0))))
       (if (eq weapon :scatter)
-          (let ((tally nil)
+          (let ((tally nil) (crits nil)
                 (spread (- 0.075 (* 0.025 (game-aim game)))))
             (dotimes (pellet 7)
-              (let ((target (trace-shot game (+ (game-yaw game) (jitter spread))
-                                        (+ (game-pitch game) (jitter (* 0.7 spread))))))
-                (when target (push target tally))))
+              (multiple-value-bind (target crit)
+                  (trace-shot game (+ (game-yaw game) (jitter spread))
+                              (+ (game-pitch game) (jitter (* 0.7 spread))))
+                (when target
+                  (push target tally)
+                  (when crit (push target crits)))))
             (dolist (machine (remove-duplicates tally))
-              (damage-machine game machine (count machine tally))))
-          (let* ((spread (if (eq weapon :carbine) (* 0.008 (- 1.0 (game-aim game))) 0.0))
-                 (target (trace-shot game (+ (game-yaw game) (jitter spread))
-                                     (+ (game-pitch game) (jitter spread)))))
-            (when target (damage-machine game target 1)))))))
+              (damage-machine game machine (+ (count machine tally) (count machine crits))
+                              (member machine crits))))
+          (let ((spread (if (eq weapon :carbine) (* 0.008 (- 1.0 (game-aim game))) 0.0)))
+            (multiple-value-bind (target crit)
+                (trace-shot game (+ (game-yaw game) (jitter spread))
+                            (+ (game-pitch game) (jitter spread)))
+              (when target (damage-machine game target (if crit 2 1) crit))))))))
+
+(defun reserve-rounds (game weapon)
+  (ecase weapon
+    (:sidearm most-positive-fixnum)
+    (:carbine (game-carbine-reserve game))
+    (:scatter (game-scatter-reserve game))))
+
+(defun draw-reserve (game weapon rounds)
+  (ecase weapon
+    (:sidearm)
+    (:carbine (decf (game-carbine-reserve game) rounds))
+    (:scatter (decf (game-scatter-reserve game) rounds))))
+
+(defun start-reload (game)
+  (setf (game-burst-left game) 0
+        (game-reload-time game) (reload-duration (game-weapon game)))
+  (emit game :reload))
+
+(defun collect-pickups (game)
+  (let ((carbine-cap 90) (scatter-cap 25))
+    (setf (game-pickups game)
+          (delete-if
+           (lambda (pickup)
+             (destructuring-bind (kind x z) pickup
+               (when (and (< (+ (expt (- (game-x game) x) 2) (expt (- (game-z game) z) 2)) 1.0)
+                          (or (eq kind :ammo) (< (game-health game) 100)))
+                 (ecase kind
+                   (:ammo
+                    (let ((carbine (min 12 (- carbine-cap (game-carbine-reserve game))))
+                          (scatter (if (game-has-scatter game)
+                                       (min 4 (- scatter-cap (game-scatter-reserve game))) 0)))
+                      (incf (game-carbine-reserve game) (max 0 carbine))
+                      (incf (game-scatter-reserve game) (max 0 scatter))
+                      (setf (game-pickup-text game)
+                            (if (plusp scatter)
+                                (format nil "+~D CARBINE  +~D SHELLS" (max 0 carbine) scatter)
+                                (format nil "+~D CARBINE" (max 0 carbine))))))
+                   (:repair
+                    (setf (game-health game) (min 100 (+ (game-health game) 30))
+                          (game-pickup-text game) "+30 HULL")))
+                 (setf (game-pickup-time game) 1.6)
+                 (emit game :pickup x z)
+                 (effect game :pickup x z kind)
+                 t)))
+           (game-pickups game)))))
 
 (defun update-weapon (game dt fire weapon reload)
   (setf (game-flash-time game) (max 0.0 (- (game-flash-time game) dt))
         (game-hit-time game) (max 0.0 (- (game-hit-time game) dt))
+        (game-crit-time game) (max 0.0 (- (game-crit-time game) dt))
         (game-shot-time game) (max 0.0 (- (game-shot-time game) dt)))
   (when (and (eq weapon :scatter) (not (game-has-scatter game)))
     (setf weapon nil))
@@ -416,19 +589,29 @@
   (when (plusp (game-reload-time game))
     (setf (game-reload-time game) (max 0.0 (- (game-reload-time game) dt)))
     (when (zerop (game-reload-time game))
-      (setf (loaded-rounds game) (magazine-size (game-weapon game)))))
+      (let* ((weapon (game-weapon game))
+             (rounds (min (- (magazine-size weapon) (loaded-rounds game))
+                          (reserve-rounds game weapon))))
+        (draw-reserve game weapon rounds)
+        (incf (loaded-rounds game) rounds))))
   (cond
     ((and reload (zerop (game-reload-time game))
-          (< (loaded-rounds game) (magazine-size (game-weapon game))))
-     (setf (game-burst-left game) 0
-           (game-reload-time game) (reload-duration (game-weapon game)))
-     (emit game :reload))
+          (< (loaded-rounds game) (magazine-size (game-weapon game)))
+          (plusp (reserve-rounds game (game-weapon game))))
+     (start-reload game))
     ((and (zerop (game-reload-time game)) (zerop (game-shot-time game))
           (or fire (plusp (game-burst-left game))))
      (if (zerop (loaded-rounds game))
          (progn
            (setf (game-shot-time game) 0.3 (game-burst-left game) 0)
-           (emit game :dry-fire))
+           (emit game :dry-fire)
+           (cond ((plusp (reserve-rounds game (game-weapon game)))
+                  (start-reload game))
+                 (t
+                  ;; Out of reserve: fall back to the sidearm.
+                  (setf (game-weapon game) :sidearm (game-shot-time game) 0.25)
+                  (emit game :switch)
+                  (when (zerop (game-sidearm-rounds game)) (start-reload game)))))
          (let ((carbine (eq (game-weapon game) :carbine)))
            (when carbine
              (when (zerop (game-burst-left game))
@@ -460,43 +643,126 @@
 (defun face-toward (machine dx dz)
   (setf (machine-yaw machine) (atan dx (- dz))))
 
+(defun clear-line-p (game x y z distance dx dz)
+  "Is there an unobstructed line from X Y Z to the runner's eye?"
+  (notany (lambda (wall)
+            (ray-box x y z (/ dx distance) (/ (- (eye-height game) y) distance)
+                     (/ dz distance) wall distance))
+          (obstacles game)))
+
+(defun walk-machine (game machine dx dz speed radius &optional (step-sound :crawler-step) (step 0.22))
+  (multiple-value-bind (x z)
+      (move-actor game (machine-x machine) (machine-z machine) dx dz radius)
+    (let ((moved (+ (abs (- x (machine-x machine))) (abs (- z (machine-z machine))))))
+      (incf (machine-stride machine) moved)
+      (setf (machine-x machine) x (machine-z machine) z)
+      (when (and (plusp speed) (> moved 0.001) (<= (decf (machine-step-time machine) (/ moved speed)) 0))
+        (setf (machine-step-time machine) step)
+        (emit game step-sound x z))
+      moved)))
+
+(defun weave (game machine amount)
+  "A sideways drift so machines spread out and flank rather than queue."
+  (* amount (sin (+ (* 1.3 (game-time game)) (machine-phase machine)))))
+
 (defun update-crawler (game machine dt dx dz distance)
   (when (< distance 4.4) (setf (game-intensity game) 2))
   (when (and (< distance 8.0) (<= (machine-warning-time machine) 0)
              (not (event-p game :sentinel-warning)))
     (emit-warning game machine :warning)
-    (setf (machine-warning-time machine) 1.35))
-  (when (< distance 6.0)
-    (face-toward machine dx dz)
-    (if (> distance 0.95)
-        (when (<= (machine-attack-time machine) 0.6)
-          (multiple-value-bind (x z)
-              (move-actor game (machine-x machine) (machine-z machine)
-                          (* (/ dx distance) dt 1.25) (* (/ dz distance) dt 1.25) 0.4)
-            (incf (machine-stride machine)
-                  (+ (abs (- x (machine-x machine))) (abs (- z (machine-z machine)))))
-            (setf (machine-x machine) x (machine-z machine) z)
-            (when (<= (decf (machine-step-time machine) dt) 0)
-              (setf (machine-step-time machine) 0.22)
-              (emit game :crawler-step x z))))
-        (when (<= (machine-attack-time machine) 0)
+    (setf (machine-warning-time machine) 6.0))
+  (when (< distance 7.0) (setf (machine-alert machine) t))
+  (when (machine-alert machine)
+    (decf (machine-mode-time machine) dt)
+    (ecase (machine-mode machine)
+      (:windup
+       ;; Crouch and track; the leap locks on a moment before it fires.
+       (face-toward machine dx dz)
+       (when (> (machine-mode-time machine) 0.25)
+         (setf (machine-charge-x machine) (game-x game) (machine-charge-z machine) (game-z game)))
+       (when (<= (machine-mode-time machine) 0)
+         (let* ((tx (- (machine-charge-x machine) (machine-x machine)))
+                (tz (- (machine-charge-z machine) (machine-z machine)))
+                (reach (max 0.01 (sqrt (+ (* tx tx) (* tz tz))))))
+           ;; Overshoot the locked point so a runner who stands still is caught.
+           (setf (machine-mode machine) :pounce (machine-mode-time machine) 0.42
+                 (machine-charge-x machine) (/ tx reach) (machine-charge-z machine) (/ tz reach)))
+         (emit game :pounce (machine-x machine) (machine-z machine))
+         (effect game :pounce (machine-x machine) (machine-z machine))))
+      (:pounce
+       (let ((speed 8.5))
+         (walk-machine game machine (* (machine-charge-x machine) speed dt)
+                       (* (machine-charge-z machine) speed dt) 0 0.4))
+       (let ((ddx (- (game-x game) (machine-x machine))) (ddz (- (game-z game) (machine-z machine))))
+         (cond ((and (< (+ (* ddx ddx) (* ddz ddz)) (* 0.75 0.75)) (< (game-feet game) 0.35))
+                (setf (machine-mode machine) :recover (machine-mode-time machine) 0.8
+                      (machine-attack-time machine) 2.0)
+                (effect game :lunge (machine-x machine) (machine-z machine))
+                (damage-player game 24 (machine-x machine) (machine-z machine)))
+               ((<= (machine-mode-time machine) 0)
+                ;; Missed: it skids and is exposed for a moment.
+                (setf (machine-mode machine) :recover (machine-mode-time machine) 1.0
+                      (machine-attack-time machine) 2.2)
+                (effect game :skid (machine-x machine) (machine-z machine))))))
+      (:recover
+       (when (<= (machine-mode-time machine) 0) (setf (machine-mode machine) nil)))
+      ((nil)
+       (face-toward machine dx dz)
+       (cond
+         ((and (< 1.7 distance 3.8) (<= (machine-attack-time machine) 0)
+               (clear-line-p game (machine-x machine) 0.9 (machine-z machine) distance dx dz))
+          (setf (machine-mode machine) :windup (machine-mode-time machine) 0.6)
+          (emit-warning game machine :warning)
+          (effect game :windup (machine-x machine) (machine-z machine)))
+         ((> distance 0.95)
+          (when (<= (machine-attack-time machine) 0.6)
+            (let* ((side (if (> distance 2.0) (weave game machine 0.7) 0.0))
+                   (ux (/ dx distance)) (uz (/ dz distance))
+                   (vx (- ux (* side uz))) (vz (+ uz (* side ux)))
+                   (norm (sqrt (+ (* vx vx) (* vz vz)))))
+              (walk-machine game machine (* (/ vx norm) dt 1.5) (* (/ vz norm) dt 1.5) 1.5 0.4
+                            :crawler-step 0.33))))
+         ((<= (machine-attack-time machine) 0)
           (setf (machine-attack-time machine) 0.85)
           (effect game :lunge (machine-x machine) (machine-z machine))
-          (damage-player game 20 (machine-x machine) (machine-z machine))))))
+          (damage-player game 20 (machine-x machine) (machine-z machine))))))))
+
+(defun update-skitter (game machine dt dx dz distance)
+  (when (< distance 4.4) (setf (game-intensity game) 2))
+  (when (< distance 10.0) (setf (machine-alert machine) t))
+  (when (machine-alert machine)
+    (decf (machine-mode-time machine) dt)
+    (face-toward machine dx dz)
+    (let ((ux (/ dx distance)) (uz (/ dz distance)))
+      (cond
+        ((eq (machine-mode machine) :recover)
+         ;; Hit and run: it scuttles back out after a bite.
+         (walk-machine game machine (* ux dt -2.6) (* uz dt -2.6) 2.6 0.25 :skitter-step 0.4)
+         (when (<= (machine-mode-time machine) 0) (setf (machine-mode machine) nil)))
+        ((> distance 0.7)
+         (when (<= (machine-attack-time machine) 0.4)
+           (let* ((side (if (> distance 1.6) (* 1.6 (sin (+ (* 5.0 (game-time game)) (machine-phase machine)))) 0.0))
+                  (vx (- ux (* side uz))) (vz (+ uz (* side ux)))
+                  (norm (sqrt (+ (* vx vx) (* vz vz)))))
+             (walk-machine game machine (* (/ vx norm) dt 3.4) (* (/ vz norm) dt 3.4) 3.4 0.25
+                           :skitter-step 0.4))))
+        ((<= (machine-attack-time machine) 0)
+         (setf (machine-attack-time machine) 1.1
+               (machine-mode machine) :recover (machine-mode-time machine) 0.45)
+         (effect game :lunge (machine-x machine) (machine-z machine))
+         (damage-player game 7 (machine-x machine) (machine-z machine)))))))
 
 (defun sentinel-can-see-p (game machine dx dz distance)
   (and (> distance 0.01) (< distance 8.0) (or (plusp (game-sector-index game)) (< (game-z game) -5.0))
-       (notany (lambda (wall)
-                 (ray-box (machine-x machine) 1.45 (machine-z machine)
-                          (/ dx distance) (/ (- (eye-height game) 1.45) distance)
-                          (/ dz distance) wall distance))
-               (obstacles game))))
+       (clear-line-p game (machine-x machine) 1.45 (machine-z machine) distance dx dz)))
 
 (defun update-sentinel (game machine dx dz distance)
   (let ((visible (sentinel-can-see-p game machine dx dz distance)))
     (when visible
       (face-toward machine dx dz)
-      (setf (machine-charge-x machine) (game-x game) (machine-charge-z machine) (game-z game)))
+      ;; The laser stops tracking just before the shot: a sidestep then dodges it.
+      (when (or (not (machine-charging machine)) (> (machine-attack-time machine) 0.22))
+        (setf (machine-charge-x machine) (game-x game) (machine-charge-z machine) (game-z game))))
     (when (or visible (machine-charging machine)) (setf (game-intensity game) 2))
     (when (<= (machine-attack-time machine) 0)
       (cond ((machine-charging machine)
@@ -505,7 +771,10 @@
              (emit game :sentinel-fire (machine-x machine) (machine-z machine))
              (effect game :beam (machine-x machine) (machine-z machine)
                      (machine-charge-x machine) (machine-charge-z machine) visible)
-             (when visible
+             (when (and visible
+                        (< (+ (expt (- (game-x game) (machine-charge-x machine)) 2)
+                              (expt (- (game-z game) (machine-charge-z machine)) 2))
+                           (* 0.6 0.6)))
                (damage-player game 14 (machine-x machine) (machine-z machine))))
             (visible
              (setf (machine-charging machine) t (machine-attack-time machine) 0.72)
@@ -519,16 +788,23 @@
       (incf (machine-dead-time machine) dt)))
   (when (game-gate-open game)
     (dolist (machine (game-machines game))
-      (when (and (eq (game-status game) :playing) (plusp (machine-health machine)))
+      (when (and (eq (game-status game) :playing) (machine-active-p game machine))
+        (unless (machine-emerged machine)
+          (setf (machine-emerged machine) t)
+          (when (plusp (machine-delay machine))
+            (setf (machine-attack-time machine) 0.6)
+            (emit game :emerge (machine-x machine) (machine-z machine))
+            (effect game :emerge (machine-x machine) (machine-z machine))))
         (decf (machine-attack-time machine) dt)
         (decf (machine-warning-time machine) dt)
         (let* ((dx (- (game-x game) (machine-x machine)))
                (dz (- (game-z game) (machine-z machine)))
-               (distance (sqrt (+ (* dx dx) (* dz dz)))))
+               (distance (max 0.01 (sqrt (+ (* dx dx) (* dz dz))))))
           (when (< distance 8.0)
             (setf (game-intensity game) (max 1 (game-intensity game))))
           (ecase (machine-kind machine)
             (:crawler (update-crawler game machine dt dx dz distance))
+            (:skitter (update-skitter game machine dt dx dz distance))
             (:sentinel (update-sentinel game machine dx dz distance))))))))
 
 (defun finale-locked-p (game)
@@ -549,7 +825,11 @@
        (setf (game-finale-phase game) :reserve
              (game-machines game)
              (append (game-machines game)
-                     (mapcar #'copy-machine (sector-reserves (current-sector game)))))
+                     (mapcar (lambda (machine)
+                               (let ((copy (copy-machine machine)))
+                                 (setf (machine-alert copy) t)
+                                 copy))
+                             (sector-reserves (current-sector game)))))
        (effect game :reserve)
        (emit game :surge)
        (emit game :drain)))
@@ -567,7 +847,7 @@
   (nth (game-breakers-reset game) (sector-breakers (current-sector game))))
 
 (defun available-panel (game)
-  (when (eq (game-status game) :playing)
+  (when (and (eq (game-status game) :playing) (not (game-transit game)))
     (let* ((sector (current-sector game))
            (breaker (next-breaker game))
            (point (if (game-gate-open game) (sector-exit sector) (sector-panel sector))))
@@ -613,7 +893,8 @@
   (incf (game-sector-time game) dt)
   (setf (game-shake game) (max 0.0 (- (game-shake game) (* dt 1.8)))
         (game-damage-time game) (max 0.0 (- (game-damage-time game) (* dt 1.4)))
-        (game-notice-time game) (max 0.0 (- (game-notice-time game) dt)))
+        (game-notice-time game) (max 0.0 (- (game-notice-time game) dt))
+        (game-pickup-time game) (max 0.0 (- (game-pickup-time game) dt)))
   (if (zerop (game-intensity game))
       (incf (game-calm-time game) dt)
       (setf (game-calm-time game) (min (game-calm-time game) 2.0)))
@@ -622,6 +903,10 @@
 
 (defun step-game (game dt forward strafe mouse-x mouse-y fire interact &key weapon reload sprint crouch jump aim)
   (setf (game-events game) nil (game-effects game) nil)
+  (when (and (eq (game-status game) :playing) (game-transit game))
+    (update-world game dt)
+    (update-transit game dt)
+    (return-from step-game game))
   (when (eq (game-status game) :playing)
     (setf (game-checkpoint-message-time game)
           (max 0.0 (- (game-checkpoint-message-time game) dt)))
@@ -664,8 +949,13 @@
         (effect game :gate))
       (update-weapon game dt (and fire (not (game-sprinting game))) weapon reload)
       (update-machines game dt)
+      (collect-pickups game)
       (when (eq (game-status game) :playing) (update-finale game dt))
       (update-world game dt)
       (when (and (eq panel :evacuation) (eq (game-status game) :playing))
-        (advance-sector game))))
+        (if (last-sector-p game)
+            (advance-sector game)
+            (progn (setf (game-transit game) 0.0)
+                   (emit game :hatch)
+                   (emit game :gate))))))
   game)
