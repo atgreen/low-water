@@ -1122,15 +1122,21 @@ parapets, distant barrier pylons, and lightning striking out at sea."
          (flash (fx-flash fx)))
     ;; The sea, well below the deck, its swell rolling.
     (water-surface cx -3.2 cz 320.0 320.0 :swell 0.55)
-    ;; Cloud deck: broken layers that glow from within when lightning fires.
-    (loop for i from 0 below 18
-          for a = (* i 0.349)
-          for r = (+ 30.0 (* 22.0 (hash01 i 3)))
-          do (box (+ cx (* r (cos a)) (* 6.0 (sin (+ (* 0.05 time) i))))
-                  (+ 26.0 (* 6.0 (hash01 i 5)))
-                  (+ cz (* r (sin a)))
-                  (+ 40.0 (* 30.0 (hash01 i 7))) 3.0 (+ 30.0 (* 30.0 (hash01 i 9)))
-                  +lightning+ (* 0.6 a) (+ 0.04 (* 1.6 flash (hash01 i 11)))))
+    ;; Cloud deck: clusters of soft billows drifting overhead, lit from within
+    ;; when lightning fires.
+    (loop for i from 0 below 22
+          for a = (* i 0.2856)
+          for r = (+ 26.0 (* 26.0 (hash01 i 3)))
+          for bx = (+ cx (* r (cos a)) (* 6.0 (sin (+ (* 0.05 time) i))))
+          for bz = (+ cz (* r (sin a)))
+          for by = (+ 24.0 (* 6.0 (hash01 i 5)))
+          for glow = (+ 0.035 (* flash (+ 0.7 (* 0.8 (hash01 i 11)))))
+          do (dotimes (j 4)
+               (let ((size (+ 14.0 (* 12.0 (hash01 i j 7)))))
+                 (blob (+ bx (* 9.0 (- (hash01 i j 1) 0.5)))
+                       (+ by (* 2.5 (hash01 i j 2)))
+                       (+ bz (* 9.0 (- (hash01 i j 3) 0.5)))
+                       size (* 0.32 size) (* 0.8 size) +lightning+ (* 6.28 (hash01 i j 4)) glow))))
     (box cx 34.0 cz 600.0 2.0 600.0 +lightning+ 0.0 (+ 0.025 (* 0.8 flash)))
     ;; Barrier pylons marching off into the murk.
     (loop for i from -3 to 3

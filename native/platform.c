@@ -132,13 +132,13 @@ static const char *scene_vertex_source =
     "vec3(0,-1,0),vec3(0,1,0));\n"
     "void main() {\n"
     "  vec3 local, n0;\n"
-    "  if (shape == 1) {\n" /* ellipsoid: 12 x 8 latitude-longitude quads, two triangles each */
+    "  if (shape == 1) {\n" /* ellipsoid: 20 x 12 latitude-longitude quads, two triangles each */
     "    int tri = gl_VertexID / 3, k = gl_VertexID - tri * 3, quad = tri / 2;\n"
-    "    int ring = quad / 12, seg = quad - ring * 12;\n"
+    "    int ring = quad / 20, seg = quad - ring * 20;\n"
     "    ivec2 q[4] = ivec2[4](ivec2(ring, seg), ivec2(ring + 1, seg), ivec2(ring + 1, seg + 1), ivec2(ring, seg + 1));\n"
     "    ivec2 v = (tri - quad * 2) == 0 ? (k == 0 ? q[0] : k == 1 ? q[1] : q[2])\n"
     "                                    : (k == 0 ? q[0] : k == 1 ? q[2] : q[3]);\n"
-    "    float th = float(v.x) * 3.14159265 / 8.0, ph = float(v.y) * 6.2831853 / 12.0;\n"
+    "    float th = float(v.x) * 3.14159265 / 12.0, ph = float(v.y) * 6.2831853 / 20.0;\n"
     "    vec3 u = vec3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph));\n"
     "    local = u * iSize * .5;\n"
     "    n0 = normalize(u / max(iSize, vec3(1e-4)));\n"
@@ -962,7 +962,7 @@ void lw_end_scene(float damage, float fade, float exposure, float desaturate) {
     draw_instances(opaque, opaque_count);
     if (rounded_count) {
         glUniform1i(su.shape, 1);
-        draw_shapes(rounded, rounded_count, 12 * 8 * 6);
+        draw_shapes(rounded, rounded_count, 20 * 12 * 6);
         glUniform1i(su.shape, 0);
     }
 
