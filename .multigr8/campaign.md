@@ -31,7 +31,7 @@ screens between missions and in-world signs and terminals, with no cutscenes.
 - [x] 3. Mission 2 part A: maps, theme, lock-chamber fill and drain. *Done:* walkways and stairs (tiles 1–3), lock chambers (L, v/V, D gates, Q raised control), floating and drowning machines, five Tidal Locks sectors with verdigris and algae dressing, and `--mission N` plus `make smoke MISSION=N`.
 - [x] 4. Mission 2 part B: warden enemy. *Done:* a curved shield turns frontal fire, the core on its back takes double damage, it turns slowly enough to flank, rears up and slams, then vents with the core open. It is in three sectors, the autopilot flanks it, and the smoke test passes both missions.
 - [x] 5. Mission 2 part C: water snakes, plus any renderer primitive they need. *Done:* the `lw_ellipsoid` primitive, and eels built as chains of overlapping tapered segments with bioluminescent spots. They only appear in water deeper than 0.45 m, strike and dive, and never hold a hatch. Smoke passes both missions.
-- [ ] 6. Mission 2 part D: polish, gallery review, smoke coverage.
+- [x] 6. Mission 2 part D: polish, gallery review, smoke coverage. *Done:* crew log terminals (T tile) in every map sector of both missions, eel ripple wake, and Tidal Locks balanced with the human-like bot (all six runs win with 3–6 deaths). The unlock code is ↑↓↑↓←←→→ on the campaign screen.
 - [ ] 7. Mission 3 Storm Deck: maps, open sky, drones, sweeping waves.
 - [ ] 8. Mission 4 Control Core: maps, total flood, boss, ending and credits.
 - [ ] 9. Weapon and upgrade carry-over, and optional secrets per mission.
