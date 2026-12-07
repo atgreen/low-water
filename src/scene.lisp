@@ -782,12 +782,16 @@ back breaks the surface."
           (multiple-value-bind (ex ez) (rotate-offset yaw (* side 0.1) -0.24)
             (blob (+ x ex) (+ head-y 0.06) (+ z ez) 0.06 0.06 0.06 +sea-green+ yaw
                   (if alive (+ 4.0 (* 1.5 (sin (* time 7)))) 0.0)))))
-      ;; Wake: foam streaks on the surface behind the head while it swims shallow.
+      ;; Wake: a fading V of foam patches spreading behind the head as it swims shallow.
       (when (and alive (> head-y (- surface 0.3)))
-        (multiple-value-bind (wx wz) (rotate-offset yaw 0.0 0.35)
-          (dolist (side '(-1 1))
-            (box (+ x wx (* side 0.16 (cos yaw))) (+ surface 0.01) (+ z wz (* side 0.16 (sin yaw)))
-                 0.03 0.01 0.5 +rain-glow+ (+ yaw (* side 0.35)) 0.22)))))))
+        (loop for j from 1 to 4
+              for (tx tz) = (nth (* 2 j) points)
+              for spread = (* 0.12 j)
+              when tx
+                do (dolist (side '(-1 1))
+                     (blob (+ tx (* side spread (cos yaw))) (+ surface 0.005) (+ tz (* side spread (sin yaw)))
+                           (+ 0.12 (* 0.05 j)) 0.012 0.1 +rain-glow+ (+ yaw (* side 0.5))
+                           (* 0.35 (- 1.0 (* 0.2 j))))))))))
 
 (defun draw-pickups (game time dynamic)
   (dolist (pickup (game-pickups game))
