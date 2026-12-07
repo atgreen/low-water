@@ -902,6 +902,8 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
 (defconstant +voices+ 24)
 
 (defstruct (mixer (:constructor make-mixer ()))
+  (lock (sb-thread:make-mutex :name "mixer"))
+  (thread nil) (running nil)
   (stems *mission-stems* :type simple-vector)
   (cursor 0 :type fixnum) (bar-intensity 0 :type fixnum)
   (tension 0.0 :type single-float) (combat 0.0 :type single-float)
@@ -960,7 +962,13 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
 
 (defun queue-effects (mixer events)
   "Start voices for a frame's events: keywords, or (kind x z) lists for sources
-in the world. Unknown or malformed events are ignored."
+in the world. Unknown or malformed events are ignored. Safe to call while the
+audio thread mixes."
+  (when events
+    (sb-thread:with-mutex ((mixer-lock mixer))
+      (%queue-effects mixer events))))
+
+(defun %queue-effects (mixer events)
   (dolist (event events)
     (let* ((kind (if (consp event) (car event) event))
            (x (and (consp event) (consp (cdr event)) (second event)))
@@ -1196,6 +1204,48 @@ in the world. Unknown or malformed events are ignored."
   "Fill the interleaved stereo BUFFER with music, ambience and effects."
   (declare (type sample-buffer buffer))
   (let ((frames (floor (length buffer) 2)))
-    (loop for offset from 0 below frames by +audio-block+
-          do (mix-chunk mixer game buffer (* 2 offset) (min +audio-block+ (- frames offset))))
+    (sb-thread:with-mutex ((mixer-lock mixer))
+      (loop for offset from 0 below frames by +audio-block+
+            do (mix-chunk mixer game buffer (* 2 offset) (min +audio-block+ (- frames offset)))))
     buffer))
+
+;;; ------------------------------------------------------------------
+;;; Audio thread: keeps the device queue topped up independently of frame
+;;; rate, so a slow frame or a GC pause on the game thread does not starve
+;;; playback.
+
+(defun start-audio-thread (mixer game-function queued-function push-function &key (blocks 5) (period 0.003))
+  "Mix on a background thread. GAME-FUNCTION returns the game to listen from;
+QUEUED-FUNCTION returns the bytes queued on the device (negative if unavailable);
+PUSH-FUNCTION takes a SAP and a byte count and returns true on success. The
+thread keeps about BLOCKS blocks of +AUDIO-BLOCK+ frames queued."
+  (stop-audio-thread mixer)
+  (let* ((buffer (make-buffer (* 2 +audio-block+)))
+         (bytes (* 4 (length buffer)))
+         (target (* bytes blocks)))
+    (setf (mixer-running mixer) t
+          (mixer-thread mixer)
+          (sb-thread:make-thread
+           (lambda ()
+             (loop while (mixer-running mixer)
+                   do (handler-case
+                          (loop for queued = (funcall queued-function)
+                                while (and (mixer-running mixer) (<= 0 queued) (< queued target))
+                                do (mix-block mixer (funcall game-function) buffer)
+                                   (sb-sys:with-pinned-objects (buffer)
+                                     (let ((ok (funcall push-function (sb-sys:vector-sap buffer) bytes)))
+                                       (when (or (null ok) (eql ok 0)) (return)))))
+                        (error (condition)
+                          (warn "Audio thread: ~A" condition)
+                          (sleep 0.05)))
+                      (sleep period)))
+           :name "low-water audio"))
+    mixer))
+
+(defun stop-audio-thread (mixer)
+  "Stop and join the audio thread, if one is running."
+  (let ((thread (mixer-thread mixer)))
+    (setf (mixer-running mixer) nil (mixer-thread mixer) nil)
+    (when (and thread (sb-thread:thread-alive-p thread))
+      (sb-thread:join-thread thread :default nil))
+    mixer))
