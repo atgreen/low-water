@@ -28,8 +28,8 @@ screens between missions and in-world signs and terminals, with no cutscenes.
 
 - [x] 1. Balance mission 1 with the headless sim and a less perfect autopilot. *Done:* `make balance`. The hatch stays locked until a sector's machines are dead, the pumps can be re-run every 40 s, machines path around walls, stragglers hunt you, retries restore 70 integrity, and tougher machines put the imperfect bot through 2–5 deaths with real tension in the middle sectors.
 - [x] 2. Campaign framework: missions, mission select, saves and best times, briefings, difficulty, story text. *Done:* `*missions*` in game.lisp (missions 2–4 show "In preparation" until they have sectors), `src/progress.lisp` saving to XDG, campaign and briefing screens, and Relaxed/Standard/Hard difficulty.
-- [ ] 3. Mission 2 part A: maps, theme, lock-chamber fill and drain.
-- [ ] 4. Mission 2 part B: warden enemy.
+- [x] 3. Mission 2 part A: maps, theme, lock-chamber fill and drain. *Done:* walkways and stairs (tiles 1–3), lock chambers (L, v/V, D gates, Q raised control), floating and drowning machines, five Tidal Locks sectors with verdigris and algae dressing, and `--mission N` plus `make smoke MISSION=N`.
+- [x] 4. Mission 2 part B: warden enemy. *Done:* a curved shield turns frontal fire, the core on its back takes double damage, it turns slowly enough to flank, rears up and slams, then vents with the core open. It is in three sectors, the autopilot flanks it, and the smoke test passes both missions.
 - [ ] 5. Mission 2 part C: water snakes, plus any renderer primitive they need.
 - [ ] 6. Mission 2 part D: polish, gallery review, smoke coverage.
 - [ ] 7. Mission 3 Storm Deck: maps, open sky, drones, sweeping waves.
