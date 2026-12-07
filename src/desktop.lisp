@@ -97,19 +97,50 @@
 
 (defun smoke-aim-height (machine)
   (ecase (machine-kind machine) (:crawler 0.86) (:sentinel 1.6) (:skitter 0.3) (:warden 1.1)
-    ((:eel :drone) (machine-lift machine))))
+    ((:eel :drone) (machine-lift machine))
+    (:rig 1.45)))
+
+(defun smoke-aim-point (game machine)
+  "Where to put rounds on MACHINE: for the rig, its living core nearest the runner."
+  (if (eq (machine-kind machine) :rig)
+      (let (best best-distance)
+        (loop for health in (machine-cores machine) for index from 0
+              when (plusp health)
+                do (multiple-value-bind (cx cy cz) (rig-core-position machine index)
+                     (declare (ignore cy))
+                     (let ((d (+ (expt (- cx (game-x game)) 2) (expt (- cz (game-z game)) 2))))
+                       (when (or (null best) (< d best-distance))
+                         (setf best (list cx cz) best-distance d)))))
+        (values-list (or best (list (machine-x machine) (machine-z machine)))))
+      (values (machine-x machine) (machine-z machine))))
+
+(defun rig-core-facing-p (game rig)
+  "Does the rig's nearest living core face the runner?"
+  (multiple-value-bind (cx cz) (smoke-aim-point game rig)
+    (let* ((ox (- cx (machine-x rig))) (oz (- cz (machine-z rig)))
+           (px (- (game-x game) (machine-x rig))) (pz (- (game-z game) (machine-z rig)))
+           (lo (max 0.01 (sqrt (+ (* ox ox) (* oz oz))))) (lp (max 0.01 (sqrt (+ (* px px) (* pz pz))))))
+      (> (/ (+ (* ox px) (* oz pz)) (* lo lp)) 0.6))))
 
 (defun smoke-shot-open-p (game target)
-  "Would a round reach TARGET, rather than glancing off a warden's shield?"
-  (not (shield-blocks-p target (game-x game) (game-z game))))
+  "Would a round reach TARGET, rather than glancing off a warden's shield or
+the rig's armour?"
+  (if (eq (machine-kind target) :rig)
+      (rig-core-facing-p game target)
+      (not (shield-blocks-p target (game-x game) (game-z game)))))
 
 (defun smoke-flank-move (game target)
   "Forward and strafe inputs that carry the runner around behind a shielded
 warden while still facing it, or NIL when the shot is already open."
   (unless (smoke-shot-open-p game target)
     (let* ((yaw (machine-yaw target))
-           (bx (- (machine-x target) (* 3.0 (sin yaw))))
-           (bz (+ (machine-z target) (* 3.0 (cos yaw))))
+           (rig (eq (machine-kind target) :rig))
+           (flank (multiple-value-list (smoke-aim-point game target)))
+           (fx (- (first flank) (machine-x target))) (fz (- (second flank) (machine-z target)))
+           (fr (max 0.01 (sqrt (+ (* fx fx) (* fz fz)))))
+           ;; Behind a warden; out where the rig's remaining core faces.
+           (bx (if rig (+ (machine-x target) (* 4.5 (/ fx fr))) (- (machine-x target) (* 3.0 (sin yaw)))))
+           (bz (if rig (+ (machine-z target) (* 4.5 (/ fz fr))) (+ (machine-z target) (* 3.0 (cos yaw)))))
            (step (path-step game bx bz))
            (dx (- (first step) (game-x game))) (dz (- (second step) (game-z game)))
            (length (max 0.01 (sqrt (+ (* dx dx) (* dz dz)))))
@@ -118,6 +149,17 @@ warden while still facing it, or NIL when the shot is already open."
       (values (+ (* dx look-x) (* dz look-z))
               (+ (* dx (- look-z)) (* dz look-x))))))
 
+(defun beam-incoming-p (game)
+  "Is a rig's cutting beam about to sweep through the runner's position?"
+  (some (lambda (machine)
+          (and (eq (machine-kind machine) :rig) (plusp (machine-health machine))
+               (let ((bearing (atan (- (game-x game) (machine-x machine))
+                                    (- (machine-z machine) (game-z game)))))
+                 (some (lambda (angle)
+                         (< 0.0 (- (mod (+ (- bearing angle) pi) (* 2 pi)) pi) 0.32))
+                       (rig-beam-angles machine)))))
+        (game-machines game)))
+
 (defun smoke-strafe (game target)
   "Sidestep while fighting."
   (declare (ignore target))
@@ -125,13 +167,14 @@ warden while still facing it, or NIL when the shot is already open."
 
 (defun smoke-aim (game target)
   "Yaw and pitch deltas that put the crosshair on TARGET's weak point."
-  (let* ((dx (- (machine-x target) (game-x game)))
-         (dz (- (machine-z target) (game-z game)))
+  (multiple-value-bind (tx tz) (smoke-aim-point game target)
+  (let* ((dx (- tx (game-x game)))
+         (dz (- tz (game-z game)))
          (distance (max 0.01 (sqrt (+ (* dx dx) (* dz dz)))))
          (yaw (atan dx (- dz)))
          (pitch (atan (- (smoke-aim-height target) (eye-height game)) distance)))
     (values (- (mod (+ (- yaw (game-yaw game)) pi) (* 2 pi)) pi)
-            (- pitch (game-pitch game)))))
+            (- pitch (game-pitch game))))))
 
 (defun smoke-visible-target (game)
   (when (game-gate-open game)
@@ -141,14 +184,15 @@ warden while still facing it, or NIL when the shot is already open."
       (remove-if-not
      (lambda (machine)
        (and (machine-active-p game machine)
-            (let* ((dx (- (machine-x machine) (game-x game)))
-                   (dz (- (machine-z machine) (game-z game)))
-                   (distance (sqrt (+ (* dx dx) (* dz dz)))))
-              (and (< 0.01 distance 13.0)
-                   (notany (lambda (wall)
-                             (ray-box (game-x game) (eye-height game) (game-z game)
-                                      (/ dx distance) 0.0 (/ dz distance) wall distance))
-                           (obstacles game))))))
+            (multiple-value-bind (ax az) (smoke-aim-point game machine)
+              (let* ((dx (- ax (game-x game)))
+                     (dz (- az (game-z game)))
+                     (distance (sqrt (+ (* dx dx) (* dz dz)))))
+                (and (< 0.31 distance 13.0)
+                     (notany (lambda (wall)
+                               (ray-box (game-x game) (eye-height game) (game-z game)
+                                        (/ dx distance) 0.0 (/ dz distance) wall (- distance 0.3)))
+                             (obstacles game)))))))
      (game-machines game)))
       #'< :key (lambda (machine)
                  ;; Prefer machines a round can actually hurt over a shielded warden's face.
@@ -179,14 +223,29 @@ warden while still facing it, or NIL when the shot is already open."
                           (near-panel-p game (first waypoint) (second waypoint) 0.7)))
            (target (smoke-visible-target game))
            (pump (and (> (game-flood game) 0.9) open (zerop (game-pump-cooldown game))
+                      (mission-pumps (current-mission game))
                       (not (eq (game-finale-phase game) :purge))))
            (straggler (and (not target) open (null (rest (route-playback-points playback)))
                            (hatch-locked-p game)
                            (find-if (lambda (machine) (machine-active-p game machine))
                                     (game-machines game))))
            (point (cond (pump (apply #'path-step game (sector-panel sector)))
+                        ((and straggler (eq (machine-kind straggler) :rig))
+                         ;; Circle out to where the remaining core faces.
+                         (multiple-value-bind (cx cz) (smoke-aim-point game straggler)
+                           (let* ((ox (- cx (machine-x straggler))) (oz (- cz (machine-z straggler)))
+                                  (r (max 0.01 (sqrt (+ (* ox ox) (* oz oz))))))
+                             (path-step game (+ (machine-x straggler) (* 4.5 (/ ox r)))
+                                        (+ (machine-z straggler) (* 4.5 (/ oz r)))))))
                         (straggler (path-step game (machine-x straggler) (machine-z straggler)))
-                        (t (first (route-playback-points playback))))))
+                        (t (let ((next (first (route-playback-points playback))))
+                             ;; Between waypoints, follow a stair-aware path rather than a
+                             ;; straight line, so a detour never strands the runner below a walkway.
+                             (if (and next (> (+ (expt (- (first next) (game-x game)) 2)
+                                                 (expt (- (second next) (game-z game)) 2))
+                                              2.25))
+                                 (append (path-step game (first next) (second next)) (cddr next))
+                                 next))))))
       (assert point () "No smoke route for sector ~A." (sector-label sector))
       (destructuring-bind (x z &optional action) point
         (declare (ignore action))
@@ -212,7 +271,9 @@ warden while still facing it, or NIL when the shot is already open."
                      (/ yaw-delta 0.0025) (/ pitch-delta -0.0025)
                      (and target (smoke-shot-open-p game target))
                      (and ready (not target))
-                     :reload (zerop (loaded-rounds game)))))
+                     :reload (zerop (loaded-rounds game))
+                     ;; Hop the rig's beam as it comes round.
+                     :jump (beam-incoming-p game))))
           ;; A control on the route has been worked: move on.
           (when (and use-here ready (not target))
             (pop (route-playback-points playback))))))))
@@ -873,7 +934,14 @@ warden while still facing it, or NIL when the shot is already open."
         (shot "35-gallery-walkway" game))
       (shot "36-eel-cistern" (sector-game 3 :mission 1 :open t :at '(21.0 -12.0) :yaw (* 1.2 pi)))
       (shot "37-sea-lock" (sector-game 4 :mission 1 :open t :at '(18.0 -18.0) :yaw pi))
-(shot "46-core-intake" (sector-game 0 :mission 3 :at '(27.0 -24.0) :yaw (* 1.4 pi) :pitch 0.05))
+(loop for (label cores) in '(("49-rig" (6 6 6)) ("49b-rig-wounded" (0 3 0)))
+            do (let ((game (sector-game 4 :mission 3 :open t :at '(19.5 -18.5) :yaw (* 1.0 pi) :pitch 0.18)))
+                 (let ((rig (find :rig (game-machines game) :key #'machine-kind)))
+                   (setf (machine-cores rig) (copy-list cores)
+                         (machine-health rig) (reduce #'+ cores)
+                         (machine-yaw rig) 0.2 (machine-angle rig) 2.2))
+                 (shot label game)))
+      (shot "46-core-intake" (sector-game 0 :mission 3 :at '(27.0 -24.0) :yaw (* 1.4 pi) :pitch 0.05))
       (let ((game (sector-game 1 :mission 3 :open t :at '(21.0 -12.0) :yaw (* 0.9 pi) :pitch 0.0)))
         (setf (game-flood game) 0.9)
         (shot "47-server-hall-flooding" game))

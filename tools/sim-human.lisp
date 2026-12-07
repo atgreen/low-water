@@ -80,7 +80,7 @@
                  (if (and target seen) (incf seen-time *dt*) (setf seen-time 0.0)) (setf seen target)
                  (let* ((off-view (and target (> (abs (- (mod (+ (- (atan (- (machine-x target) (game-x game)) (- (game-z game) (machine-z target))) (game-yaw game)) pi) (* 2 pi)) pi)) 0.9)))
                         (engage (and target (> seen-time (if off-view (* 3 *reaction*) *reaction*))))
-                        (pump (and (> (game-flood game) 0.85) (game-gate-open game)
+                        (pump (and (> (game-flood game) 0.85) (game-gate-open game) (mission-pumps (current-mission game))
                                    (zerop (game-pump-cooldown game)) (not (game-transit game))
                                    (not (eq (game-finale-phase game) :purge))))
                         (hunt (and (not target) open (null (rest (route-playback-points playback)))

@@ -84,7 +84,9 @@
       (:pumps-charging (values (format nil "PUMPS RECHARGING  ~D" (ceiling (game-pump-cooldown game))) nil))
       (:pumps-locked (values "PUMPS OVERRIDDEN BY THE PURGE" nil))
       (:gate-locked (values "RESET BOTH BREAKERS FIRST" nil))
-      (:evacuation (values (if (last-sector-p game) "OPEN CHANNEL" "ENTER NEXT SECTOR") t))
+      (:evacuation (values (if (last-sector-p game) (mission-final-prompt (current-mission game))
+                               "ENTER NEXT SECTOR")
+                           t))
       (:sealed (values (if (eq (game-finale-phase game) :purge)
                            "WAIT FOR THE PURGE" "CONTROL LOCKED DURING ALERT")
                        nil)))))
@@ -307,6 +309,19 @@ it is to the runner's head."
         (loop for line in log for i from 1
               do (text (+ x (* 6 scale)) (+ top (* 4 scale) (* i 10 scale)) scale line +white+ 0.9))))))
 
+(defun draw-boss-bar (game scale)
+  "The rig's three coolant cores across the top of the screen."
+  (let ((rig (find :rig (game-machines game) :key #'machine-kind)))
+    (when (and rig (plusp (machine-health rig)) (game-gate-open game))
+      (let* ((w (* 6 scale 30)) (x (floor (- *hud-width* w) 2)) (top (* 34 scale))
+             (seg (floor (- w (* 4 scale)) 3)))
+        (panel (- x 8) (- top 6) (+ w 16) (* 18 scale) 0.7)
+        (centered-text top scale "MAINTENANCE RIG  -  COOLANT CORES" +red+ 0.95)
+        (loop for health in (machine-cores rig) for i from 0
+              for bx = (+ x (* i (+ seg (* 2 scale))))
+              do (rect bx (+ top (* 10 scale)) seg (* 3 scale) '(.15 .1 .1) 0.9)
+                 (rect bx (+ top (* 10 scale)) (round (* seg (/ health 6.0))) (* 3 scale) +amber+ 0.95))))))
+
 (defun draw-game-hud (game)
   (let ((scale (hud-scale)))
     (draw-underwater game)
@@ -314,7 +329,8 @@ it is to the runner's head."
       (draw-crosshair game)
       (draw-threat-cues game)
       (draw-prompt game scale)
-      (draw-terminal-log game scale))
+      (draw-terminal-log game scale)
+      (draw-boss-bar game scale))
     (draw-objective game scale)
     (draw-flood game scale)
     (draw-health game scale)

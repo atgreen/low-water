@@ -170,7 +170,7 @@
                              (world-box-depth floor) +black-steel+ 0.0)
                        boxes))))
     ;; Walls.
-    (dolist (wall (sector-walls sector))
+    (dolist (wall (remove +hidden-material+ (sector-walls sector) :key #'world-box-material))
       (if (> (world-box-height wall) 2.0)
           (loop for (nx nz) in '((1 0) (-1 0) (0 1) (0 -1))
                 do (multiple-value-setq (boxes lights)
@@ -301,6 +301,9 @@
   (dolist (effect (game-effects game))
     (destructuring-bind (kind &rest args) effect
       (case kind
+        (:beam-cut (destructuring-bind (x z) args
+                     (spray fx :spark 14 x 0.9 z :speed 3.0 :up 1.5 :span 0.35 :size 0.025)
+                     (add-flash fx x 0.9 z 3.0 3.0 0.3 0.2 0.12)))
         (:wave-hit (destructuring-bind (x z) args
                      (spray fx :droplet 40 x 1.2 z :speed 3.0 :up 3.0 :span 0.9 :size 0.04
                                                    :material +rain-glow+)))
@@ -896,6 +899,48 @@ back breaks the surface."
                    (blob (+ x ox) (+ ry 0.06) (+ z oz) 0.42 0.012 0.42 +steel+
                          (+ (* 40.0 time) i) 0.0)))))))
 
+(defun draw-rig (machine time dynamic)
+  "The core's maintenance rig: an anchored base, an armoured column and turning
+head, three glowing coolant cores on pods, and its sweeping cutting beam."
+  (let* ((x (machine-x machine)) (z (machine-z machine)) (yaw (machine-yaw machine))
+         (alive (plusp (machine-health machine)))
+         (glow (* 6.0 (machine-hit-time machine)))
+         (armour (if alive +core-panel+ +wreck+)))
+    (flet ((part (dx y dz w h d material &optional (g 0.0) (spin 0.0))
+             (multiple-value-bind (ox oz) (rotate-offset (+ yaw spin) dx dz)
+               (box (+ x ox) y (+ z oz) w h d material (+ yaw spin) g))))
+      ;; A work floodlight hangs over it; its head glows red while it lives.
+      (push (list x 4.2 z 11.0 1.7 1.6 1.8) (car dynamic))
+      (when alive (push (list x 3.0 z 4.0 2.0 0.2 0.15) (car dynamic)))
+      ;; Anchored base with hazard skirting and four clamp feet.
+      (box x 0.2 z 3.0 0.4 3.0 +black-steel+ 0.0)
+      (box x 0.42 z 2.8 0.06 2.8 +hazard+ 0.0)
+      (dolist (a '(0.785 2.356 3.927 5.498))
+        (multiple-value-bind (ox oz) (rotate-offset a 0.0 1.6)
+          (box (+ x ox) 0.25 (+ z oz) 0.6 0.5 0.6 +gunmetal+ a)))
+      ;; Armoured column and the head that turns to track the runner.
+      (part 0 1.4 0 2.2 2.0 2.2 armour glow)
+      (part 0 2.55 0 1.6 0.5 1.6 +black-steel+)
+      (part 0 2.95 0 1.1 0.4 1.1 armour glow)
+      (part 0 2.95 -0.56 0.7 0.12 0.04 (if alive +red-light+ +black-steel+) (if alive 4.0 0.0))
+      ;; Coolant pods: each core glows until it bursts.
+      (loop for health in (machine-cores machine) for angle in *rig-core-angles*
+            do (multiple-value-bind (ox oz) (rotate-offset (+ yaw angle) 0.0 -1.1)
+                 (box (+ x ox) 1.45 (+ z oz) 0.7 0.9 0.7 +gunmetal+ (+ yaw angle))
+                 (multiple-value-bind (cx cz) (rotate-offset (+ yaw angle) 0.0 -1.62)
+                   (if (plusp health)
+                       (progn
+                         (blob (+ x cx) 1.45 (+ z cz) 0.62 0.74 0.42 +orange-light+ (+ yaw angle)
+                               (+ 5.0 (* 1.5 (sin (* 5 time))) (* 0.5 (- 6 health))))
+                         (push (list (+ x cx) 1.45 (+ z cz) 3.5 2.2 1.0 0.25) (car dynamic)))
+                       (blob (+ x cx) 1.45 (+ z cz) 0.58 0.7 0.38 +wreck+ (+ yaw angle))))))
+      ;; The cutting beam, sweeping at knee height.
+      (when alive
+        (dolist (a (rig-beam-angles machine))
+          (let ((dx (sin a)) (dz (- (cos a))))
+            (box (+ x (* 8.5 dx)) 0.9 (+ z (* 8.5 dz)) 0.06 0.06 14.0 +red-glow+ a 6.0)
+            (box (+ x (* 1.6 dx)) 0.9 (+ z (* 1.6 dz)) 0.3 0.3 0.3 +red-light+ a 6.0)))))))
+
 (defun draw-pickups (game time dynamic)
   (dolist (pickup (game-pickups game))
     (destructuring-bind (kind x z) pickup
@@ -1014,7 +1059,7 @@ back breaks the surface."
       (draw-storm-sky game fx time sector)
       (draw-wave game time))
     (dolist (wall (sector-walls sector))
-      (when (> (world-box-height wall) 2.0)
+      (when (and (> (world-box-height wall) 2.0) (/= (world-box-material wall) +hidden-material+))
         (box (world-box-x wall) (world-box-y wall) (world-box-z wall)
              (world-box-width wall) (world-box-height wall) (world-box-depth wall)
              (world-box-material wall))))
@@ -1039,8 +1084,9 @@ back breaks the surface."
           (:skitter (draw-skitter machine time))
           (:warden (draw-warden machine time))
           (:eel (draw-eel machine time game))
-          (:drone (draw-drone machine time))))
-      (when (and (machine-active-p game machine) (not (member (machine-kind machine) '(:skitter :eel))))
+          (:drone (draw-drone machine time))
+          (:rig (draw-rig machine time dynamic))))
+      (when (and (machine-active-p game machine) (not (member (machine-kind machine) '(:skitter :eel :rig))))
         (let ((charging (or (machine-charging machine) (eq (machine-mode machine) :windup))))
           (push (list (machine-x machine) (if (eq (machine-kind machine) :sentinel) 1.6 0.9)
                       (machine-z machine) (if charging 4.0 2.2)

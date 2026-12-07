@@ -15,10 +15,13 @@
   (mode nil) (mode-time 0.0) (delay 0.0) (phase 0.0) (emerged nil) (alert nil)
   (waypoint nil) (repath 0.0) (drown 0.0)
   ;; Eels: recent head positions (newest first) for the body to follow, and head height.
-  (trail nil) (lift 0.0))
+  (trail nil) (lift 0.0)
+  ;; The rig: health of its three coolant cores, the core a round last struck,
+  ;; and the angle of its sweeping beam.
+  (cores nil) (struck nil) (angle 0.0))
 
 (defun machine-height (machine)
-  (ecase (machine-kind machine) (:crawler 1.25) (:sentinel 2.0) (:skitter 0.56) (:warden 1.9) (:eel 0.4) (:drone 0.5)))
+  (ecase (machine-kind machine) (:crawler 1.25) (:sentinel 2.0) (:skitter 0.56) (:warden 1.9) (:eel 0.4) (:drone 0.5) (:rig 2.9)))
 
 (defun intake-machines ()
   (list (make-machine)
@@ -42,6 +45,8 @@
   "Platforms and stairs; any wall lower than +STEP-HEIGHT+ above the feet can be stepped onto.")
 
 (defconstant +step-height+ 0.45)
+(defconstant +hidden-material+ 30
+  "Collision for something drawn by its own code (the rig): neither drawn nor dressed as a wall.")
 (defconstant +lock-full+ 1.22 "Lock chamber water level when flooded: just over a 1.2 m walkway.")
 (defconstant +float-depth+ 0.45 "How deep a swimmer floats below the lock surface.")
 
@@ -148,6 +153,14 @@
                        (#\q (push (make-machine :kind :skitter :x x :z z :health 1
                                                  :phase (* 1.3 (+ row column)))
                                    reserves))
+                       (#\R
+                        ;; The core's maintenance rig, anchored in its chamber.
+                        (push (make-machine :kind :rig :x x :z z :health 18 :cores (list 6 6 6)
+                                            :yaw (float pi 1.0) :attack-time 6.0)
+                              machines)
+                        (push (make-world-box :x x :y 1.3 :z z :width 2.5 :height 2.6 :depth 2.5
+                                              :material +hidden-material+)
+                              walls))
                        (#\f (push (make-machine :kind :drone :x x :z z :health 2 :lift 2.4
                                                  :phase (* 2.3 (+ row column)))
                                    machines))
@@ -530,7 +543,23 @@
       "#############")
     '((7 8) (8 8) (10 8) (10 7) (9 6)) '((6 4) (2 4) (1 4) (1 2) (1 1) (6 1)) :theme 7
     :log '("THE MAINTENANCE RIG IS IN THE CORE ROOM.  IT BUILT HALF OF THIS PLACE."
-           "THE MASTER BREAKER IS BEHIND IT.  THERE IS NO OTHER WAY."))))
+           "THE MASTER BREAKER IS BEHIND IT.  THERE IS NO OTHER WAY."))
+   (sector-from-map
+    "CONTROL CORE" "ENTER THE CORE CHAMBER" "DESTROY THE MAINTENANCE RIG" "OPEN THE CORE CHAMBER"
+    '("###############"
+      "#33333Y3333333#"
+      "#3           3#"
+      "#3           3#"
+      "#2     R     2#"
+      "#1           1#"
+      "#             #"
+      "#######G#######"
+      "#  P  +   T   #"
+      "#     S       #"
+      "###############")
+    '((3 8)) '((7 6) (2 6) (1 5) (1 3) (1 1) (6 1)) :theme 7
+    :log '("ITS COOLANT CORES ARE THE ONLY SOFT PARTS.  THREE OF THEM."
+           "WHEN THE BEAM COMES ROUND, GET OVER IT OR GET UP HIGH."))))
 
 ;;; ------------------------------------------------------------ campaign
 
@@ -542,7 +571,9 @@
   ;; The sector where the scattergun is recovered, if this mission grants it.
   scatter-sector
   ;; Whether the main controls run pumps, and how high the surge can climb.
-  (pumps t) (flood-cap 1.7))
+  (pumps t) (flood-cap 1.7)
+  ;; The prompt at the mission's final hatch.
+  (final-prompt "OPEN CHANNEL"))
 
 (defparameter *missions*
   (vector
@@ -565,6 +596,7 @@
                 "OPEN THE SEA LOCK AND THE CORE'S OUTER ROUTE IS YOURS.")
     :goal "OPEN THE SEA LOCK" :outcome "SEA LOCK OPEN"
     :sectors *tidal-route* :flood-rates #(0.010 0.011 0.012 0.013 0.014)
+    :final-prompt "OPEN THE SEA LOCK"
     :epilogue "THE LOCKS ARE OPEN.  THE ONLY WAY ON IS UP, INTO THE STORM.")
    (make-mission
     :name "STORM DECK" :code "M3"
@@ -575,6 +607,7 @@
                 "REACH THE CORE ACCESS SHAFT AT THE FAR PIER.")
     :goal "REACH THE CORE ACCESS SHAFT" :outcome "SHAFT REACHED"
     :sectors *storm-route* :flood-rates #(0.008 0.009 0.010 0.010 0.011)
+    :final-prompt "RIDE THE HOIST DOWN"
     :epilogue "THE STORM IS BEHIND YOU.  THE CORE IS BELOW.")
    (make-mission
     :name "CONTROL CORE" :code "M4"
@@ -585,7 +618,8 @@
                 "THIS IS THE LAST SHIFT.")
     :goal "SHUT DOWN THE CONTROL CORE" :outcome "CORE SHUT DOWN"
     :sectors *core-route* :pumps nil :flood-cap 2.0
-    :flood-rates #(0.020 0.022 0.024 0.026 0.016)
+    :final-prompt "THROW THE MASTER BREAKER"
+    :flood-rates #(0.016 0.018 0.019 0.020 0.008)
     :epilogue "THE MACHINES ARE STILL.  THE BARRIER HOLDS.  THE CITY SLEEPS THROUGH THE STORM.")))
 
 (defun mission-playable-p (index)
@@ -632,7 +666,9 @@
   (lock-level 0.0) lock-filling
   ;; Storm-deck waves: seconds until the next, where its front is (NIL between
   ;; waves), which way it runs along x, and whether it has already struck.
-  (wave-time 16.0) (wave-front nil) (wave-dir 1.0) (wave-struck nil))
+  (wave-time 16.0) (wave-front nil) (wave-dir 1.0) (wave-struck nil)
+  ;; A shove in progress (a wave carrying the runner), in metres per second.
+  (push-x 0.0) (push-z 0.0))
 
 (defun eye-height (game)
   (+ (game-feet game) (game-stance game)))
@@ -826,7 +862,10 @@ the face point and the unit normal pointing back into the room."
 (defun move-actor (game x z dx dz radius &optional (feet 0.0))
   "Slide X Z by DX DZ against the walls. Anything whose top is within a step of
 FEET can be walked onto."
-  (let ((walls (remove-if (lambda (wall) (<= (box-top wall) (+ feet +step-height+)))
+  (let ((walls (remove-if (lambda (wall) (or (<= (box-top wall) (+ feet +step-height+))
+                                             ;; Never trap an actor already brushing a ledge it
+                                             ;; dropped from: let it step clear.
+                                             (overlaps-p x z radius wall)))
                           (obstacles game))))
     (unless (some (lambda (wall) (overlaps-p (+ x dx) z radius wall)) walls)
       (incf x dx))
@@ -869,7 +908,7 @@ platform no higher than a step above FEET, or the surface of a flooded lock."
     (multiple-value-bind (width depth)
         (ecase (machine-kind machine) (:crawler (values 0.85 0.85)) (:sentinel (values 0.72 0.64))
                                       (:warden (values 1.1 1.1)) (:eel (values 0.55 0.55))
-                                      (:drone (values 0.75 0.75))
+                                      (:drone (values 0.75 0.75)) (:rig (values 3.6 3.6))
                                       (:skitter (values 0.6 0.6)))
       (make-world-box :x (machine-x machine)
                       :y (if (member (machine-kind machine) '(:eel :drone)) (machine-lift machine) (* 0.5 height))
@@ -897,11 +936,29 @@ where the water is deep enough to hide them."
           (* (- z (machine-z machine)) (- (cos yaw))))
        0.25)))
 
-(defun shield-blocks-p (machine x z)
-  "A warden's shield turns rounds striking its face unless it is venting."
-  (and (eq (machine-kind machine) :warden)
-       (not (eq (machine-mode machine) :vent))
-       (warden-front-p machine x z)))
+(defparameter *rig-core-angles* '(-1.05 1.05 3.1416)
+  "Where the rig's three coolant cores sit around it, relative to its facing.")
+
+(defun rig-core-position (machine index)
+  (let ((a (+ (machine-yaw machine) (nth index *rig-core-angles*))))
+    (values (+ (machine-x machine) (* 1.62 (sin a))) 1.45 (- (machine-z machine) (* 1.62 (cos a))))))
+
+(defun rig-core-at (machine x y z)
+  "The index of a living core near X Y Z on the rig, or NIL."
+  (loop for health in (machine-cores machine) for index from 0
+        when (and (plusp health)
+                  (multiple-value-bind (cx cy cz) (rig-core-position machine index)
+                    (< (+ (expt (- x cx) 2) (expt (- y cy) 2) (expt (- z cz) 2)) (* 0.62 0.62))))
+          return index))
+
+(defun shield-blocks-p (machine x z &optional (y 1.0))
+  "A warden's shield turns rounds striking its face unless it is venting; the
+rig's armour turns everything but a round into one of its living cores."
+  (case (machine-kind machine)
+    (:warden (and (not (eq (machine-mode machine) :vent)) (warden-front-p machine x z)))
+    (:rig (let ((core (rig-core-at machine x y z)))
+            (setf (machine-struck machine) core)
+            (null core)))))
 
 (defun weak-point-p (machine x y z)
   "Does a round striking MACHINE at X Y Z land on its weak point? The crawler's
@@ -911,6 +968,7 @@ sensor bar faces its prey; the sentinel's whole optic head is exposed."
     (:skitter nil)
     (:eel nil)
     (:drone nil)
+    (:rig nil)
     ;; The warden's core sits in its back; it is open from the front only while venting.
     (:warden (or (eq (machine-mode machine) :vent) (not (warden-front-p machine x z))))
     (:crawler
@@ -946,7 +1004,8 @@ sensor bar faces its prey; the sentinel's whole optic head is exposed."
                  (:skitter (cond ((< roll 0.25) :repair) ((< roll 0.6) :ammo)))
                  (:warden (if (< roll 0.5) :repair :ammo))
                  (:eel (when (< roll 0.4) :repair))
-                 (:drone (when (< roll 0.4) :ammo)))))
+                 (:drone (when (< roll 0.4) :ammo))
+                 (:rig nil))))
     (when kind
       (push (list kind (machine-x machine) (machine-z machine)) (game-pickups game)))))
 
@@ -995,7 +1054,7 @@ round found its weak point."
             (effect game :bubbles
                     (+ x (* dx entry)) (+ y (* dy entry)) (+ z (* dz entry))
                     (+ x (* dx exit)) (+ y (* dy exit)) (+ z (* dz exit))))))
-      (when (and target (shield-blocks-p target hx hz))
+      (when (and target (shield-blocks-p target hx hz hy))
         ;; Turned by the shield: sparks and a clang, no damage.
         (effect game :shield hx hy hz dx dz)
         (emit game :shield hx hz)
@@ -1007,7 +1066,30 @@ round found its weak point."
              (emit game :impact hx hz)))
       (values target crit))))
 
+(defun damage-rig (game machine amount)
+  "A round into one of the rig's coolant cores; when a core gives out it bursts,
+and the rig grows more desperate."
+  (let ((core (machine-struck machine)))
+    (when (and core (plusp (nth core (machine-cores machine))))
+      ;; Copy first: checkpoints and the sector template share the original list.
+      (setf (machine-cores machine) (copy-list (machine-cores machine)))
+      (setf (nth core (machine-cores machine)) (max 0 (- (nth core (machine-cores machine)) amount))
+            (machine-health machine) (reduce #'+ (machine-cores machine))
+            (machine-hit-time machine) 0.1 (game-hit-time game) 0.12)
+      (emit game :hit (machine-x machine) (machine-z machine))
+      (when (zerop (nth core (machine-cores machine)))
+        (multiple-value-bind (cx cy cz) (rig-core-position machine core)
+          (declare (ignore cy))
+          (effect game :explode cx cz :sentinel)
+          (emit game :core-burst cx cz))
+        (setf (game-shake game) (max (game-shake game) 0.5)))
+      (when (zerop (machine-health machine))
+        (destroy-machine game machine)
+        (emit game :rig-down)))))
+
 (defun damage-machine (game machine amount &optional crit)
+  (when (eq (machine-kind machine) :rig)
+    (return-from damage-machine (damage-rig game machine amount)))
   (when (plusp (machine-health machine))
     (setf (machine-health machine) (max 0 (- (machine-health machine) amount))
           (machine-hit-time machine) 0.1
@@ -1206,7 +1288,6 @@ block is an obstacle."
          (z0 (- (world-box-z floor) (/ (world-box-depth floor) 2)))
          (cols (floor (world-box-width floor) 0.5)) (rows (floor (world-box-depth floor) 0.5))
          (walls (obstacles game))
-         (tall (remove-if (lambda (wall) (< (box-top wall) 2.0)) walls))
          (heights (make-hash-table :test 'equal)))
     (labels ((cell (x z) (cons (max 0 (min (1- cols) (floor (- x x0) 0.5)))
                                (max 0 (min (1- rows) (floor (- z z0) 0.5)))))
@@ -1221,9 +1302,14 @@ block is an obstacle."
                                          (let ((top (box-top wall)))
                                            (when (and (< top 2.0) (> top h) (overlaps-p cx cz 0.05 wall))
                                              (setf h top)))))))))
-             (free (c) (destructuring-bind (cx cz) (center c)
-                         (notany (lambda (wall) (overlaps-p cx cz radius wall)) (if climb tall walls))))
-             (passable (from to) (and (free to)
+             (free (c h) (destructuring-bind (cx cz) (center c)
+                           (if climb
+                               ;; Clear of anything too tall to step onto from height H.
+                               (notany (lambda (wall) (and (> (box-top wall) (+ h +step-height+))
+                                                           (overlaps-p cx cz radius wall)))
+                                       walls)
+                               (notany (lambda (wall) (overlaps-p cx cz radius wall)) walls))))
+             (passable (from to) (and (free to (min (height from) (height to)))
                                       (or (not climb) (<= (- (height to) (height from)) +step-height+)))))
       (let* ((start (cell x z)) (goal (cell tx tz))
              (previous (make-hash-table :test 'equal))
@@ -1421,6 +1507,52 @@ sight for half a second, then fire a quick bolt, and keep moving."
                  (machine-charge-x machine) (game-x game) (machine-charge-z machine) (game-z game))
            (emit-warning game machine :sentinel-warning)))))))
 
+(defun rig-phase (machine)
+  "How many of the rig's cores are gone: 0, 1 or 2."
+  (count-if #'zerop (machine-cores machine)))
+
+(defun rig-beam-angles (machine)
+  (if (>= (rig-phase machine) 2)
+      (list (machine-angle machine) (+ (machine-angle machine) pi))
+      (list (machine-angle machine))))
+
+(defun update-rig (game machine dt dx dz distance)
+  "The maintenance rig: turns slowly to keep its front cores on the runner,
+sweeps a knee-high cutting beam around its chamber (two beams once two cores
+are gone), and from its second phase launches skitters from its bays."
+  (setf (game-intensity game) 2)
+  (turn-toward machine dx dz 0.35 dt)
+  (let* ((phase (rig-phase machine))
+         (speed (+ 0.75 (* 0.2 phase)))
+         (old (machine-angle machine))
+         (new (+ old (* speed dt))))
+    (setf (machine-angle machine) new)
+    ;; The beam cuts at 0.9 m: jump it, or stand up on a walkway.
+    (let ((bearing (atan dx (- dz))))
+      (dolist (offset (if (>= phase 2) (list 0.0 pi) (list 0.0)))
+        (let ((from (- (mod (+ (- (+ old offset) bearing) pi) (* 2 pi)) pi))
+              (to (- (mod (+ (- (+ new offset) bearing) pi) (* 2 pi)) pi)))
+          (when (and (<= from 0.0 to) (< (- to from) 1.0) (< distance 15.0)
+                     (< (game-feet game) 0.5)
+                     ;; Anything solid between, other than the rig's own body, shields the runner.
+                     (notany (lambda (wall)
+                               (and (not (overlaps-p (machine-x machine) (machine-z machine) 0.0 wall))
+                                    (ray-box (machine-x machine) 0.9 (machine-z machine)
+                                             (/ dx distance) 0.0 (/ dz distance) wall distance)))
+                             (obstacles game)))
+            (damage-player game 18 (machine-x machine) (machine-z machine))
+            (effect game :beam-cut (game-x game) (game-z game))))))
+    ;; Launch skitters once a core is gone.
+    (when (and (plusp phase) (<= (machine-attack-time machine) 0))
+      (setf (machine-attack-time machine) (if (>= phase 2) 7.0 10.0))
+      (let* ((a (+ (machine-yaw machine) (random 6.28 (game-random game))))
+             (x (+ (machine-x machine) (* 2.3 (sin a)))) (z (- (machine-z machine) (* 2.3 (cos a)))))
+        (push (make-machine :kind :skitter :x x :z z :health 1 :alert t :emerged t
+                            :phase (random 6.0 (game-random game)))
+              (game-machines game))
+        (emit game :emerge x z)
+        (effect game :emerge x z)))))
+
 (defun update-eel (game machine dt dx dz distance)
   (let* ((surface (local-water game (machine-x machine) (machine-z machine)))
          (swimmer (> (water-depth game) 0.25))
@@ -1557,6 +1689,7 @@ sight for half a second, then fire a quick bolt, and keep moving."
             (:warden (update-warden game machine dt dx dz distance))
             (:eel (update-eel game machine dt dx dz distance))
             (:drone (update-drone game machine dt dx dz distance))
+            (:rig (update-rig game machine dt dx dz distance))
             (:sentinel (update-sentinel game machine dx dz distance))))))))
 
 (defun hatch-locked-p (game)
@@ -1720,9 +1853,8 @@ water sweeping along x that throws down anyone caught in the open."
            (setf (game-wave-struck game) t)
            (unless (sheltered-p game (game-x game) (game-z game) dir)
              (damage-player game 14 (- (game-x game) dir) (game-z game))
-             (multiple-value-bind (x z)
-                 (move-actor game (game-x game) (game-z game) (* dir 2.4) 0.0 0.25 (game-feet game))
-               (setf (game-x game) x (game-z game) z))
+             ;; The wave picks the runner up and carries them several metres.
+             (setf (game-push-x game) (* dir 11.0) (game-push-z game) 0.0)
              (setf (game-shake game) (max (game-shake game) 0.45))
              (emit game :wave-hit)
              (effect game :wave-hit (game-x game) (game-z game))))
@@ -1836,8 +1968,23 @@ water sweeping along x that throws down anyone caught in the open."
        ;; Stepping up stairs keeps the runner on the surface.
        (setf (game-feet game) ground (game-rise-speed game) 0.0)))))
 
+(defun update-push (game dt)
+  "Carry the runner along a shove that bleeds away, stopping at walls."
+  (when (> (+ (abs (game-push-x game)) (abs (game-push-z game))) 0.05)
+    (multiple-value-bind (x z)
+        (move-actor game (game-x game) (game-z game)
+                    (* dt (game-push-x game)) (* dt (game-push-z game)) 0.25 (game-feet game))
+      (when (and (< (abs (- x (game-x game))) 1e-4) (< (abs (- z (game-z game))) 1e-4))
+        ;; Slammed into something solid.
+        (setf (game-push-x game) 0.0 (game-push-z game) 0.0))
+      (setf (game-x game) x (game-z game) z))
+    (let ((decay (exp (* -2.2 dt))))
+      (setf (game-push-x game) (* decay (game-push-x game))
+            (game-push-z game) (* decay (game-push-z game))))))
+
 (defun update-world (game dt)
   "Advance water, gate, recovery and presentation timers."
+  (update-push game dt)
   (let* ((flooded (or (not (game-gate-open game)) (eq (game-finale-phase game) :purge)))
          (target (if flooded 1.0 0.0)))
     (setf (game-water-level game)
