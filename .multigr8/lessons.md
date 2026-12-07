@@ -18,4 +18,7 @@
 - Any new machine kind must be added to every `ecase` on `machine-kind` and `machine-mode`. A warden reached the crawler-only `:recover` mode through `damage-machine`.
 - Tune each mission with `tools/sim-human.lisp --end-toplevel-options --mission N`. If the bot loops on deaths at one spot, the usual cause is two sentinels covering a gate landing, or a checkpoint saved in a bad spot.
 - New `machine-kind` values also need cases in `smoke-aim-height` (desktop.lisp), `update-lock` drowning, `draw-world` dispatch and the explode debris. Eels and drones use `machine-lift` for their hitbox height.
+- Movement and support used different radii (collision 0.25, standing 0.12), so a runner could drop off a ledge and stay wedged in its side. `move-actor` now ignores walls the actor already overlaps. When a bot jitters in place, test `move-actor` at that spot first.
+- The smoke route has a frame cap (now 7000) and finale-specific asserts. Long boss missions and reserve-less finales need both adjusted.
+- Collision boxes for things that draw themselves (the rig) use `+hidden-material+`, so `draw-world` and the dressing skip them.
 
