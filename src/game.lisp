@@ -478,13 +478,13 @@ the face point and the unit normal pointing back into the room."
   (and (< (abs (- x (world-box-x block))) (+ radius (/ (world-box-width block) 2)))
        (< (abs (- z (world-box-z block))) (+ radius (/ (world-box-depth block) 2)))))
 
-(defun wall-top (wall)
+(defun box-top (wall)
   (+ (world-box-y wall) (* 0.5 (world-box-height wall))))
 
 (defun move-actor (game x z dx dz radius &optional (feet 0.0))
   "Slide X Z by DX DZ against the walls. Anything whose top is within a step of
 FEET can be walked onto."
-  (let ((walls (remove-if (lambda (wall) (<= (wall-top wall) (+ feet +step-height+)))
+  (let ((walls (remove-if (lambda (wall) (<= (box-top wall) (+ feet +step-height+)))
                           (obstacles game))))
     (unless (some (lambda (wall) (overlaps-p (+ x dx) z radius wall)) walls)
       (incf x dx))
@@ -497,7 +497,7 @@ FEET can be walked onto."
 a platform no higher than a step above FEET."
   (let ((ground 0.0))
     (dolist (wall (obstacles game) ground)
-      (let ((top (wall-top wall)))
+      (let ((top (box-top wall)))
         (when (and (< top 2.0) (<= top (+ feet +step-height+)) (> top ground)
                    (overlaps-p x z 0.12 wall))
           (setf ground top))))))
@@ -819,7 +819,7 @@ block is an obstacle."
          (z0 (- (world-box-z floor) (/ (world-box-depth floor) 2)))
          (cols (floor (world-box-width floor) 0.5)) (rows (floor (world-box-depth floor) 0.5))
          (walls (obstacles game))
-         (tall (remove-if (lambda (wall) (< (wall-top wall) 2.0)) walls))
+         (tall (remove-if (lambda (wall) (< (box-top wall) 2.0)) walls))
          (heights (make-hash-table :test 'equal)))
     (labels ((cell (x z) (cons (max 0 (min (1- cols) (floor (- x x0) 0.5)))
                                (max 0 (min (1- rows) (floor (- z z0) 0.5)))))
@@ -829,7 +829,7 @@ block is an obstacle."
                                    (destructuring-bind (cx cz) (center c)
                                      (let ((h 0.0))
                                        (dolist (wall walls h)
-                                         (let ((top (wall-top wall)))
+                                         (let ((top (box-top wall)))
                                            (when (and (< top 2.0) (> top h) (overlaps-p cx cz 0.05 wall))
                                              (setf h top)))))))))
              (free (c) (destructuring-bind (cx cz) (center c)
