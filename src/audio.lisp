@@ -682,6 +682,59 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
     (render-metal tr (sec (rnd 0 0.05)) (sec 0.01) :base (rnd 1500 2500) :hp 4500 :decay 0.003 :gain 0.5))
   (render-resonator tr 0 (sec 0.05) (rnd 2700 3300) '(1 1.4) '(0.012 0.008) '(1 0.5) :gain 0.12))
 
+;;; Gameplay events
+
+(defsound sfx-crit (v :seconds 0.6 :peak 0.5)
+  ;; A bright, ringing weak-point ping layered over the normal hit.
+  (let ((f (rnd 3000 3500)))
+    (render-resonator tr 0 (sec 0.55) f '(1 2.76 5.4) '(0.28 0.16 0.08) '(1 0.5 0.25) :gain 0.45 :strike-gain 0.2)
+    (render-tone tr 0 (sec 0.25) (* f 0.8) (* f 0.8) :fm-ratio 3.5 :fm-index 1.5 :fm-decay 0.05 :decay 0.08 :gain 0.25)
+    (render-noise tr 0 (sec 0.02) :mode :hp :f0 6000 :decay 0.003 :gain 0.4)))
+
+(defsound sfx-pounce (v :seconds 0.55 :peak 0.55)
+  ;; Hydraulic lunge: a released-pressure hiss with a piston thunk.
+  (let ((p (rnd 0.94 1.06)))
+    (render-noise tr 0 (sec 0.35) :mode :hp :f0 (* 2400 p) :attack 0.008 :decay 0.1 :gain 0.6)
+    (render-noise tr 0 (sec 0.25) :mode :bp :f0 (* 1400 p) :f1 (* 4200 p) :resonance 0.4 :attack 0.01 :decay 0.08 :gain 0.4)
+    (render-tone tr 0 (sec 0.15) (* 150 p) (* 60 p) :sweep 0.02 :decay 0.05 :gain 0.6 :drive 1.0)
+    (render-metal tr (sec 0.02) (sec 0.04) :base (* 1300 p) :hp 3500 :decay 0.01 :gain 0.3)))
+
+(defsound sfx-skitter-step (v :seconds 0.06 :peak 0.1)
+  ;; Lighter and higher than a crawler step; several play at once.
+  (dotimes (i (+ 1 (mod v 2)))
+    (render-metal tr (sec (rnd 0 0.025)) (sec 0.008) :base (rnd 2600 3600) :hp 6500 :decay 0.002 :gain 0.5))
+  (render-resonator tr 0 (sec 0.03) (rnd 4200 5000) '(1 1.5) '(0.006 0.004) '(1 0.4) :gain 0.1))
+
+(defsound sfx-emerge (v :seconds 1.2 :peak 0.5 :room 0.7)
+  ;; A wet surfacing splash with a servo whine as the machine unfolds.
+  (render-noise tr 0 (sec 0.5) :mode :bp :f0 450 :f1 2600 :resonance 0.3 :attack 0.01 :decay 0.15 :gain 0.6 :rev 0.3)
+  (render-noise tr 0 (sec 0.2) :mode :lp :f0 350 :decay 0.06 :gain 0.4)
+  (dotimes (i 6)
+    (let ((f (rnd 400 900)))
+      (render-tone tr (sec (rnd 0.05 0.5)) (sec 0.03) f (* f 2.0) :decay 0.012 :gain 0.12)))
+  (render-tone tr (sec 0.15) (sec 0.8) 380 950 :wave :square :cutoff 2600 :resonance 0.3 :attack 0.1 :release 0.2
+                                             :tremolo-rate 22 :tremolo-depth 0.3 :gain 0.12 :rev 0.3))
+
+(defsound sfx-pickup (v :seconds 0.7 :peak 0.36)
+  ;; A short rising confirmation: two soft FM chimes a fifth apart.
+  (render-tone tr 0 (sec 0.35) (midi-frequency 76) (midi-frequency 76) :fm-ratio 2.0 :fm-index 0.7 :fm-decay 0.08
+                                                                     :decay 0.12 :gain 0.4)
+  (render-tone tr (sec 0.07) (sec 0.5) (midi-frequency 83) (midi-frequency 83) :fm-ratio 2.0 :fm-index 0.6 :fm-decay 0.08
+                                                                             :decay 0.18 :gain 0.38)
+  (render-metal tr 0 (sec 0.02) :base 1500 :hp 4000 :decay 0.005 :gain 0.15))
+
+(defsound sfx-hatch (v :seconds 3.2 :stereo t :room 0.85 :damp 0.5 :peak 0.62)
+  ;; A heavy pressure door unsealing: latch clunks, a burst of escaping
+  ;; pressure, the slab groaning open, and a final stop.
+  (dolist (at '(0.0 0.12))
+    (render-tone tr (sec at) (sec 0.3) 95 50 :sweep 0.03 :decay 0.08 :gain 0.6 :drive 1.2)
+    (render-resonator tr (sec at) (sec 0.5) (rnd 500 650) '(1 1.47 2.3) '(0.15 0.1 0.07) '(1 0.6 0.4) :gain 0.3 :strike-gain 0.5 :rev 0.3))
+  (render-noise tr (sec 0.2) (sec 1.4) :mode :hp :f0 2200 :f1 900 :attack 0.02 :decay 0.45 :gain 0.6 :stereo t :rev 0.3)
+  (render-tone tr (sec 0.5) (sec 2.0) 48 40 :wave :saw :cutoff 260 :cutoff-end 520 :resonance 0.7 :attack 0.3 :release 0.6
+                                           :gain 0.28 :rev 0.5)
+  (render-resonator tr (sec 2.6) (sec 1.0) 120 '(1 1.52 2.47 3.33) '(0.9 0.6 0.4 0.3) '(1 0.7 0.5 0.35) :gain 0.45 :strike-gain 0.6 :rev 0.5)
+  (render-tone tr (sec 2.6) (sec 0.6) 70 38 :sweep 0.05 :decay 0.25 :gain 0.55 :rev 0.3))
+
 ;;; ------------------------------------------------------------------
 ;;; Effect table
 
@@ -723,7 +776,13 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
       (def :hit #'sfx-hit 4 :priority 2 :gain 0.9 :pitch 0.05)
       (def :impact #'sfx-impact 4 :priority 1 :gain 0.8 :pitch 0.06)
       (def :machine-death #'sfx-machine-death 2 :priority 2 :gain 1.0 :pitch 0.04)
-      (def :crawler-step #'sfx-crawler-step 4 :priority 0 :gain 0.8 :pitch 0.08 :jitter 0.25))
+      (def :crawler-step #'sfx-crawler-step 4 :priority 0 :gain 0.8 :pitch 0.08 :jitter 0.25)
+      (def :crit #'sfx-crit 3 :priority 2 :gain 0.85 :pitch 0.04)
+      (def :pounce #'sfx-pounce 3 :priority 2 :gain 1.0 :pitch 0.04)
+      (def :skitter-step #'sfx-skitter-step 4 :priority 0 :gain 0.55 :pitch 0.1 :jitter 0.3)
+      (def :emerge #'sfx-emerge 2 :priority 2 :gain 0.95 :pitch 0.05)
+      (def :pickup #'sfx-pickup 1 :priority 2 :gain 0.8 :pitch 0.0 :jitter 0.0)
+      (def :hatch #'sfx-hatch 1 :priority 2 :gain 1.0 :pitch 0.0))
     table))
 
 (defparameter *effects* (build-effects))
@@ -969,6 +1028,9 @@ audio thread mixes."
       (%queue-effects mixer events))))
 
 (defun %queue-effects (mixer events)
+  ;; The exit hatch is the main sound when the game emits :gate alongside it.
+  (when (member :hatch events)
+    (setf events (remove :gate events)))
   (dolist (event events)
     (let* ((kind (if (consp event) (car event) event))
            (x (and (consp event) (consp (cdr event)) (second event)))
