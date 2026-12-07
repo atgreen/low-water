@@ -893,7 +893,7 @@ warden while still facing it, or NIL when the shot is already open."
         (setf (game-status game) :lost (session-outcome-time session) 1.5
               (game-checkpoint game) (copy-game game))
         (shot "11-lost" game :frames 4))
-      (dolist (weapon '(:sidearm :carbine :scatter))
+      (dolist (weapon '(:sidearm :carbine :scatter :harpoon))
         (let ((game (sector-game 2 :at '(30.0 -27.0) :yaw (* 0.9 pi))))
           (setf (game-weapon game) weapon)
           (shot (format nil "13-~(~A~)" weapon) game)))
@@ -967,6 +967,7 @@ warden while still facing it, or NIL when the shot is already open."
                          (machine-health rig) (reduce #'+ cores)
                          (machine-yaw rig) 0.2 (machine-angle rig) 2.2))
                  (shot label game)))
+      (shot "50-cache" (sector-game 1 :mission 0 :at '(25.0 -21.0) :yaw (* 0.5 pi) :pitch -0.3))
       (shot "46-core-intake" (sector-game 0 :mission 3 :at '(27.0 -24.0) :yaw (* 1.4 pi) :pitch 0.05))
       (let ((game (sector-game 1 :mission 3 :open t :at '(21.0 -12.0) :yaw (* 0.9 pi) :pitch 0.0)))
         (setf (game-flood game) 0.9)
