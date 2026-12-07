@@ -1,4 +1,10 @@
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
 #define GL_GLEXT_PROTOTYPES
+#endif
 #include <SDL3/SDL.h>
 #include <GL/gl.h>
 #include <GL/glext.h>
@@ -10,6 +16,68 @@
 /* Low Water native layer: SDL3 window, input and audio, and a small OpenGL 3.3
    renderer for lit, procedurally textured boxes with an HDR post-process chain.
    Lisp submits boxes, lights and HUD primitives every frame. */
+
+#ifdef _WIN32
+/* opengl32.dll exports only OpenGL 1.1. Everything newer comes from the driver
+   once a context exists; these pointers keep the standard names. */
+#define LW_GL_FUNCTIONS(X) \
+    X(PFNGLACTIVETEXTUREPROC, glActiveTexture) \
+    X(PFNGLATTACHSHADERPROC, glAttachShader) \
+    X(PFNGLBINDBUFFERPROC, glBindBuffer) \
+    X(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer) \
+    X(PFNGLBINDRENDERBUFFERPROC, glBindRenderbuffer) \
+    X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray) \
+    X(PFNGLBUFFERDATAPROC, glBufferData) \
+    X(PFNGLCHECKFRAMEBUFFERSTATUSPROC, glCheckFramebufferStatus) \
+    X(PFNGLCOMPILESHADERPROC, glCompileShader) \
+    X(PFNGLCREATEPROGRAMPROC, glCreateProgram) \
+    X(PFNGLCREATESHADERPROC, glCreateShader) \
+    X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers) \
+    X(PFNGLDELETEFRAMEBUFFERSPROC, glDeleteFramebuffers) \
+    X(PFNGLDELETEPROGRAMPROC, glDeleteProgram) \
+    X(PFNGLDELETERENDERBUFFERSPROC, glDeleteRenderbuffers) \
+    X(PFNGLDELETESHADERPROC, glDeleteShader) \
+    X(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays) \
+    X(PFNGLDRAWARRAYSINSTANCEDPROC, glDrawArraysInstanced) \
+    X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray) \
+    X(PFNGLFRAMEBUFFERRENDERBUFFERPROC, glFramebufferRenderbuffer) \
+    X(PFNGLFRAMEBUFFERTEXTURE2DPROC, glFramebufferTexture2D) \
+    X(PFNGLGENBUFFERSPROC, glGenBuffers) \
+    X(PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers) \
+    X(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers) \
+    X(PFNGLGENVERTEXARRAYSPROC, glGenVertexArrays) \
+    X(PFNGLGETPROGRAMINFOLOGPROC, glGetProgramInfoLog) \
+    X(PFNGLGETPROGRAMIVPROC, glGetProgramiv) \
+    X(PFNGLGETSHADERINFOLOGPROC, glGetShaderInfoLog) \
+    X(PFNGLGETSHADERIVPROC, glGetShaderiv) \
+    X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation) \
+    X(PFNGLLINKPROGRAMPROC, glLinkProgram) \
+    X(PFNGLRENDERBUFFERSTORAGEPROC, glRenderbufferStorage) \
+    X(PFNGLSHADERSOURCEPROC, glShaderSource) \
+    X(PFNGLUNIFORM1FPROC, glUniform1f) \
+    X(PFNGLUNIFORM1IPROC, glUniform1i) \
+    X(PFNGLUNIFORM1IVPROC, glUniform1iv) \
+    X(PFNGLUNIFORM2FPROC, glUniform2f) \
+    X(PFNGLUNIFORM3FVPROC, glUniform3fv) \
+    X(PFNGLUNIFORM4FVPROC, glUniform4fv) \
+    X(PFNGLUSEPROGRAMPROC, glUseProgram) \
+    X(PFNGLVERTEXATTRIBDIVISORPROC, glVertexAttribDivisor) \
+    X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer)
+#define LW_GL_DECLARE(type, name) static type name;
+LW_GL_FUNCTIONS(LW_GL_DECLARE)
+
+static bool load_gl_functions(void) {
+#define LW_GL_LOAD(type, name) \
+    if (!(name = (type) SDL_GL_GetProcAddress(#name))) { \
+        SDL_SetError("OpenGL function %s is unavailable", #name); \
+        return false; \
+    }
+    LW_GL_FUNCTIONS(LW_GL_LOAD)
+    return true;
+}
+#else
+static bool load_gl_functions(void) { return true; }
+#endif
 
 static SDL_Window *window;
 static SDL_GLContext context;
@@ -536,6 +604,7 @@ int lw_open(int smoke, int requested_interval) {
     if (!window) goto failure;
     context = SDL_GL_CreateContext(window);
     if (!context) goto failure;
+    if (!load_gl_functions()) goto failure;
     if (!setup_renderer()) {
         SDL_SetError("OpenGL renderer initialization failed");
         goto failure;

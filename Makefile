@@ -1,4 +1,4 @@
-.PHONY: all deps binary play check smoke gallery package score clean
+.PHONY: all deps binary play check smoke gallery package score clean windows-toolchain windows-native windows package-windows
 
 SBCL ?= sbcl
 OCICL ?= ocicl
@@ -55,5 +55,51 @@ gallery: all | deps
 score:
 	tools/fetch-orchestra.sh && tools/render-score.sh
 
+# Windows x86-64 cross-build. windows-native cross-compiles the SDL3/OpenGL bridge
+# with MinGW-w64 (tools/windows-toolchain.sh extracts it without root). The
+# executable must be saved by Windows SBCL: set WINDOWS_SBCL to its sbcl.exe, run
+# under $(WINE) unless WINE is set empty on a Windows host.
+WINDOWS_DIR := build/low-water-windows-x86_64
+MINGW_ROOT ?= build/mingw-sysroot
+MINGW_SYSROOT := $(MINGW_ROOT)/usr/x86_64-w64-mingw32/sys-root
+MINGW_CC ?= $(MINGW_ROOT)/usr/bin/x86_64-w64-mingw32-gcc
+WINE ?= wine
+WINDOWS_SBCL ?=
+
+windows-toolchain:
+	tools/windows-toolchain.sh
+
+windows-native: $(WINDOWS_DIR)/low-water-native.dll $(WINDOWS_DIR)/SDL3.dll
+
+build/windows/low-water-native.dll: native/platform.c | windows-toolchain
+	mkdir -p $(@D)
+	PATH="$(abspath $(MINGW_ROOT))/usr/bin:$$PATH" $(MINGW_CC) --sysroot=$(MINGW_SYSROOT) -std=c11 -O2 -Wall -Wextra -Werror -shared -I$(MINGW_SYSROOT)/mingw/include $< -o $@ -L$(MINGW_SYSROOT)/mingw/lib -lSDL3 -lopengl32 -lm
+
+$(WINDOWS_DIR)/low-water-native.dll: build/windows/low-water-native.dll
+	mkdir -p $(@D)
+	cp $< $@
+
+$(WINDOWS_DIR)/SDL3.dll: | windows-toolchain
+	mkdir -p $(@D)
+	cp $(MINGW_SYSROOT)/mingw/bin/SDL3.dll $@
+
+windows: windows-native $(WINDOWS_DIR)/low-water.exe
+
+$(WINDOWS_DIR)/low-water.exe: tools/build-windows.lisp $(LISP_SOURCES)
+	@test -n "$(WINDOWS_SBCL)" || { echo "Set WINDOWS_SBCL to a Windows sbcl.exe (run under WINE=$(WINE))."; exit 1; }
+	mkdir -p $(@D)
+	$(WINE) "$(WINDOWS_SBCL)" --noinform --non-interactive --load tools/build-windows.lisp $@.tmp.exe
+	mv $@.tmp.exe $@
+
+package-windows: build/low-water-windows-x86_64.zip
+
+build/low-water-windows-x86_64.zip: windows $(WINDOWS_DIR)/README.md
+	rm -f $@
+	cd build && zip -qr $(notdir $@) $(notdir $(WINDOWS_DIR))
+
+$(WINDOWS_DIR)/README.md: README.md
+	mkdir -p $(@D)
+	cp $< $@
+
 clean:
-	rm -rf build/low-water-native.so $(BINARY_DIR) build/low-water-linux-x86_64.tar.gz
+	rm -rf build/low-water-native.so $(BINARY_DIR) build/low-water-linux-x86_64.tar.gz build/windows $(WINDOWS_DIR) build/low-water-windows-x86_64.zip

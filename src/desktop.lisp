@@ -488,7 +488,8 @@
 (defvar *native-library* nil)
 
 (defun packaged-main ()
-  (let ((*native-library* (merge-pathnames "low-water-native.so" (truename "/proc/self/exe"))))
+  (let ((*native-library* #+win32 (merge-pathnames "low-water-native.dll" sb-ext:*runtime-pathname*)
+                          #-win32 (merge-pathnames "low-water-native.so" (truename "/proc/self/exe"))))
     (apply #'play (rest sb-ext:*posix-argv*))))
 
 (defun play (&rest arguments)
@@ -517,7 +518,8 @@
            (timing (or smoke (member "--timing" arguments :test #'equal)))
            (playtest (member "--playtest" arguments :test #'equal))
            (library (or *native-library*
-                        (asdf:system-relative-pathname "low-water" "build/low-water-native.so"))))
+                        (asdf:system-relative-pathname "low-water" #+win32 "build/windows/low-water-native.dll"
+                                                                   #-win32 "build/low-water-native.so"))))
       (when screenshots (ensure-directories-exist (uiop:ensure-directory-pathname screenshots)))
       (when gallery
         (ensure-directories-exist (uiop:ensure-directory-pathname gallery))
