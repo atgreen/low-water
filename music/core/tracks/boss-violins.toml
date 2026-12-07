@@ -1,0 +1,23 @@
+id = "boss-violins"
+name = "boss-violins"
+type = 0
+default_pitch = 60
+volume = 0.750
+pan = -0.300
+mute = false
+solo = false
+mixer_insert = "ins-16"
+
+[generator]
+type = "sfz"
+path = "../sfz/violins-spic.sfz"
+
+[[clips]]
+id = "boss-violins"
+name = "boss-violins"
+ctype = 0
+start = 0
+length = 64
+content_length = 32
+looped = true
+notes = "clips/boss-violins/boss-violins.notes"

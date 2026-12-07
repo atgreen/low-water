@@ -1,0 +1,23 @@
+id = "credits-glock"
+name = "credits-glock"
+type = 0
+default_pitch = 60
+volume = 0.300
+pan = 0.300
+mute = false
+solo = false
+mixer_insert = "ins-12"
+
+[generator]
+type = "sfz"
+path = "../sfz/glock.sfz"
+
+[[clips]]
+id = "credits-glock"
+name = "credits-glock"
+ctype = 0
+start = 0
+length = 48
+content_length = 48
+looped = true
+notes = "clips/credits-glock/credits-glock.notes"

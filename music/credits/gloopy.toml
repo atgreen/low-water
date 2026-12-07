@@ -1,0 +1,58 @@
+format = "gloopy-composition"
+version = 1
+title = "Low Water - Ending"
+bpm = 72
+ts_num = 4
+ts_den = 4
+swing = 0.5
+
+[[tracks]]
+id = "credits-celli"
+file = "tracks/credits-celli.toml"
+
+[[tracks]]
+id = "credits-violas"
+file = "tracks/credits-violas.toml"
+
+[[tracks]]
+id = "credits-violins"
+file = "tracks/credits-violins.toml"
+
+[[tracks]]
+id = "credits-basses"
+file = "tracks/credits-basses.toml"
+
+[[tracks]]
+id = "credits-solo"
+file = "tracks/credits-solo.toml"
+
+[[tracks]]
+id = "credits-harp"
+file = "tracks/credits-harp.toml"
+
+[[tracks]]
+id = "credits-horns"
+file = "tracks/credits-horns.toml"
+
+[[tracks]]
+id = "credits-trumpets"
+file = "tracks/credits-trumpets.toml"
+
+[[tracks]]
+id = "credits-high"
+file = "tracks/credits-high.toml"
+
+[[tracks]]
+id = "credits-timpani"
+file = "tracks/credits-timpani.toml"
+
+[[tracks]]
+id = "credits-percussion"
+file = "tracks/credits-percussion.toml"
+
+[[tracks]]
+id = "credits-glock"
+file = "tracks/credits-glock.toml"
+
+[mixer]
+file = "mixer/inserts.toml"

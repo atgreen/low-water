@@ -1,0 +1,23 @@
+id = "combat-tuba"
+name = "combat-tuba"
+type = 0
+default_pitch = 60
+volume = 0.750
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-13"
+
+[generator]
+type = "sfz"
+path = "../sfz/tuba-stac.sfz"
+
+[[clips]]
+id = "combat-tuba"
+name = "combat-tuba"
+ctype = 0
+start = 0
+length = 64
+content_length = 32
+looped = true
+notes = "clips/combat-tuba/combat-tuba.notes"

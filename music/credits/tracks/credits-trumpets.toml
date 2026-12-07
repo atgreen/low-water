@@ -1,0 +1,23 @@
+id = "credits-trumpets"
+name = "credits-trumpets"
+type = 0
+default_pitch = 60
+volume = 0.700
+pan = 0.150
+mute = false
+solo = false
+mixer_insert = "ins-8"
+
+[generator]
+type = "sfz"
+path = "../sfz/trumpet-sus.sfz"
+
+[[clips]]
+id = "credits-trumpets"
+name = "credits-trumpets"
+ctype = 0
+start = 0
+length = 48
+content_length = 48
+looped = true
+notes = "clips/credits-trumpets/credits-trumpets.notes"

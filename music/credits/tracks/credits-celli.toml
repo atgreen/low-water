@@ -1,0 +1,23 @@
+id = "credits-celli"
+name = "credits-celli"
+type = 0
+default_pitch = 60
+volume = 0.720
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-1"
+
+[generator]
+type = "sfz"
+path = "../sfz/celli-sus.sfz"
+
+[[clips]]
+id = "credits-celli"
+name = "credits-celli"
+ctype = 0
+start = 0
+length = 48
+content_length = 48
+looped = true
+notes = "clips/credits-celli/credits-celli.notes"

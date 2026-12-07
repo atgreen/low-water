@@ -1,0 +1,23 @@
+id = "explore-harp"
+name = "explore-harp"
+type = 0
+default_pitch = 60
+volume = 0.600
+pan = -0.300
+mute = false
+solo = false
+mixer_insert = "ins-4"
+
+[generator]
+type = "sfz"
+path = "../sfz/harp.sfz"
+
+[[clips]]
+id = "explore-harp"
+name = "explore-harp"
+ctype = 0
+start = 0
+length = 64
+content_length = 32
+looped = true
+notes = "clips/explore-harp/explore-harp.notes"

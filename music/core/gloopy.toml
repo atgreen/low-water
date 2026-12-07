@@ -1,0 +1,102 @@
+format = "gloopy-composition"
+version = 1
+title = "Low Water - Control Core"
+bpm = 100
+ts_num = 4
+ts_den = 4
+swing = 0.5
+
+[[tracks]]
+id = "explore-basses"
+file = "tracks/explore-basses.toml"
+
+[[tracks]]
+id = "explore-celli"
+file = "tracks/explore-celli.toml"
+
+[[tracks]]
+id = "explore-violas"
+file = "tracks/explore-violas.toml"
+
+[[tracks]]
+id = "explore-harp"
+file = "tracks/explore-harp.toml"
+
+[[tracks]]
+id = "explore-metal"
+file = "tracks/explore-metal.toml"
+
+[[tracks]]
+id = "tension-celli"
+file = "tracks/tension-celli.toml"
+
+[[tracks]]
+id = "tension-timpani"
+file = "tracks/tension-timpani.toml"
+
+[[tracks]]
+id = "tension-violins"
+file = "tracks/tension-violins.toml"
+
+[[tracks]]
+id = "tension-horns"
+file = "tracks/tension-horns.toml"
+
+[[tracks]]
+id = "combat-violins"
+file = "tracks/combat-violins.toml"
+
+[[tracks]]
+id = "combat-horns"
+file = "tracks/combat-horns.toml"
+
+[[tracks]]
+id = "combat-lowbrass"
+file = "tracks/combat-lowbrass.toml"
+
+[[tracks]]
+id = "combat-tuba"
+file = "tracks/combat-tuba.toml"
+
+[[tracks]]
+id = "combat-timpani"
+file = "tracks/combat-timpani.toml"
+
+[[tracks]]
+id = "combat-percussion"
+file = "tracks/combat-percussion.toml"
+
+[[tracks]]
+id = "boss-violins"
+file = "tracks/boss-violins.toml"
+
+[[tracks]]
+id = "boss-celli"
+file = "tracks/boss-celli.toml"
+
+[[tracks]]
+id = "boss-trumpets"
+file = "tracks/boss-trumpets.toml"
+
+[[tracks]]
+id = "boss-horns"
+file = "tracks/boss-horns.toml"
+
+[[tracks]]
+id = "boss-trombones"
+file = "tracks/boss-trombones.toml"
+
+[[tracks]]
+id = "boss-tuba"
+file = "tracks/boss-tuba.toml"
+
+[[tracks]]
+id = "boss-timpani"
+file = "tracks/boss-timpani.toml"
+
+[[tracks]]
+id = "boss-percussion"
+file = "tracks/boss-percussion.toml"
+
+[mixer]
+file = "mixer/inserts.toml"

@@ -1,0 +1,103 @@
+[[inserts]]
+id = "master"
+name = "Master"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-1"
+name = "credits-celli"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-2"
+name = "credits-violas"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-3"
+name = "credits-violins"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-4"
+name = "credits-basses"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-5"
+name = "credits-solo"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-6"
+name = "credits-harp"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-7"
+name = "credits-horns"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-8"
+name = "credits-trumpets"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-9"
+name = "credits-high"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-10"
+name = "credits-timpani"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-11"
+name = "credits-percussion"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-12"
+name = "credits-glock"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false

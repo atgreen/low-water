@@ -1,0 +1,23 @@
+id = "explore-clarinet"
+name = "explore-clarinet"
+type = 0
+default_pitch = 60
+volume = 0.600
+pan = 0.150
+mute = false
+solo = false
+mixer_insert = "ins-5"
+
+[generator]
+type = "sfz"
+path = "../sfz/clarinet.sfz"
+
+[[clips]]
+id = "explore-clarinet"
+name = "explore-clarinet"
+ctype = 0
+start = 0
+length = 64
+content_length = 32
+looped = true
+notes = "clips/explore-clarinet/explore-clarinet.notes"

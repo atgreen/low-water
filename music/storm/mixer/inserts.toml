@@ -1,0 +1,143 @@
+[[inserts]]
+id = "master"
+name = "Master"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-1"
+name = "explore-violins"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-2"
+name = "explore-violas"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-3"
+name = "explore-celli"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-4"
+name = "explore-basses"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-5"
+name = "explore-horns"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-6"
+name = "tension-celli"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-7"
+name = "tension-basses"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-8"
+name = "tension-snare"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-9"
+name = "tension-timpani"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-10"
+name = "combat-horns"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-11"
+name = "combat-trumpets"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-12"
+name = "combat-strings"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-13"
+name = "combat-violins"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-14"
+name = "combat-lowbrass"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-15"
+name = "combat-tuba"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-16"
+name = "combat-timpani"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false
+
+[[inserts]]
+id = "ins-17"
+name = "combat-percussion"
+volume = 1.0
+pan = 0.0
+mute = false
+solo = false

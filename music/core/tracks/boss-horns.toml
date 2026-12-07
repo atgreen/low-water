@@ -1,0 +1,23 @@
+id = "boss-horns"
+name = "boss-horns"
+type = 0
+default_pitch = 60
+volume = 0.850
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-19"
+
+[generator]
+type = "sfz"
+path = "../sfz/horns-sus.sfz"
+
+[[clips]]
+id = "boss-horns"
+name = "boss-horns"
+ctype = 0
+start = 0
+length = 64
+content_length = 32
+looped = true
+notes = "clips/boss-horns/boss-horns.notes"

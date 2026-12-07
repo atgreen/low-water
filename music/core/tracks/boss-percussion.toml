@@ -1,0 +1,23 @@
+id = "boss-percussion"
+name = "boss-percussion"
+type = 0
+default_pitch = 60
+volume = 0.850
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-23"
+
+[generator]
+type = "sfz"
+path = "../sfz/percussion.sfz"
+
+[[clips]]
+id = "boss-percussion"
+name = "boss-percussion"
+ctype = 0
+start = 0
+length = 64
+content_length = 32
+looped = true
+notes = "clips/boss-percussion/boss-percussion.notes"

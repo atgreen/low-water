@@ -1,0 +1,23 @@
+id = "explore-celli"
+name = "explore-celli"
+type = 0
+default_pitch = 60
+volume = 0.720
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-3"
+
+[generator]
+type = "sfz"
+path = "../sfz/celli-sus.sfz"
+
+[[clips]]
+id = "explore-celli"
+name = "explore-celli"
+ctype = 0
+start = 0
+length = 96
+content_length = 48
+looped = true
+notes = "clips/explore-celli/explore-celli.notes"

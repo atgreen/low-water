@@ -1,0 +1,23 @@
+id = "boss-tuba"
+name = "boss-tuba"
+type = 0
+default_pitch = 60
+volume = 0.780
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-21"
+
+[generator]
+type = "sfz"
+path = "../sfz/tuba-stac.sfz"
+
+[[clips]]
+id = "boss-tuba"
+name = "boss-tuba"
+ctype = 0
+start = 0
+length = 64
+content_length = 32
+looped = true
+notes = "clips/boss-tuba/boss-tuba.notes"

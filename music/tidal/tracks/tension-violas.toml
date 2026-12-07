@@ -1,0 +1,23 @@
+id = "tension-violas"
+name = "tension-violas"
+type = 0
+default_pitch = 60
+volume = 0.600
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-8"
+
+[generator]
+type = "sfz"
+path = "../sfz/violas-trem.sfz"
+
+[[clips]]
+id = "tension-violas"
+name = "tension-violas"
+ctype = 0
+start = 0
+length = 64
+content_length = 32
+looped = true
+notes = "clips/tension-violas/tension-violas.notes"

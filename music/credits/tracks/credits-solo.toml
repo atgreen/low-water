@@ -1,0 +1,23 @@
+id = "credits-solo"
+name = "credits-solo"
+type = 0
+default_pitch = 60
+volume = 0.780
+pan = -0.050
+mute = false
+solo = false
+mixer_insert = "ins-5"
+
+[generator]
+type = "sfz"
+path = "../sfz/solo-violin.sfz"
+
+[[clips]]
+id = "credits-solo"
+name = "credits-solo"
+ctype = 0
+start = 0
+length = 48
+content_length = 48
+looped = true
+notes = "clips/credits-solo/credits-solo.notes"

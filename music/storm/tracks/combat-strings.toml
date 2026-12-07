@@ -1,0 +1,23 @@
+id = "combat-strings"
+name = "combat-strings"
+type = 0
+default_pitch = 60
+volume = 0.600
+pan = -0.350
+mute = false
+solo = false
+mixer_insert = "ins-12"
+
+[generator]
+type = "sfz"
+path = "../sfz/violins-sus.sfz"
+
+[[clips]]
+id = "combat-strings"
+name = "combat-strings"
+ctype = 0
+start = 0
+length = 96
+content_length = 48
+looped = true
+notes = "clips/combat-strings/combat-strings.notes"

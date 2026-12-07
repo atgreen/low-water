@@ -1,0 +1,23 @@
+id = "credits-violas"
+name = "credits-violas"
+type = 0
+default_pitch = 60
+volume = 0.650
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-2"
+
+[generator]
+type = "sfz"
+path = "../sfz/violas-sus.sfz"
+
+[[clips]]
+id = "credits-violas"
+name = "credits-violas"
+ctype = 0
+start = 0
+length = 48
+content_length = 48
+looped = true
+notes = "clips/credits-violas/credits-violas.notes"

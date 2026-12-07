@@ -1,0 +1,23 @@
+id = "tension-horns"
+name = "tension-horns"
+type = 0
+default_pitch = 60
+volume = 0.600
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-11"
+
+[generator]
+type = "sfz"
+path = "../sfz/horns-swell.sfz"
+
+[[clips]]
+id = "tension-horns"
+name = "tension-horns"
+ctype = 0
+start = 0
+length = 64
+content_length = 32
+looped = true
+notes = "clips/tension-horns/tension-horns.notes"

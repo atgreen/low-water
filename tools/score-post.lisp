@@ -3,10 +3,11 @@
 ;;;;   sbcl --script tools/score-post.lisp <render-dir> <assets/music>
 ;;;;
 ;;;; tools/render-score.sh calls this after Gloopy has written:
-;;;;   <render-dir>/mission/*.wav   one stem per mission track (export-stems)
+;;;;   <render-dir>/<project>/*.wav one render per stem group of a looped mission cue
 ;;;;   <render-dir>/title.wav       the title mix (two passes of the loop)
 ;;;;   <render-dir>/victory.wav     stingers project, beats 0-16
 ;;;;   <render-dir>/defeat.wav      stingers project, beats 20-28
+;;;;   <render-dir>/credits.wav     the campaign ending
 ;;;;
 ;;;; Gloopy 0.6.1 renders 44.1 kHz 24-bit stereo with a 2 s tail. The game runs
 ;;;; at 48 kHz, so this sums the mission tracks into exploration/tension/combat
@@ -184,54 +185,81 @@ notes would otherwise not line up across the loop point."
 
 (defun db (x) (* 20 (log (max x 1e-9) 10)))
 
+(defparameter *loops*
+  ;; project, beats per loop, samples per beat at 44.1 kHz and at 48 kHz
+  '(("mission" 64 29400 32000)     ; Intake Station, 90 BPM, 16 bars
+    ("tidal" 32 36750 40000)       ; Tidal Locks, 72 BPM, 8 bars
+    ("storm" 48 22050 24000)       ; Storm Deck, 120 BPM, 12 bars
+    ("core" 32 26460 28800)))      ; Control Core, 100 BPM, 8 bars (plus a boss layer)
+
+(defparameter *stem-names* '(("explore" . "exploration") ("tension" . "tension") ("combat" . "combat") ("boss" . "boss")))
+
+(defun process-loop (render out project beats beat-in beat-out report)
+  "Sum PROJECT's per-group renders into stems, cut and resample the second pass,
+and scale them together so the louder of the full mixes peaks at 0.85."
+  (let ((groups nil))
+    (dolist (path (directory (merge-pathnames (format nil "~A/*.wav" project) render)))
+      (let* ((name (pathname-name path))
+             (slug (subseq name (1+ (position #\- name))))
+             (stem (find-if (lambda (g) (eql 0 (search (car g) slug))) *stem-names*)))
+        (unless stem (error "~A track ~A has no stem prefix" project name))
+        (multiple-value-bind (l r rate) (read-wav path)
+          (assert (= rate +in-rate+))
+          (format t "  ~28A -> ~8A RMS ~6,1F dB  peak ~6,1F dB~%" name (car stem) (rms-db l r) (db (peak l r)))
+          (let ((entry (assoc (car stem) groups :test #'string=)))
+            (if entry
+                (progn (add-into (second entry) l) (add-into (third entry) r))
+                (push (list (car stem) l r) groups))))))
+    (let* ((cut (loop for (name l r) in groups
+                      collect (multiple-value-bind (a b) (loop-cue l r beats beat-in beat-out) (list name a b))))
+           (frames (length (second (first cut))))
+           (mixes (loop for top in '("combat" "boss")
+                        when (assoc top cut :test #'string=)
+                          collect (let ((l (make-array frames :element-type 'single-float :initial-element 0.0))
+                                        (r (make-array frames :element-type 'single-float :initial-element 0.0)))
+                                    (dolist (c cut)
+                                      (when (member (first c) (list "explore" "tension" top) :test #'string=)
+                                        (add-into l (second c)) (add-into r (third c))))
+                                    (list top l r))))
+           (gain (/ 0.85 (loop for (nil l r) in mixes maximize (peak l r)))))
+      (dolist (c cut)
+        (scale! gain (second c) (third c))
+        (write-wav (merge-pathnames (format nil "~A-~A.wav" project (cdr (assoc (first c) *stem-names* :test #'string=))) out)
+                   (second c) (third c))
+        (push (list (format nil "~A ~A" project (first c)) (second c) (third c)) report))
+      (dolist (m mixes)
+        (scale! gain (second m) (third m))
+        (push (list (format nil "~A full mix (~A)" project (first m)) (second m) (third m)) report))
+      report)))
+
 (defun main (render-dir out-dir)
   (let ((render (uiop-dir render-dir)) (out (uiop-dir out-dir)) (report nil))
-    ;; Mission: 16 bars of 4 beats at 90 BPM, rendered twice.
-    (let ((stems (list (cons "explore" nil) (cons "tension" nil) (cons "combat" nil))))
-      (dolist (path (directory (merge-pathnames "mission/*.wav" render)))
-        (let* ((name (pathname-name path))
-               (slug (subseq name (1+ (position #\- name))))
-               (group (find-if (lambda (g) (eql 0 (search (car g) slug))) stems)))
-          (unless group (error "Mission track ~A has no stem prefix" name))
-          (multiple-value-bind (l r rate) (read-wav path)
-            (assert (= rate +in-rate+))
-            (format t "  ~28A -> ~8A RMS ~6,1F dB  peak ~6,1F dB~%" name (car group) (rms-db l r) (db (peak l r)))
-            (if (cdr group)
-                (progn (add-into (first (cdr group)) l) (add-into (second (cdr group)) r))
-                (setf (cdr group) (list l r))))))
-      (let ((cut (loop for (name l r) in (mapcar (lambda (g) (list* (car g) (cdr g))) stems)
-                       collect (multiple-value-bind (a b) (loop-cue l r 64 29400 32000) (list name a b)))))
-        (let* ((sum-l (make-array (length (second (first cut))) :element-type 'single-float :initial-element 0.0))
-               (sum-r (make-array (length sum-l) :element-type 'single-float :initial-element 0.0)))
-          (dolist (c cut) (add-into sum-l (second c)) (add-into sum-r (third c)))
-          (let ((gain (/ 0.85 (peak sum-l sum-r))))
-            (dolist (c cut)
-              (scale! gain (second c) (third c))
-              (write-wav (merge-pathnames (format nil "mission-~A.wav" (if (string= (first c) "explore") "exploration" (first c))) out)
-                         (second c) (third c))
-              (push (list (format nil "mission ~A" (first c)) (second c) (third c)) report))
-            (scale! gain sum-l sum-r)
-            (push (list "mission full mix" sum-l sum-r) report)))))
+    ;; Looped mission cues, each rendered twice per stem group.
+    (loop for (project beats beat-in beat-out) in *loops*
+          when (probe-file (merge-pathnames (format nil "~A/" project) render))
+            do (setf report (process-loop render out project beats beat-in beat-out report)))
     ;; Title: 16 bars at 72 BPM, rendered twice.
-    (multiple-value-bind (l r) (read-wav (merge-pathnames "title.wav" render))
-      (multiple-value-bind (a b) (loop-cue l r 64 36750 40000)
-        (scale! (/ 0.8 (peak a b)) a b)
-        (write-wav (merge-pathnames "title.wav" out) a b)
-        (push (list "title" a b) report)))
-    ;; Stingers: one-shots with a short fade at the end.
-    (loop for (name seconds fade target) in '(("victory" 10.5 1.8 0.88) ("defeat" 4.6 1.2 0.8))
-          do (multiple-value-bind (l r) (read-wav (merge-pathnames (format nil "~A.wav" name) render))
-               (let* ((frames (round (* seconds +out-rate+)))
-                      (a (resample l 0 frames)) (b (resample r 0 frames)))
-                 (fade-out! fade a b)
-                 (scale! (/ target (peak a b)) a b)
-                 (write-wav (merge-pathnames (format nil "~A.wav" name) out) a b)
-                 (push (list name a b) report))))
-    (format t "~%~28A ~8A ~9A ~8A ~A~%" "cue" "seconds" "peak dB" "RMS dB" "loop seam (jump / median step / max step)")
+    (when (probe-file (merge-pathnames "title.wav" render))
+      (multiple-value-bind (l r) (read-wav (merge-pathnames "title.wav" render))
+        (multiple-value-bind (a b) (loop-cue l r 64 36750 40000)
+          (scale! (/ 0.8 (peak a b)) a b)
+          (write-wav (merge-pathnames "title.wav" out) a b)
+          (push (list "title" a b) report))))
+    ;; One-shots with a fade at the end: stingers and the campaign ending.
+    (loop for (name seconds fade target) in '(("victory" 10.5 1.8 0.88) ("defeat" 4.6 1.2 0.8) ("credits" 42.5 2.5 0.88))
+          when (probe-file (merge-pathnames (format nil "~A.wav" name) render))
+            do (multiple-value-bind (l r) (read-wav (merge-pathnames (format nil "~A.wav" name) render))
+                 (let* ((frames (min (round (* seconds +out-rate+)) (floor (* (length l) +up+) +down+)))
+                        (a (resample l 0 frames)) (b (resample r 0 frames)))
+                   (fade-out! fade a b)
+                   (scale! (/ target (peak a b)) a b)
+                   (write-wav (merge-pathnames (format nil "~A.wav" name) out) a b)
+                   (push (list name a b) report))))
+    (format t "~%~34A ~8A ~9A ~8A ~A~%" "cue" "seconds" "peak dB" "RMS dB" "loop seam (jump / median step / max step)")
     (dolist (entry (reverse report))
       (destructuring-bind (name l r) entry
         (multiple-value-bind (jump median biggest) (seam l r)
-          (format t "~28A ~8,2F ~9,2F ~8,2F ~,4F / ~,4F / ~,4F~%" name (/ (length l) (float +out-rate+))
+          (format t "~34A ~8,2F ~9,2F ~8,2F ~,4F / ~,4F / ~,4F~%" name (/ (length l) (float +out-rate+))
                   (db (peak l r)) (rms-db l r) jump median biggest))))))
 
 (defun uiop-dir (string)

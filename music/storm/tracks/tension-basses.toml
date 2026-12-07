@@ -1,0 +1,23 @@
+id = "tension-basses"
+name = "tension-basses"
+type = 0
+default_pitch = 60
+volume = 0.720
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-7"
+
+[generator]
+type = "sfz"
+path = "../sfz/basses-spic.sfz"
+
+[[clips]]
+id = "tension-basses"
+name = "tension-basses"
+ctype = 0
+start = 0
+length = 96
+content_length = 48
+looped = true
+notes = "clips/tension-basses/tension-basses.notes"

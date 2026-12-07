@@ -501,6 +501,341 @@
                  :effects (list (hall 0.45))))))
 
 ;;; ------------------------------------------------------------------
+;;; Campaign variations. Each binds its own harmony and melody; the helpers
+;;; above (voice-lines, theme-notes, roots, per-step, chord-at) read them.
+
+(defparameter *tidal-harmony*
+  '((0 0 4 38 (57 62 65)) (1 0 4 38 (57 62 65)) (2 0 4 34 (58 62 65)) (3 0 4 36 (55 60 64))
+    (4 0 4 38 (57 62 65)) (5 0 4 43 (59 62 67)) (6 0 4 34 (58 62 65)) (7 0 4 33 (57 61 64)))
+  "D Dorian: Dm Dm Bb C | Dm G Bb A")
+
+(defparameter *tidal-theme*
+  ;; The main theme's opening a tone higher, then a slower, colder answer.
+  '((0 0 1 62) (0 1 2 69) (0 3 1/2 67) (0 7/2 1/2 65)
+    (1 0 2 65) (1 2 1 62) (1 3 1 65)
+    (2 0 3 65) (2 3 1 62)
+    (3 0 3 64) (3 3 1 67)
+    (4 0 1 62) (4 1 2 69) (4 3 1 67)
+    (5 0 2 67) (5 2 2 71)
+    (6 0 3 70) (6 3 1 69)
+    (7 0 4 69)))
+
+(defun tidal-tracks ()
+  (let* ((*harmony* *tidal-harmony*) (*theme* *tidal-theme*)
+         (lines (voice-lines :velocity 0.4 :bars '(0 7))))
+    (list
+     (make-track :name "explore-celli" :instrument "celli-sus" :volume 0.78 :boost 3
+                 :notes (mapcar (lambda (n) (cons (- (first n) 12) (rest n))) (first lines)) :effects (list (hall 0.45 :room 0.94)))
+     (make-track :name "explore-violas" :instrument "violas-sus" :volume 0.6 :notes (second lines) :effects (list (hall 0.45 :room 0.94)))
+     (make-track :name "explore-basses" :instrument "basses-sus" :volume 0.72 :boost 6 :notes (roots :velocity 0.45 :bars '(0 7))
+                 :effects (list (hall 0.4 :room 0.94)))
+     (make-track :name "explore-harp" :instrument "harp" :volume 0.6 :pan -0.3
+                 :notes (loop for (start beats nil voicing) in (segments)
+                              append (loop for q below beats
+                                           collect (list (nth (mod q 3) (mapcar (lambda (p) (if (= q 3) (+ p 12) p)) voicing))
+                                                         (+ start q) 2 (human 0.4))))
+                 :effects (list (hall 0.5 :room 0.94)))
+     (make-track :name "explore-clarinet" :instrument "clarinet" :volume 0.6 :pan 0.15
+                 :notes (theme-notes :bars '(0 1) :velocity 0.45) :effects (list (hall 0.5 :room 0.94)))
+     (make-track :name "explore-glock" :instrument "glock" :volume 0.3 :pan 0.35
+                 :notes '((86 9 1 0.3) (93 9.5 1 0.25) (89 21 1 0.3) (86 29.5 1 0.25)) :effects (list (hall 0.6 :room 0.95)))
+     (make-track :name "explore-cymbal" :instrument "percussion" :volume 0.4 :notes '((55 25 7 0.45)) :effects (list (hall 0.5)))
+     (make-track :name "tension-violas" :instrument "violas-trem" :volume 0.6
+                 :notes (loop for n in (second (voice-lines :velocity 0.4 :max-beats 4 :bars '(0 7)))
+                              collect (list (first n) (second n) (third n) (if (evenp (floor (second n) 4)) 0.35 0.6)))
+                 :effects (list (hall 0.4 :room 0.93)))
+     (make-track :name "tension-celli" :instrument "celli-spic" :volume 0.75 :pan 0.2
+                 :notes (per-step 2 (lambda (bar step beat)
+                                      (declare (ignore bar))
+                                      (let ((r (+ 12 (third (chord-at beat)))))
+                                        (list (list (+ r (aref #(0 0 7 0 0 12 7 0) step)) beat 0.6 (human (if (zerop step) 0.75 0.5))))))
+                                  :bars '(0 7))
+                 :effects (list (hall 0.35 :room 0.93)))
+     (make-track :name "tension-timpani" :instrument "timpani" :volume 0.65 :boost 3
+                 :notes (loop for bar from 0 below 8 by 2 collect (list 62 (at bar 2) 6 (human 0.45)))
+                 :effects (list (hall 0.4 :room 0.93)))
+     (make-track :name "tension-horns" :instrument "horns-swell" :volume 0.6
+                 :notes '((56 24 7.9 0.6) (57 24 7.9 0.6) (63 24 7.9 0.55)) :effects (list (hall 0.45 :room 0.94)))
+     (make-track :name "combat-horns" :instrument "horns-sus" :volume 0.85
+                 :notes (theme-notes :velocity 0.8 :bars '(0 7)) :effects (list (hall 0.35 :room 0.92)))
+     (make-track :name "combat-violins" :instrument "violins-spic" :volume 0.7 :pan -0.3
+                 :notes (per-step 4 (lambda (bar step beat)
+                                      (declare (ignore bar))
+                                      (let ((v (fourth (chord-at beat))))
+                                        (list (list (+ 12 (nth (aref #(0 1 2 1 0 1 2 1 0 1 2 1 2 1 0 1) step) v)) beat 0.2
+                                                    (human (if (zerop (mod step 4)) 0.78 0.55))))))
+                                  :bars '(0 7))
+                 :effects (list (hall 0.3 :room 0.9)))
+     (make-track :name "combat-lowbrass" :instrument "trombone-stac" :volume 0.7 :boost 3
+                 :notes (loop for bar below 8
+                              append (loop for beat in '(0 5/2)
+                                           append (loop for p in (fourth (chord-at (at bar beat)))
+                                                        collect (list (- p 12) (at bar beat) 0.6 (human 0.8)))))
+                 :effects (list (hall 0.32 :room 0.9)))
+     (make-track :name "combat-tuba" :instrument "tuba-stac" :volume 0.75 :boost 6
+                 :notes (loop for bar below 8 append (loop for beat in '(0 5/2) collect (list (third (chord-at (at bar beat))) (at bar beat) 0.6 (human 0.85))))
+                 :effects (list (hall 0.3)))
+     (make-track :name "combat-timpani" :instrument "timpani" :volume 0.82 :boost 4
+                 :notes (per-step 2 (lambda (bar step beat)
+                                      (let ((r (let ((b (third (chord-at beat)))) (if (< b 34) (+ b 12) b))))
+                                        (cond ((and (= bar 7) (>= step 4)) (list (list (+ 24 r) beat 0.5 (human 0.7))))
+                                              ((member step '(0 3 4)) (list (list r beat 0.5 (human (if (zerop step) 0.9 0.65))))))))
+                                  :bars '(0 7))
+                 :effects (list (hall 0.35)))
+     (make-track :name "combat-percussion" :instrument "percussion" :volume 0.78 :boost 3
+                 :notes (append (loop for bar below 8 append (list (list 36 (at bar 0) 1 (human 0.85)) (list 36 (at bar 2.5) 1 (human 0.7))
+                                                                  (list 38 (at bar 3) 0.5 (human 0.6))))
+                                '((49 0 2 0.85) (52 0 4 0.55) (49 16 2 0.8)))
+                 :effects (list (hall 0.4 :room 0.93))))))
+
+(defparameter *storm-harmony*
+  ;; The Intake harmony's first phrase and cadence a fifth up (G minor).
+  '((0 0 4 43 (62 67 70)) (1 0 4 39 (63 67 70)) (2 0 4 46 (62 65 70)) (3 0 4 41 (60 65 69))
+    (4 0 4 43 (62 67 70)) (5 0 4 48 (63 67 72)) (6 0 4 39 (63 67 70)) (7 0 2 38 (62 67 69)) (7 2 2 38 (62 66 69))
+    (8 0 4 48 (63 67 72)) (9 0 4 44 (63 68 72)) (10 0 4 38 (62 67 69)) (11 0 4 38 (62 66 69))))
+
+(defparameter *storm-theme*
+  ;; Theme bars 1-8 and 13-16 a fourth down (G minor), sized for horns.
+  (append (loop for (bar beat beats pitch) in *theme* when (<= bar 7) collect (list bar beat beats (- pitch 5)))
+          (loop for (bar beat beats pitch) in *theme* when (<= 12 bar 15) collect (list (- bar 4) beat beats (- pitch 5)))))
+
+(defun storm-tracks ()
+  (let* ((*harmony* *storm-harmony*) (*theme* *storm-theme*)
+         (lines (voice-lines :velocity 0.45 :max-beats 4 :bars '(0 11))))
+    (list
+     ;; exploration: open air, gusting string tremolo, a distant horn
+     (make-track :name "explore-violins" :instrument "violins-trem" :volume 0.6 :pan -0.3
+                 :notes (loop for n in (third lines) collect (list (first n) (second n) (third n) (if (oddp (floor (second n) 4)) 0.35 0.55)))
+                 :effects (list (hall 0.3 :room 0.85)))
+     (make-track :name "explore-violas" :instrument "violas-trem" :volume 0.58 :pan 0.1
+                 :notes (loop for n in (second lines) collect (list (first n) (second n) (third n) (if (evenp (floor (second n) 4)) 0.35 0.55)))
+                 :effects (list (hall 0.3 :room 0.85)))
+     (make-track :name "explore-celli" :instrument "celli-sus" :volume 0.72 :boost 3
+                 :notes (mapcar (lambda (n) (cons (- (first n) 12) (rest n))) (first lines)) :effects (list (hall 0.3 :room 0.85)))
+     (make-track :name "explore-basses" :instrument "basses-sus" :volume 0.7 :boost 6 :notes (roots :velocity 0.45 :bars '(0 11))
+                 :effects (list (hall 0.28)))
+     (make-track :name "explore-horns" :instrument "horns-sus" :volume 0.6 :pan 0.2
+                 :notes (theme-notes :bars '(0 3) :velocity 0.45) :effects (list (hall 0.4 :room 0.9)))
+     ;; tension: running basses, snare-roll gusts, timpani pulses
+     (make-track :name "tension-celli" :instrument "celli-spic" :volume 0.78 :pan 0.2
+                 :notes (per-step 2 (lambda (bar step beat)
+                                      (declare (ignore bar))
+                                      (let ((r (let ((b (third (chord-at beat)))) (if (> b 43) b (+ b 12)))))
+                                        (list (list (+ r (aref #(0 0 12 0 0 7 0 12) step)) beat 0.3 (human (if (member step '(0 4)) 0.8 0.55))))))
+                                  :bars '(0 11))
+                 :effects (list (hall 0.22)))
+     (make-track :name "tension-basses" :instrument "basses-spic" :volume 0.72 :boost 4
+                 :notes (per-step 2 (lambda (bar step beat)
+                                      (declare (ignore bar))
+                                      (when (evenp step) (list (list (third (chord-at beat)) beat 0.3 (human 0.7)))))
+                                  :bars '(0 11))
+                 :effects (list (hall 0.2)))
+     (make-track :name "tension-snare" :instrument "percussion" :volume 0.5
+                 :notes (loop for bar from 1 below 12 by 2 collect (list 40 (at bar 2) 2 (human 0.45)))
+                 :effects (list (hall 0.3)))
+     (make-track :name "tension-timpani" :instrument "timpani" :volume 0.68 :boost 3
+                 :notes (loop for bar below 12 for r = (let ((b (third (chord-at (at bar 0))))) (if (> b 42) (- b 12) b))
+                              append (list (list (max 30 r) (at bar 0) 0.5 (human 0.65)) (list (max 30 r) (at bar 2) 0.5 (human 0.5))))
+                 :effects (list (hall 0.25)))
+     ;; combat: the theme on horns, trumpets in the cadence, strings driving
+     (make-track :name "combat-horns" :instrument "horns-sus" :volume 0.88
+                 :notes (theme-notes :velocity 0.85 :bars '(0 11)) :effects (list (hall 0.28 :room 0.85)))
+     (make-track :name "combat-trumpets" :instrument "trumpet-sus" :volume 0.7 :pan 0.15
+                 :notes (theme-notes :velocity 0.8 :bars '(8 11) :transpose 12) :effects (list (hall 0.28 :room 0.85)))
+     (make-track :name "combat-strings" :instrument "violins-sus" :volume 0.6 :pan -0.35
+                 :notes (theme-notes :velocity 0.7 :bars '(4 11) :transpose 12) :effects (list (hall 0.3 :room 0.85)))
+     (make-track :name "combat-violins" :instrument "violins-spic" :volume 0.7 :pan -0.3
+                 :notes (per-step 4 (lambda (bar step beat)
+                                      (declare (ignore bar))
+                                      (let ((v (fourth (chord-at beat))))
+                                        (list (list (nth (aref #(0 0 2 0 1 0 2 0 0 0 2 0 1 2 1 0) step) v) beat 0.2
+                                                    (human (if (zerop (mod step 4)) 0.8 0.58))))))
+                                  :bars '(0 11))
+                 :effects (list (hall 0.22)))
+     (make-track :name "combat-lowbrass" :instrument "trombone-stac" :volume 0.72 :boost 3
+                 :notes (loop for bar below 12
+                              append (loop for beat in '(0 3/2 3)
+                                           append (loop for p in (fourth (chord-at (at bar beat)))
+                                                        collect (list (- p 12) (at bar beat) 0.45 (human (if (zerop beat) 0.88 0.7))))))
+                 :effects (list (hall 0.25)))
+     (make-track :name "combat-tuba" :instrument "tuba-stac" :volume 0.75 :boost 6
+                 :notes (loop for bar below 12 append (loop for beat in '(0 3/2 3) collect (list (let ((b (third (chord-at (at bar beat))))) (if (> b 42) (- b 12) b)) (at bar beat) 0.45 (human 0.85))))
+                 :effects (list (hall 0.22)))
+     (make-track :name "combat-timpani" :instrument "timpani" :volume 0.85 :boost 4
+                 :notes (per-step 2 (lambda (bar step beat)
+                                      (let ((r (let ((b (third (chord-at beat)))) (max 30 (if (> b 42) (- b 12) b)))))
+                                        (cond ((and (member bar '(7 11)) (>= step 4)) (list (list (+ 24 r) beat 0.5 (human 0.75))))
+                                              ((member step '(0 2 3 4 6)) (list (list r beat 0.5 (human (if (member step '(0 4)) 0.92 0.65))))))))
+                                  :bars '(0 11))
+                 :effects (list (hall 0.22)))
+     (make-track :name "combat-percussion" :instrument "percussion" :volume 0.82 :boost 3
+                 :notes (append (loop for bar below 12
+                                      append (append (list (list 36 (at bar 0) 1 (human 0.88)) (list 36 (at bar 1.5) 1 (human 0.7))
+                                                           (list 36 (at bar 2) 1 (human 0.8)))
+                                                     (unless (member bar '(7 11)) (list (list 38 (at bar 1) 0.5 (human 0.72)) (list 38 (at bar 3) 0.5 (human 0.78))))
+                                                     (list (list 60 (at bar 3.5) 0.5 (human 0.5)))))
+                                '((49 0 2 0.9) (49 16 2 0.85) (49 32 2 0.9) (52 32 4 0.6) (40 30 2 0.7) (40 46 2 0.75)))
+                 :effects (list (hall 0.28 :room 0.85))))))
+
+(defparameter *core-harmony*
+  '((0 0 4 36 (55 60 63)) (1 0 4 36 (55 60 63)) (2 0 4 37 (56 61 65)) (3 0 4 37 (56 61 65))
+    (4 0 4 36 (55 60 63)) (5 0 4 32 (56 60 63)) (6 0 4 41 (56 60 65)) (7 0 4 31 (55 59 62)))
+  "C Phrygian: Cm Cm Db Db | Cm Ab Fm G")
+
+(defparameter *core-theme*
+  ;; The theme's head stretched over the Phrygian ground.
+  '((0 0 2 60) (0 2 2 67) (1 0 2 65) (1 2 2 63)
+    (2 0 4 65) (3 0 2 68) (3 2 2 65)
+    (4 0 2 72) (4 2 2 67) (5 0 2 68) (5 2 2 72)
+    (6 0 4 72) (7 0 2 71) (7 2 2 74)))
+
+(defparameter *core-ostinato* #(0 0 7 0 8 0 7 0 0 0 7 0 8 7 3 0)
+  "Sixteenth-note cell over the bar's root: the core's machinery.")
+
+(defun core-tracks ()
+  (let* ((*harmony* *core-harmony*) (*theme* *core-theme*)
+         (lines (voice-lines :velocity 0.4 :bars '(0 7))))
+    (flet ((ostinato (octave velocity &key (length 0.2))
+             (per-step 4 (lambda (bar step beat)
+                           (declare (ignore bar))
+                           (let ((r (+ octave (third (chord-at beat)))))
+                             (list (list (+ r (aref *core-ostinato* step)) beat length
+                                         (human (* velocity (if (zerop (mod step 4)) 1.0 0.72)))))))
+                       :bars '(0 7))))
+      (list
+       ;; exploration: a dark pedal, a clockwork of harp and metal
+       (make-track :name "explore-basses" :instrument "basses-sus" :volume 0.75 :boost 6
+                   :notes (loop for bar from 0 below 8 by 2 collect (list 36 (at bar 0) 8 (human 0.45))) :effects (list (hall 0.35)))
+       (make-track :name "explore-celli" :instrument "celli-trem" :volume 0.6 :boost 3
+                   :notes (mapcar (lambda (n) (cons (- (first n) 12) (rest n))) (first lines)) :effects (list (hall 0.35)))
+       (make-track :name "explore-violas" :instrument "violas-sus" :volume 0.55 :notes (second lines) :effects (list (hall 0.4)))
+       (make-track :name "explore-harp" :instrument "harp" :volume 0.55 :pan -0.35
+                   :notes (loop for bar below 8 append (loop for e below 8 collect (list (if (evenp e) 72 79) (at bar (/ e 2)) 0.5 (human (if (zerop e) 0.5 0.32)))))
+                   :effects (list (hall 0.35)))
+       (make-track :name "explore-metal" :instrument "percussion" :volume 0.45 :pan 0.3
+                   :notes (loop for bar below 8 append (list (list 61 (at bar 1) 0.5 (human 0.35)) (list 61 (at bar 3) 0.5 (human 0.3))))
+                   :effects (list (hall 0.4)))
+       ;; tension: the ostinato, a heartbeat, a high pedal, swelling horns
+       (make-track :name "tension-celli" :instrument "celli-spic" :volume 0.78 :pan 0.2 :notes (ostinato 12 0.6) :effects (list (hall 0.25)))
+       (make-track :name "tension-timpani" :instrument "timpani" :volume 0.65 :boost 3
+                   :notes (loop for bar below 8 append (list (list 36 (at bar 0) 0.5 (human 0.6)) (list 36 (at bar 0.5) 0.5 (human 0.42))))
+                   :effects (list (hall 0.3)))
+       (make-track :name "tension-violins" :instrument "violins-trem" :volume 0.45 :pan -0.3
+                   :notes '((84 0 8 0.3) (85 8 8 0.32) (84 16 8 0.36) (86 24 8 0.4)) :effects (list (hall 0.4)))
+       (make-track :name "tension-horns" :instrument "horns-swell" :volume 0.6
+                   :notes '((47 24 7.9 0.6) (48 24 7.9 0.6) (54 24 7.9 0.55)) :effects (list (hall 0.4)))
+       ;; combat: the machinery at full tilt with the theme's head in the brass
+       (make-track :name "combat-violins" :instrument "violins-spic" :volume 0.72 :pan -0.3 :notes (ostinato 36 0.8)
+                   :effects (list (hall 0.22)))
+       (make-track :name "combat-horns" :instrument "horns-sus" :volume 0.85 :notes (theme-notes :velocity 0.82 :bars '(0 7))
+                   :effects (list (hall 0.3)))
+       (make-track :name "combat-lowbrass" :instrument "trombone-stac" :volume 0.72 :boost 3
+                   :notes (loop for bar below 8 append (loop for beat in '(0 3/2 5/2)
+                                                             append (loop for p in (fourth (chord-at (at bar beat)))
+                                                                          collect (list (- p 12) (at bar beat) 0.4 (human 0.82)))))
+                   :effects (list (hall 0.25)))
+       (make-track :name "combat-tuba" :instrument "tuba-stac" :volume 0.75 :boost 6
+                   :notes (loop for bar below 8 append (loop for beat in '(0 3/2 5/2) collect (list (third (chord-at (at bar beat))) (at bar beat) 0.4 (human 0.85))))
+                   :effects (list (hall 0.22)))
+       (make-track :name "combat-timpani" :instrument "timpani" :volume 0.82 :boost 4
+                   :notes (per-step 2 (lambda (bar step beat)
+                                        (let ((r (let ((b (third (chord-at beat)))) (if (< b 34) (+ b 12) b))))
+                                          (cond ((and (= bar 7) (>= step 4)) (list (list (+ 24 r) beat 0.5 (human 0.75))))
+                                                ((member step '(0 3 4 6)) (list (list r beat 0.5 (human (if (zerop step) 0.9 0.62))))))))
+                                    :bars '(0 7))
+                   :effects (list (hall 0.25)))
+       (make-track :name "combat-percussion" :instrument "percussion" :volume 0.8 :boost 3
+                   :notes (append (loop for bar below 8
+                                        append (append (list (list 36 (at bar 0) 1 (human 0.85)) (list 36 (at bar 2) 1 (human 0.78))
+                                                             (list 38 (at bar 1) 0.5 (human 0.7)) (list 38 (at bar 3) 0.5 (human 0.75)))
+                                                       (loop for e from 1 below 8 by 2 collect (list 61 (at bar (/ e 2)) 0.5 (human 0.45)))))
+                                  '((49 0 2 0.85) (49 16 2 0.85) (60 8 1 0.6) (60 24 1 0.65)))
+                   :effects (list (hall 0.28)))
+       ;; boss: replaces the combat layer in the rig's chamber
+       (make-track :name "boss-violins" :instrument "violins-spic" :volume 0.75 :pan -0.3 :notes (ostinato 36 0.9) :effects (list (hall 0.22)))
+       (make-track :name "boss-celli" :instrument "celli-spic" :volume 0.8 :pan 0.25 :notes (ostinato 12 0.9) :effects (list (hall 0.22)))
+       (make-track :name "boss-trumpets" :instrument "trumpet-sus" :volume 0.75 :pan 0.15
+                   :notes (theme-notes :velocity 0.9 :bars '(0 7) :transpose 12) :effects (list (hall 0.3)))
+       (make-track :name "boss-horns" :instrument "horns-sus" :volume 0.85
+                   :notes (loop for (start beats nil v) in (segments) append (mapcar (lambda (p) (list p start beats 0.85)) v))
+                   :effects (list (hall 0.3)))
+       (make-track :name "boss-trombones" :instrument "trombone-sus" :volume 0.7 :boost 3
+                   :notes (loop for (start beats bass v) in (segments) append (list (list (+ bass 12) start beats 0.9) (list (- (second v) 12) start beats 0.85)))
+                   :effects (list (hall 0.28)))
+       (make-track :name "boss-tuba" :instrument "tuba-stac" :volume 0.78 :boost 6
+                   :notes (per-step 2 (lambda (bar step beat) (declare (ignore bar)) (list (list (third (chord-at beat)) beat 0.3 (human (if (evenp step) 0.9 0.7)))))
+                                    :bars '(0 7))
+                   :effects (list (hall 0.22)))
+       (make-track :name "boss-timpani" :instrument "timpani" :volume 0.85 :boost 4
+                   :notes (per-step 4 (lambda (bar step beat)
+                                        (declare (ignore bar))
+                                        (let ((r (let ((b (third (chord-at beat)))) (if (< b 34) (+ b 12) b))))
+                                          (when (member step '(0 2 3 6 8 10 11 14))
+                                            (list (list r beat 0.4 (human (if (zerop (mod step 8)) 0.95 0.7)))))))
+                                    :bars '(0 7))
+                   :effects (list (hall 0.25)))
+       (make-track :name "boss-percussion" :instrument "percussion" :volume 0.85 :boost 3
+                   :notes (append (loop for bar below 8
+                                        append (append (loop for beat below 4 collect (list 36 (at bar beat) 1 (human (if (evenp beat) 0.9 0.75))))
+                                                       (list (list 38 (at bar 1) 0.5 (human 0.8)) (list 38 (at bar 3) 0.5 (human 0.85)))
+                                                       (loop for e from 1 below 8 by 2 collect (list 60 (at bar (/ e 2)) 0.5 (human 0.55)))))
+                                  '((49 0 2 0.95) (52 0 4 0.75) (49 8 2 0.9) (49 16 2 0.95) (52 16 4 0.7) (49 24 2 0.9)))
+                   :effects (list (hall 0.28)))))))
+
+;;; ------------------------------------------------------------------
+;;; Ending and credits: the theme turned major (C major, 72 BPM, 12 bars, not looped).
+
+(defparameter *credits-harmony*
+  '((0 0 4 36 (55 60 64)) (1 0 4 33 (57 60 64)) (2 0 4 41 (57 60 65)) (3 0 4 31 (55 59 62))
+    (4 0 4 36 (55 60 64)) (5 0 4 41 (57 60 65)) (6 0 4 38 (57 62 65)) (7 0 4 31 (55 59 62))
+    (8 0 4 32 (56 60 63)) (9 0 4 34 (58 62 65)) (10 0 4 36 (60 65 67)) (11 0 4 36 (60 64 67)))
+  "C Am F G | C F Dm G | Ab Bb Csus4 C")
+
+(defparameter *credits-theme*
+  '((0 0 1 60) (0 1 2 67) (0 3 1/2 65) (0 7/2 1/2 64)
+    (1 0 2 64) (1 2 1 60) (1 3 1 64)
+    (2 0 3 69) (2 3 1 65)
+    (3 0 3 67) (3 3 1 62)
+    (4 0 1 60) (4 1 2 67) (4 3 1/2 69) (4 7/2 1/2 67)
+    (5 0 3/2 65) (5 3/2 1/2 69) (5 2 2 72)
+    (6 0 2 74) (6 2 1 72) (6 3 1 69)
+    (7 0 2 71) (7 2 2 74)
+    (8 0 1 72) (8 1 2 75) (8 3 1 72)
+    (9 0 2 74) (9 2 1 77) (9 3 1 74)
+    (10 0 2 77) (10 2 2 79)
+    (11 0 4 76)))
+
+(defun credits-tracks ()
+  (let* ((*harmony* *credits-harmony*) (*theme* *credits-theme*)
+         (lines (voice-lines :velocity 0.5 :bars '(0 11))))
+    (list
+     (make-track :name "credits-celli" :instrument "celli-sus" :volume 0.72 :boost 3 :notes (first lines) :effects (list (hall 0.45)))
+     (make-track :name "credits-violas" :instrument "violas-sus" :volume 0.65 :notes (second lines) :effects (list (hall 0.45)))
+     (make-track :name "credits-violins" :instrument "violins-sus" :volume 0.6 :pan -0.25 :notes (third lines) :effects (list (hall 0.48)))
+     (make-track :name "credits-basses" :instrument "basses-sus" :volume 0.68 :boost 5 :notes (roots :velocity 0.5 :bars '(0 11))
+                 :effects (list (hall 0.4)))
+     (make-track :name "credits-solo" :instrument "solo-violin" :volume 0.78 :pan -0.05
+                 :notes (theme-notes :bars '(0 7) :transpose 12 :velocity 0.62) :effects (list (hall 0.48)))
+     (make-track :name "credits-harp" :instrument "harp" :volume 0.55 :pan -0.35
+                 :notes (loop for (start beats nil voicing) in (segments)
+                              append (loop for e below (* 2 beats)
+                                           collect (list (nth (mod e 3) (if (evenp (floor e 3)) voicing (mapcar (lambda (p) (+ p 12)) voicing)))
+                                                         (+ start (/ e 2)) 1.5 (human 0.45))))
+                 :effects (list (hall 0.45)))
+     (make-track :name "credits-horns" :instrument "horns-sus" :volume 0.8 :pan 0.1
+                 :notes (theme-notes :bars '(8 11) :transpose -12 :velocity 0.75) :effects (list (hall 0.42)))
+     (make-track :name "credits-trumpets" :instrument "trumpet-sus" :volume 0.7 :pan 0.15
+                 :notes (theme-notes :bars '(8 11) :velocity 0.78) :effects (list (hall 0.42)))
+     (make-track :name "credits-high" :instrument "violins-sus" :volume 0.55 :pan -0.3
+                 :notes (theme-notes :bars '(8 11) :transpose 12 :velocity 0.65) :effects (list (hall 0.48)))
+     (make-track :name "credits-timpani" :instrument "timpani" :volume 0.7 :boost 3
+                 :notes '((60 38 6 0.6) (36 44 1 0.95) (36 32 1 0.7)) :effects (list (hall 0.4)))
+     (make-track :name "credits-percussion" :instrument "percussion" :volume 0.7 :boost 2
+                 :notes '((56 28.5 3.5 0.5) (49 32 2 0.7) (49 44 2 0.9) (52 44 4 0.7)) :effects (list (hall 0.45)))
+     (make-track :name "credits-glock" :instrument "glock" :volume 0.3 :pan 0.3
+                 :notes '((84 0 1 0.35) (91 0.5 1 0.3) (88 44 1 0.4) (96 44.5 1 0.35)) :effects (list (hall 0.5))))))
+
+;;; ------------------------------------------------------------------
 
 (unless (probe-file *library*)
   (error "Missing ~A: run tools/fetch-orchestra.sh first." *library*))
@@ -508,4 +843,8 @@
 (write-project "mission/" "Low Water - Mission" 90 64 128 (mission-tracks))
 (write-project "title/" "Low Water - Title" 72 64 128 (title-tracks))
 (write-project "stingers/" "Low Water - Stingers" 90 32 32 (stinger-tracks))
+(write-project "tidal/" "Low Water - Tidal Locks" 72 32 64 (tidal-tracks))
+(write-project "storm/" "Low Water - Storm Deck" 120 48 96 (storm-tracks))
+(write-project "core/" "Low Water - Control Core" 100 32 64 (core-tracks))
+(write-project "credits/" "Low Water - Ending" 72 48 48 (credits-tracks))
 (format t "Wrote SFZ mappings and Gloopy projects under ~A~%" *root*)

@@ -1,0 +1,23 @@
+id = "credits-percussion"
+name = "credits-percussion"
+type = 0
+default_pitch = 60
+volume = 0.700
+pan = 0.000
+mute = false
+solo = false
+mixer_insert = "ins-11"
+
+[generator]
+type = "sfz"
+path = "../sfz/percussion.sfz"
+
+[[clips]]
+id = "credits-percussion"
+name = "credits-percussion"
+ctype = 0
+start = 0
+length = 48
+content_length = 48
+looped = true
+notes = "clips/credits-percussion/credits-percussion.notes"
