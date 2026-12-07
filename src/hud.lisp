@@ -132,6 +132,40 @@
     (draw-direction-marker game (game-damage-x game) (game-damage-z game) +red+
                            (min 1.0 (game-damage-time game)) 110)))
 
+(defparameter +water-blue+ '(.36 .72 .98))
+
+(defun draw-flood (game scale)
+  "Water gauge above the integrity panel: depth, what it is doing, and how close
+it is to the runner's head."
+  (let* ((flood (game-flood game))
+         (k (min 1.0 (/ flood 1.4)))
+         (x 24) (bottom (- *hud-height* 24 (* 17 scale) 18))
+         (w (+ (text-width "WATER 0.0M" scale) (text-width "DROWNING" scale) (* 6 scale)))
+         (pumping (plusp (game-pumping game)))
+         (under (head-under-p game))
+         (critical (> flood 0.9))
+         (state (cond (under "DROWNING") (pumping "PUMPING") ((plusp (game-surge-rise game)) "SURGE")
+                      (t "RISING")))
+         (color (cond (pumping +teal+) ((or critical under) +red+) (t +water-blue+)))
+         (pulse (if (and (or critical under) (not pumping))
+                    (+ 0.55 (* 0.45 (sin (* 9 (game-time game))))) 1.0)))
+    (panel (- x 10) (- bottom (* 13 scale)) (+ w 20) (+ (* 13 scale) 6))
+    (text x (- bottom (* 11 scale)) scale (format nil "WATER ~,1FM" flood) +dim+ 0.9)
+    (text (- (+ x w) (text-width state scale)) (- bottom (* 11 scale)) scale state color pulse)
+    (let ((bar-h (max 2 (* 2 scale))) (top (- bottom (* 3 scale))))
+      (rect x top w bar-h '(.12 .16 .18) 0.8)
+      (rect x top (round (* w k)) bar-h color (* 0.95 pulse))
+      ;; Marks at the waist and at the chin.
+      (rect (+ x (round (* w (/ 0.7 1.4)))) (- top scale) 1 (+ bar-h (* 2 scale)) +dim+ 0.8)
+      (rect (+ x w -1) (- top scale) 2 (+ bar-h (* 2 scale)) +red+ 0.8))))
+
+(defun draw-underwater (game)
+  (when (head-under-p game)
+    (let ((k (min 1.0 (* 3 (game-drowning game)))))
+      (rect 0 0 *hud-width* *hud-height* '(.03 .16 .18) (* 0.72 k))
+      (centered-text (floor *hud-height* 3) (* 2 (hud-scale)) "DROWNING" +red+
+                     (* k (+ 0.5 (* 0.5 (sin (* 7 (game-time game))))))))))
+
 (defun draw-health (game scale)
   (let* ((health (max 0 (game-health game)))
          (x 24) (bottom (- *hud-height* 24))
@@ -234,11 +268,13 @@
 
 (defun draw-game-hud (game)
   (let ((scale (hud-scale)))
+    (draw-underwater game)
     (when (eq (game-status game) :playing)
       (draw-crosshair game)
       (draw-threat-cues game)
       (draw-prompt game scale))
     (draw-objective game scale)
+    (draw-flood game scale)
     (draw-health game scale)
     (draw-ammo game scale)
     (draw-notices game scale)))
@@ -311,6 +347,8 @@
     (let ((top (floor *hud-height* 3)))
       (glow-text (floor (- *hud-width* (text-width "SIGNAL LOST" (* 4 scale))) 2) top (* 4 scale)
                  "SIGNAL LOST" +red+ alpha)
+      (when (eq (game-loss-cause game) :drowned)
+        (centered-text (+ top (* 28 scale)) scale "THE GALLERY FLOODED" +water-blue+ alpha))
       (centered-text (+ top (* 40 scale)) scale
                      (if (game-checkpoint game) "R  RETRY FROM CHECKPOINT" "R  RESTART") +white+
                      (* alpha (+ 0.6 (* 0.4 (sin (* 4 time-in))))))

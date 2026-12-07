@@ -221,7 +221,12 @@
   (carbine-reserve 36) (scatter-reserve 0) pickups
   (crit-time 0.0) (crits 0) (pickup-text nil) (pickup-time 0.0)
   ;; Seconds since the runner started through the exit hatch, or NIL.
-  (transit nil))
+  (transit nil)
+  ;; The storm surge: FLOOD is the depth of water over the deck in metres. It
+  ;; rises all the time; pumps (the sector's main control and its breakers)
+  ;; drain it for PUMPING seconds, and storm surges add SURGE-RISE in a rush.
+  (flood 0.0) (pumping 0.0) (surge-time 24.0) (surge-rise 0.0)
+  (flood-warned nil) (drowning 0.0) (loss-cause nil))
 
 (defun eye-height (game)
   (+ (game-feet game) (game-stance game)))
@@ -258,7 +263,9 @@
   (let ((snapshot (game-checkpoint game)))
     (if (and snapshot (eq (game-status game) :lost))
         (let ((retry (copy-game-state snapshot)))
-          (setf (game-checkpoint retry) snapshot
+          (setf (game-flood retry) (min (game-flood retry) 0.4)
+                (game-drowning retry) 0.0 (game-flood-warned retry) nil
+                (game-checkpoint retry) snapshot
                 (game-checkpoint-message-time retry) 2.0)
           retry)
         (make-game))))
@@ -300,6 +307,8 @@
                 (game-water-level game) 1.0 (game-gate-time game) 0.0
                 (game-damage-time game) 0.0 (game-sector-time game) 0.0
                 (game-pickups game) nil
+                (game-flood game) 0.08 (game-pumping game) 0.0 (game-surge-rise game) 0.0
+                (game-surge-time game) 20.0 (game-flood-warned game) nil (game-drowning game) 0.0
                 (game-health game) (max 66 (game-health game)))
           (when (and (= (game-sector-index game) +scatter-sector+) (not (game-has-scatter game)))
             (setf (game-has-scatter game) t
@@ -475,7 +484,21 @@ round found its weak point."
           (when (and hit (< hit closest))
             (setf closest hit target machine)))))
     (let* ((hx (+ x (* dx closest))) (hy (+ y (* dy closest))) (hz (+ z (* dz closest)))
-           (crit (and target (weak-point-p target hx hy hz))))
+           (crit (and target (weak-point-p target hx hy hz)))
+           (flood (game-flood game)))
+      (when (> flood 0.02)
+        ;; Where the round runs underwater: from the surface (or the muzzle, if the
+        ;; runner is under) to whatever it strikes or until it breaks the surface.
+        (let* ((entry (cond ((<= y flood) (min 0.9 (* 0.5 closest)))
+                            ((< dy -1e-3) (/ (- flood y) dy))))
+               (exit (cond ((and (<= y flood) (> dy 1e-3)) (min closest (/ (- flood y) dy)))
+                           (entry closest))))
+          (when (and entry (< entry closest))
+            (when (> y flood)
+              (effect game :shot-splash (+ x (* dx entry)) flood (+ z (* dz entry))))
+            (effect game :bubbles
+                    (+ x (* dx entry)) (+ y (* dy entry)) (+ z (* dz entry))
+                    (+ x (* dx exit)) (+ y (* dy exit)) (+ z (* dz exit))))))
       (cond (target
              (effect game (if crit :crit :hit) hx hy hz dx dz))
             (wall-hit
@@ -652,7 +675,8 @@ round found its weak point."
 
 (defun walk-machine (game machine dx dz speed radius &optional (step-sound :crawler-step) (step 0.22))
   (multiple-value-bind (x z)
-      (move-actor game (machine-x machine) (machine-z machine) dx dz radius)
+      (let ((drag (wading-factor game)))
+        (move-actor game (machine-x machine) (machine-z machine) (* drag dx) (* drag dz) radius))
     (let ((moved (+ (abs (- x (machine-x machine))) (abs (- z (machine-z machine))))))
       (incf (machine-stride machine) moved)
       (setf (machine-x machine) x (machine-z machine) z)
@@ -815,7 +839,8 @@ round found its weak point."
   (case (game-finale-phase game)
     (:defend
      (unless (threats-remain-p game)
-       (setf (game-finale-phase game) :purge (game-purge-time game) 6.0)
+       (setf (game-finale-phase game) :purge (game-purge-time game) 6.0
+             (game-pumping game) 0.0)
        (emit game :surge)
        (emit game :flood)))
     (:purge
@@ -831,11 +856,11 @@ round found its weak point."
                                  copy))
                              (sector-reserves (current-sector game)))))
        (effect game :reserve)
-       (emit game :surge)
-       (emit game :drain)))
+       (emit game :surge)))
     (:reserve
      (unless (threats-remain-p game)
        (setf (game-finale-phase game) :ready)
+       (start-pumps game 9.0)
        (emit game :gate)))))
 
 (defun near-panel-p (game x z radius)
@@ -858,18 +883,82 @@ round found its weak point."
                ((finale-locked-p game) :sealed)
                (t :evacuation)))))))
 
+(defconstant +drown-margin+ 0.05
+  "Water this close below the eye means the runner's head is under.")
+
+(defun flood-rate (game)
+  "Metres per second the surge raises the deck water in the current sector."
+  (aref #(0.006 0.0075 0.0085 0.0095 0.0105 0.0115) (game-sector-index game)))
+
+(defun head-under-p (game)
+  (> (game-flood game) (- (eye-height game) +drown-margin+)))
+
+(defun wading-factor (game)
+  "Deep water drags at the legs: full pace below the shins, half at chest depth."
+  (- 1.0 (* 0.5 (min 1.0 (max 0.0 (/ (- (game-flood game) 0.15) 1.0))))))
+
+(defun start-pumps (game seconds)
+  (setf (game-pumping game) (max (game-pumping game) seconds)
+        (game-flood-warned game) nil)
+  (emit game :drain))
+
+(defun update-flood (game dt)
+  "Raise the surge water, run the pumps, and drown a runner whose head is under."
+  (let ((finale-surge (eq (game-finale-phase game) :purge)))
+    (cond
+      ((plusp (game-pumping game))
+       (setf (game-pumping game) (max 0.0 (- (game-pumping game) dt))
+             (game-flood game) (max 0.0 (- (game-flood game) (* dt 0.16)))
+             (game-surge-rise game) 0.0))
+      (t
+       (incf (game-flood game) (* dt (flood-rate game)))
+       ;; Storm surges overtop the barrier in a rush every half minute or so.
+       (when (<= (decf (game-surge-time game) dt) 0)
+         (setf (game-surge-time game) (+ 22.0 (random 12.0 (game-random game)))
+               (game-surge-rise game) 0.07)
+         (emit game :surge)
+         (effect game :surge))
+       (when (plusp (game-surge-rise game))
+         (let ((rush (min (game-surge-rise game) (* dt 0.05))))
+           (decf (game-surge-rise game) rush)
+           (incf (game-flood game) rush)))
+       (when finale-surge
+         ;; The purge floods the control deck to the waist.
+         (setf (game-flood game) (approach-value (game-flood game) (max (game-flood game) 0.75)
+                                                 (* dt 0.14))))))
+    (setf (game-flood game) (min 1.7 (game-flood game)))
+    (when (and (> (game-flood game) 0.9) (not (game-flood-warned game)))
+      (setf (game-flood-warned game) t)
+      (emit game :flood-alarm))
+    (if (head-under-p game)
+        (progn
+          (incf (game-drowning game) dt)
+          (setf (game-calm-time game) 0.0)
+          (when (> (game-drowning game) 1.0)
+            ;; Lungs give out: integrity drains until the runner surfaces or is lost.
+            (let ((loss (max 1 (round (* dt 22)))))
+              (decf (game-health game) loss)
+              (setf (game-damage-time game) (max (game-damage-time game) 0.5))
+              (when (<= (game-health game) 0)
+                (setf (game-status game) :lost (game-intensity game) 0
+                      (game-loss-cause game) :drowned)
+                (emit game :defeat)))))
+        (setf (game-drowning game) 0.0))))
+
 (defun approach-value (value target change)
   (if (< value target) (min target (+ value change)) (max target (- value change))))
 
 (defun standing-in-water-p (game)
-  (and (> (game-water-level game) 0.3)
-       (some (lambda (pool) (overlaps-p (game-x game) (game-z game) 0.0 pool))
-             (sector-water (current-sector game)))))
+  (or (> (game-flood game) 0.04)
+      (and (> (game-water-level game) 0.3)
+           (some (lambda (pool) (overlaps-p (game-x game) (game-z game) 0.0 pool))
+                 (sector-water (current-sector game))))))
 
 (defun update-stance (game dt forward sprint crouch jump aim)
   (setf (game-aim game) (approach-value (game-aim game) (if aim 1.0 0.0) (* dt 7.0))
         (game-stance game) (approach-value (game-stance game) (if crouch 1.0 1.45) (* dt 3.0))
-        (game-sprinting game) (and sprint (plusp forward) (not (or crouch aim))))
+        (game-sprinting game) (and sprint (plusp forward) (not (or crouch aim))
+                                   (< (game-flood game) 0.7)))
   (when (and jump (not crouch) (zerop (game-feet game)))
     (setf (game-rise-speed game) 4.4)
     (emit game :jump))
@@ -915,7 +1004,8 @@ round found its weak point."
       (setf (game-yaw game) (rem (+ (game-yaw game) (* mouse-x sensitivity)) (* 2 pi))
             (game-pitch game) (max -1.4 (min 1.4 (- (game-pitch game) (* mouse-y sensitivity))))))
     (let* ((pace (cond (crouch 1.9) (aim 2.4) ((game-sprinting game) 5.8) (t 3.6)))
-           (speed (/ (* dt pace) (max 1 (sqrt (+ (* forward forward) (* strafe strafe))))))
+           (speed (/ (* dt pace (wading-factor game))
+                     (max 1 (sqrt (+ (* forward forward) (* strafe strafe))))))
            (sine (sin (game-yaw game))) (cosine (cos (game-yaw game)))
            (old-x (game-x game)) (old-z (game-z game)))
       (multiple-value-bind (x z)
@@ -935,6 +1025,7 @@ round found its weak point."
                   (emit game :footstep)))))))
     (let ((panel (when interact (available-panel game))))
       (when (eq panel :breaker)
+        (start-pumps game 3.0)
         (incf (game-breakers-reset game))
         (set-checkpoint game)
         (emit game :breaker)
@@ -943,6 +1034,8 @@ round found its weak point."
         (setf (game-gate-open game) t (game-gate-time game) 0.0)
         (when (sector-reserves (current-sector game))
           (setf (game-finale-phase game) :defend))
+        ;; The main control runs the sector's pumps.
+        (start-pumps game 9.0)
         (set-checkpoint game)
         (emit game :gate)
         (when (sector-water (current-sector game)) (emit game :drain))
@@ -950,6 +1043,7 @@ round found its weak point."
       (update-weapon game dt (and fire (not (game-sprinting game))) weapon reload)
       (update-machines game dt)
       (collect-pickups game)
+      (when (eq (game-status game) :playing) (update-flood game dt))
       (when (eq (game-status game) :playing) (update-finale game dt))
       (update-world game dt)
       (when (and (eq panel :evacuation) (eq (game-status game) :playing))

@@ -270,8 +270,25 @@
                    (add-flash fx x y z (if (eq (first args) :scatter) 8.0 6.0) 3.4 2.2 1.0 0.06)
                    (spray fx :spark (if (eq (first args) :scatter) 6 2) x y z
                           :speed 2.5 :up 0.6 :dx (sin yaw) :dz (- (cos yaw)) :span 0.12 :size 0.02)))
+        (:shot-splash
+         (destructuring-bind (x y z) args
+           (spray fx :droplet 9 x (+ y 0.02) z :speed 0.9 :up 2.6 :span 0.45 :size 0.025
+                                                :material +rain-glow+)))
+        (:bubbles
+         ;; A column of bubbles along the round's path, rising and wobbling.
+         (destructuring-bind (x1 y1 z1 x2 y2 z2) args
+           (let* ((length (sqrt (+ (expt (- x2 x1) 2) (expt (- y2 y1) 2) (expt (- z2 z1) 2))))
+                  (count (min 40 (max 2 (round (* 5 length))))))
+             (dotimes (i count)
+               (let ((k (/ (+ i (fx-random fx 1.0)) count)))
+                 (spawn fx :bubble (+ x1 (* k (- x2 x1))) (+ y1 (* k (- y2 y1))) (+ z1 (* k (- z2 z1)))
+                        (- (fx-random fx 0.2) 0.1) (+ 0.15 (fx-random fx 0.3)) (- (fx-random fx 0.2) 0.1)
+                        (+ 0.8 (fx-random fx 1.0)) (+ 0.012 (fx-random fx 0.02)) +rain-glow+))))))
+        (:surge (setf (fx-flash fx) (max (fx-flash fx) 1.1)
+                      (fx-thunder-delay fx) 0.35
+                      (fx-storm-time fx) (max (fx-storm-time fx) 6.0)))
         (:splash (destructuring-bind (x z) args
-                   (spray fx :droplet 7 x 0.25 z :speed 1.0 :up 2.2 :span 0.45 :size 0.025
+                   (spray fx :droplet 7 x (max 0.25 (+ (game-flood game) 0.05)) z :speed 1.0 :up 2.2 :span 0.45 :size 0.025
                                                  :material +rain-glow+)))
         (:beam (destructuring-bind (x z tx tz visible) args
                  (declare (ignore visible))
@@ -292,7 +309,8 @@
         (incf (particle-life p) dt)
         (when (< (particle-life p) (particle-span p))
           (let ((gravity (ecase (particle-kind p)
-                           ((:spark :droplet) 9.0) (:debris 11.0) (:rain 0.0) (:drip 7.0))))
+                           ((:spark :droplet) 9.0) (:debris 11.0) (:rain 0.0) (:drip 7.0)
+                           (:bubble -1.2))))
             (decf (particle-vy p) (* gravity dt))
             (when (member (particle-kind p) '(:spark :debris))
               (let ((drag (- 1.0 (* 1.5 dt))))
@@ -300,6 +318,11 @@
             (incf (particle-x p) (* dt (particle-vx p)))
             (incf (particle-y p) (* dt (particle-vy p)))
             (incf (particle-z p) (* dt (particle-vz p)))
+            (when (eq (particle-kind p) :bubble)
+              ;; Bubbles wobble up and burst at the surface.
+              (incf (particle-x p) (* dt 0.25 (sin (* 13 (+ (particle-life p) (particle-yaw p))))))
+              (when (or (null game) (> (particle-y p) (- (game-flood game) 0.01)))
+                (setf (particle-life p) (particle-span p))))
             (when (< (particle-y p) (/ (particle-size p) 2))
               (case (particle-kind p)
                 (:debris (setf (particle-y p) (/ (particle-size p) 2)
@@ -354,6 +377,9 @@
              (:spark (box (particle-x p) (particle-y p) (particle-z p)
                           (particle-size p) (particle-size p) (* 3 (particle-size p))
                           +spark-glow+ (atan (particle-vx p) (- (particle-vz p))) (* 2.6 fade)))
+             (:bubble (box (particle-x p) (particle-y p) (particle-z p)
+                           (particle-size p) (particle-size p) (particle-size p)
+                           +rain-glow+ (particle-yaw p) (* 0.9 (min 1.0 (* 4 fade)))))
              ((:rain :drip :droplet)
               (box (particle-x p) (particle-y p) (particle-z p)
                    (particle-size p) (if (eq (particle-kind p) :droplet) (particle-size p) 0.32)
@@ -389,7 +415,12 @@
         do (box x y z w h d material 0.0 glow)))
 
 (defun water-height (game)
+  "Height of the pool water in the filter beds."
   (+ -0.14 (* 0.46 (game-water-level game))))
+
+(defun waterline (game)
+  "The highest standing water: the beds or the surge over the whole deck."
+  (max (water-height game) (game-flood game)))
 
 (defun draw-gate (game sector time dynamic)
   (let* ((gate (sector-gate sector))
@@ -635,7 +666,13 @@ OPEN runs from 0 (sealed) to 1 (leaf slid fully aside)."
       (dolist (pool (sector-water sector))
         (box (world-box-x pool) (/ (- top 0.2) 2) (world-box-z pool)
              (world-box-width pool) (+ top 0.2) (world-box-depth pool)
-             (if (eq (game-finale-phase game) :purge) +flood-water+ +water+))))))
+             (if (eq (game-finale-phase game) :purge) +flood-water+ +water+)))))
+  ;; Surge water over the whole deck.
+  (let ((flood (game-flood game)) (floor (sector-floor sector)))
+    (when (> flood 0.01)
+      (box (world-box-x floor) (* 0.5 flood) (world-box-z floor)
+           (- (world-box-width floor) 0.1) flood (- (world-box-depth floor) 0.1)
+           +flood-water+))))
 
 (defun draw-markers (sector time)
   (dolist (marker (sector-markers sector))

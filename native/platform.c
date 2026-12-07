@@ -197,8 +197,10 @@ static const char *scene_fragment_source =
     "    N = normalize(vec3(ripple.x*.06, 1.0, ripple.y*.06));\n"
     "    float fres = .04 + .96*pow(1.0 - max(dot(N, V), 0.0), 5.0);\n"
     "    albedo = lin(base) * (.8 + .4*noise(w*.8 + t*.15));\n"
+    "    float foam = smoothstep(.58, .78, noise(w*1.7 + vec2(t*.35, -t*.2)) * .6 + noise(w*5.0 - t*.5) * .4);\n"
+    "    albedo += vec3(.10, .13, .13) * foam * step(.5, N.y);\n"
     "    gloss = 220.0; specular = 2.2; alpha = mix(.72, .96, fres);\n"
-    "    albedo = mix(albedo, fogColor*.9, fres*.8);\n"
+    "    albedo = mix(albedo, fogColor*.9, fres*.6);\n"
     "  } else if (kind == 8) {\n" /* corroded pipe */
     "    float rust = smoothstep(.45, .7, fbm(uv*3.0 + N.xy*4.0));\n"
     "    albedo = mix(albedo, lin(vec3(.42,.22,.12))*(.7+.5*n2), rust);\n"
@@ -359,7 +361,7 @@ static const struct { float r, g, b; int kind; } materials[32] = {
     {.25f,.27f,.28f,K_PAINT},    /* 26 dark wreck */
     {.30f,.30f,.30f,K_STEEL},    /* 27 bright steel */
     {.10f,.11f,.12f,K_STEEL},    /* 28 black steel */
-    {.06f,.20f,.22f,K_WATER},    /* 29 flood water */
+    {.10f,.25f,.27f,K_WATER},    /* 29 flood water */
     {.70f,.80f,1.0f,K_EMISSIVE}, /* 30 lightning */
     {.55f,.10f,.07f,K_PAINT},    /* 31 dark red */
 };

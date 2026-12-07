@@ -227,7 +227,32 @@
     (assert (every (lambda (machine) (machine-active-p game machine)) ambushers)))
   (format t "Weak point, pounce, reserve and ambush checks passed.~%"))
 
+(defun check-flood ()
+  ;; The surge rises on its own; a runner who waits drowns.
+  (let ((game (make-game :machines nil)))
+    (loop repeat 4000 while (eq :playing (game-status game))
+          do (step-game game 0.05 0 0 0 0 nil nil))
+    (assert (eq :lost (game-status game)))
+    (assert (eq :drowned (game-loss-cause game)))
+    (assert (head-under-p game))
+    ;; Retrying never drops the runner back into a drowning deck.
+    (setf (game-checkpoint game) (copy-game-state game))
+    (assert (<= (game-flood (retry-game game)) 0.4)))
+  ;; Deep water slows the runner and stops sprinting.
+  (let ((game (make-game :machines nil :flood 1.0)))
+    (step-game game 0.05 1 0 0 0 nil nil :sprint t)
+    (assert (not (game-sprinting game)))
+    (assert (< (wading-factor game) 0.6)))
+  ;; The main control runs the pumps and drains the deck.
+  (let ((game (make-game :machines nil :flood 0.8 :x 4.0 :z -3.5)))
+    (step-game game 0.05 0 0 0 0 nil t)
+    (assert (game-gate-open game))
+    (dotimes (i 120) (step-game game 0.05 0 0 0 0 nil nil))
+    (assert (< (game-flood game) 0.1)))
+  (format t "Rising flood, drowning and pump checks passed.~%"))
+
 (check-prototype)
 (check-finale)
 (check-surge-breakers)
 (check-combat)
+(check-flood)

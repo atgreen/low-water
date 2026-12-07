@@ -187,7 +187,9 @@
     (setf (mixer-cue mixer) cue)))
 
 (defun start-mission (session)
-  (setf (session-mode session) :play (session-game session) (make-game)
+  (setf (session-mode session) :play
+        (session-game session) (make-game :notice "THE SURGE IS RISING  -  RUN THE PUMPS"
+                                          :notice-time 6.0)
         (session-mode-time session) 0.0 (session-fade session) 1.0
         (session-elapsed session) 0d0 (session-split-start session) 0d0
         (session-deaths session) 0 (session-kills session) 0
@@ -232,7 +234,7 @@
                          (* 0.2 (game-flash-time game) (if (eq (game-weapon game) :scatter) 1.5 0.5))))))
       (lw-begin (float x 1.0) (float y 1.0) (float z 1.0) (float yaw 1.0) (float pitch 1.0)
                 (if title 0.0 (float (game-aim game) 1.0)) (sector-theme sector)
-                (float time 1.0) (float (fx-flash fx) 1.0) (float (water-height game) 1.0)
+                (float time 1.0) (float (fx-flash fx) 1.0) (float (waterline game) 1.0)
                 (if title 0.0 0.8))
       (let ((dynamic (draw-world game fx time)))
         (choose-lights game fx dynamic x z))
@@ -652,6 +654,30 @@
             (setf (machine-x crawler) 18.2 (machine-z crawler) -9.6 (machine-mode crawler) :windup
                   (machine-yaw crawler) (atan (- 18.0 18.2) (- -9.6 -13.2)))))
         (shot "18-swarm" game))
+      (let ((game (sector-game 1 :open t :at '(15.0 -19.0) :yaw pi)))
+        (setf (game-flood game) 0.75 (game-surge-rise game) 0.05)
+        (shot "19-flood" game))
+      (let ((game (sector-game 4 :at '(20.0 -26.0) :yaw (* 0.9 pi) :pitch 0.1)))
+        (setf (game-flood game) 1.0)
+        (shot "20-flood-deep" game))
+      (let ((game (sector-game 2 :open t)))
+        (setf (game-flood game) 1.5 (game-drowning game) 0.6)
+        (shot "21-drowning" game))
+      ;; Rounds into and through the water: surface splashes and bubble trails.
+      (loop for (label flood pitch) in '(("22-shot-water" 0.75 -0.3) ("23-shot-under" 1.6 -0.05))
+            do (let ((game (sector-game 1 :open t :at '(15.0 -19.0) :yaw pi :pitch pitch)))
+                 (setf (game-flood game) flood)
+                 (gallery-shot session directory label
+                               (lambda ()
+                                 (setf (session-game session) game)
+                                 (dotimes (i 4)
+                                   (setf (game-effects game) nil
+                                         (game-yaw game) (+ pi (* 0.07 (- i 1.5)))
+                                         (game-pitch game) (+ pitch (* 0.03 i)))
+                                   (fire-shot game)
+                                   (react-to-effects (session-fx session) game))
+                                 (setf (game-yaw game) pi (game-pitch game) pitch))
+                               :frames 8)))
       (let ((game (sector-game 3)))
         (setf (game-health game) 30 (game-damage-time game) 0.8
               (game-damage-x game) 20.0 (game-damage-z game) -22.0)
