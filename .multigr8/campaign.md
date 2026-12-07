@@ -34,7 +34,7 @@ screens between missions and in-world signs and terminals, with no cutscenes.
 - [x] 6. Mission 2 part D: polish, gallery review, smoke coverage. *Done:* crew log terminals (T tile) in every map sector of both missions, eel ripple wake, and Tidal Locks balanced with the human-like bot (all six runs win with 3–6 deaths). The unlock code is ↑↓↑↓←←→→ on the campaign screen.
 - [x] 7. Mission 3 Storm Deck: maps, open sky, drones, sweeping waves. *Done:* open sky (cloud deck, lightning bolts, sea, rain, lamp posts), `%` parapets, five crest sectors with logs, drones built from ellipsoids, and waves with shelter. Balanced so every human-like run finishes; it is harder than missions 1–2, partly because the bot never shelters. Smoke passes all three missions.
 - [x] 8. Mission 4 Control Core: maps, total flood, boss, ending and credits. *Done:* dead pumps and fast floods, `Y` exits on walkways, server-rack dressing, five sectors. The maintenance rig has three cores, slow turning, a knee-high sweeping beam (two in phase 3) and skitter launches. Ending epilogue and credits. Smoke passes all four missions. Also Gerstner water surfaces and longer wave pushes.
-- [ ] 9. Weapon and upgrade carry-over, and optional secrets per mission.
+- [x] 9. Weapon and upgrade carry-over, and optional secrets per mission. *Done:* the harpoon gun (recovered in the eel cistern, carried on; pierces, double damage to eels), two salvage caches per mission, and a permanent upgrade per mission for finding them all (carbine magazine, scattergun choke, quick reload, plating). Smoke passes all four missions.
 - [ ] 10. Music and sound: a Gloopy score variation per mission, and effects for every new event.
 - [ ] 11. Final pass: README, RELEASE.md and docs, gallery review, package build.
 
