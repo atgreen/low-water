@@ -324,6 +324,11 @@
       (dotimes (i 200) (step-game game (/ 1.0 60) 1 0 0 0 nil nil))
       (assert (< (game-x game) 4.0))
       (assert (zerop (game-feet game)))
+      ;; Dropping off a walkway's side never leaves the runner wedged against it.
+      (setf (game-x game) 12.3 (game-z game) -15.0 (game-feet game) 0.0)
+      (multiple-value-bind (x z) (move-actor game 12.3 -15.0 0.0 0.2 0.25 0.0)
+        (declare (ignore x))
+        (assert (> z -15.0)))
       ;; Raised ground keeps the runner's head out of the surge longer.
       (setf (game-x game) 15.0 (game-feet game) 1.2 (game-flood game) 1.5)
       (assert (not (head-under-p game)))
@@ -516,6 +521,11 @@
       (assert (zerop (wave-damage 13.6 -9.0)))
       ;; ...but on the side facing the wave it is no shelter at all.
       (assert (plusp (wave-damage 10.4 -9.0)))
+      ;; A wave that catches the runner carries them several metres.
+      (let ((game (make-game :machines nil :gate-open t :x 20.0 :z -6.0 :wave-time 0.01 :wave-dir 1.0)))
+        (setf (game-wave-dir game) 1.0)
+        (dotimes (i 300) (step-game game (/ 1.0 60) 0 0 0 0 nil nil))
+        (assert (> (game-x game) 24.0)))
       ;; Up on a walkway the wave runs underneath.
       (assert (zerop (wave-damage 22.0 -12.0 :feet 1.2)))))
   (format t "Wave strike, shelter and walkway checks passed.~%"))
