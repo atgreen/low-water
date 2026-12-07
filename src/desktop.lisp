@@ -586,7 +586,7 @@ warden while still facing it, or NIL when the shot is already open."
           for old-status = (game-status (game))
           for input = (lw-poll)
           until (or (logbitp +input-close+ input) (session-quit session)
-                    (and smoke (or (= frame (+ 4200 title-frames))
+                    (and smoke (or (= frame (+ 7000 title-frames))
                                    (and (eq (session-mode session) :play)
                                         (not (eq (game-status (game)) :playing))
                                         (> (session-outcome-time session) (if screenshots 3.5 0.0))))))
