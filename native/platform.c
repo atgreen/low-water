@@ -93,7 +93,7 @@ static const char *scene_vertex_source =
     "layout(location=0) in vec3 iCenter; layout(location=1) in vec3 iSize;\n"
     "layout(location=2) in vec3 iParams;\n"
     "uniform vec3 eye, rightAxis, upAxis, lookAxis; uniform float aspect, focal;\n"
-    "uniform int viewModel;\n"
+    "uniform int viewModel, shape;\n"
     "out vec3 vWorld, vNormal, vLocal; flat out vec3 vSize; flat out int vMat;\n"
     "flat out float vGlow; out float vDepth;\n"
     "const vec3 p[8] = vec3[8](vec3(-1,-1,-1),vec3(1,-1,-1),vec3(1,1,-1),vec3(-1,1,-1),"
@@ -103,9 +103,22 @@ static const char *scene_vertex_source =
     "const vec3 normals[6] = vec3[6](vec3(0,0,-1),vec3(0,0,1),vec3(-1,0,0),vec3(1,0,0),"
     "vec3(0,-1,0),vec3(0,1,0));\n"
     "void main() {\n"
-    "  vec3 local = p[corners[gl_VertexID]] * iSize * .5;\n"
+    "  vec3 local, n0;\n"
+    "  if (shape == 1) {\n" /* ellipsoid: 12 x 8 latitude-longitude quads, two triangles each */
+    "    int tri = gl_VertexID / 3, k = gl_VertexID - tri * 3, quad = tri / 2;\n"
+    "    int ring = quad / 12, seg = quad - ring * 12;\n"
+    "    ivec2 q[4] = ivec2[4](ivec2(ring, seg), ivec2(ring + 1, seg), ivec2(ring + 1, seg + 1), ivec2(ring, seg + 1));\n"
+    "    ivec2 v = (tri - quad * 2) == 0 ? (k == 0 ? q[0] : k == 1 ? q[1] : q[2])\n"
+    "                                    : (k == 0 ? q[0] : k == 1 ? q[2] : q[3]);\n"
+    "    float th = float(v.x) * 3.14159265 / 8.0, ph = float(v.y) * 6.2831853 / 12.0;\n"
+    "    vec3 u = vec3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph));\n"
+    "    local = u * iSize * .5;\n"
+    "    n0 = normalize(u / max(iSize, vec3(1e-4)));\n"
+    "  } else {\n"
+    "    local = p[corners[gl_VertexID]] * iSize * .5;\n"
+    "    n0 = normals[gl_VertexID / 6];\n"
+    "  }\n"
     "  float c = cos(iParams.x), s = sin(iParams.x);\n"
-    "  vec3 n0 = normals[gl_VertexID / 6];\n"
     "  vec3 r = vec3(c*local.x - s*local.z, local.y, s*local.x + c*local.z);\n"
     "  vec3 n = vec3(c*n0.x - s*n0.z, n0.y, s*n0.x + c*n0.z);\n"
     "  vec3 world = iCenter + r;\n"
@@ -369,7 +382,7 @@ static const struct { float r, g, b; int kind; } materials[40] = {
     {.30f,.52f,.44f,K_PIPE},     /* 33 verdigris bronze */
     {.10f,.20f,.12f,K_PAINT},    /* 34 algae slime */
     {.12f,.30f,.34f,K_PAINT},    /* 35 warden armour */
-    {.06f,.09f,.07f,K_PAINT},    /* 36 eel skin */
+    {.17f,.23f,.13f,K_PAINT},    /* 36 eel skin, mottled olive */
     {.40f,1.0f,.85f,K_EMISSIVE}, /* 37 sea-green signal */
     {.38f,.40f,.42f,K_CONCRETE}, /* 38 concrete, storm deck */
     {.20f,.22f,.27f,K_PAINT},    /* 39 core panelling */
@@ -382,6 +395,8 @@ static int is_translucent(int material) { return material == 6 || material == 29
 
 typedef struct { float cx, cy, cz, w, h, d, yaw, material, glow; } Instance;
 enum { MAX_INSTANCES = 8192 };
+static Instance rounded[MAX_INSTANCES / 4];
+static size_t rounded_count;
 static Instance opaque[MAX_INSTANCES], translucent[MAX_INSTANCES / 4],
     additive[MAX_INSTANCES / 2], weapon[512];
 static size_t opaque_count, translucent_count, additive_count, weapon_count;
@@ -397,7 +412,7 @@ static int fbo_width, fbo_height;
 static float render_scale = 1.0f;
 
 static struct {
-    GLint eye, right, up, look, aspect, focal, view_model, time, flash, fog_density;
+    GLint eye, right, up, look, aspect, focal, view_model, shape, time, flash, fog_density;
     GLint water_level, tide_level, torch, fog_color, ambient_sky, ambient_ground;
     GLint light_pos, light_color, light_count, albedos, kinds, right_v;
 } su;
@@ -526,7 +541,7 @@ static int setup_renderer(void) {
 
 #define U(field, name) su.field = glGetUniformLocation(scene_program, name)
     U(eye, "eye"); U(right, "rightAxis"); U(up, "upAxis"); U(look, "lookAxis");
-    U(aspect, "aspect"); U(focal, "focal"); U(view_model, "viewModel"); U(time, "time");
+    U(aspect, "aspect"); U(focal, "focal"); U(view_model, "viewModel"); U(shape, "shape"); U(time, "time");
     U(flash, "flash"); U(fog_density, "fogDensity"); U(water_level, "waterLevel");
     U(tide_level, "tideLevel"); U(torch, "torch"); U(fog_color, "fogColor");
     U(ambient_sky, "ambientSky"); U(ambient_ground, "ambientGround");
@@ -777,7 +792,7 @@ void lw_begin(float x, float y, float z, float yaw, float pitch, float zoom, int
     scene_water = water_level;
     scene_torch = torch;
     light_count = 0;
-    opaque_count = translucent_count = additive_count = weapon_count = 0;
+    opaque_count = translucent_count = additive_count = weapon_count = rounded_count = 0;
     weapon_mode = 0;
 }
 
@@ -809,13 +824,25 @@ void lw_box(float x, float y, float z, float w, float h, float d, float yaw, int
     }
 }
 
+/* A smooth ellipsoid with the same placement as lw_box: centre, full size, yaw. */
+void lw_ellipsoid(float x, float y, float z, float w, float h, float d, float yaw, int material,
+                  float glow) {
+    if (material < 0 || material >= 40) material = 0;
+    Instance instance = {x, y, z, w, h, d, yaw, (float)material, glow};
+    if (rounded_count < sizeof rounded / sizeof rounded[0]) rounded[rounded_count++] = instance;
+}
+
 void lw_begin_weapon(void) { weapon_mode = 1; }
 void lw_end_weapon(void) { weapon_mode = 0; }
 
-static void draw_instances(const Instance *instances, size_t count) {
+static void draw_shapes(const Instance *instances, size_t count, int vertices) {
     if (!count) return;
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(count * sizeof(Instance)), instances, GL_STREAM_DRAW);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, 36, (GLsizei)count);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, vertices, (GLsizei)count);
+}
+
+static void draw_instances(const Instance *instances, size_t count) {
+    draw_shapes(instances, count, 36);
 }
 
 static void fullscreen_pass(GLuint program, GLuint fbo, int w, int h) {
@@ -872,6 +899,11 @@ void lw_end_scene(float damage, float fade, float exposure, float desaturate) {
     glBindVertexArray(cube_vao);
     glBindBuffer(GL_ARRAY_BUFFER, instance_vbo);
     draw_instances(opaque, opaque_count);
+    if (rounded_count) {
+        glUniform1i(su.shape, 1);
+        draw_shapes(rounded, rounded_count, 12 * 8 * 6);
+        glUniform1i(su.shape, 0);
+    }
 
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);

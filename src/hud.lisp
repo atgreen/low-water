@@ -64,7 +64,7 @@
       (otherwise
        (cond ((and (game-gate-open game) (threats-remain-p game))
               (format nil "CLEAR THE MACHINES  -  ~D LEFT"
-                      (count-if #'plusp (game-machines game) :key #'machine-health)))
+                      (holding-machines game)))
              ((game-gate-open game) (sector-approach sector))
              ((next-breaker game)
               (if (zerop (game-breakers-reset game))
@@ -79,7 +79,7 @@
       (:pumps (values "RUN THE PUMPS" t))
       (:valve-fill (values "FLOOD THE LOCK" t))
       (:valve-drain (values "DRAIN THE LOCK" t))
-      (:hatch-sealed (let ((left (count-if #'plusp (game-machines game) :key #'machine-health)))
+      (:hatch-sealed (let ((left (holding-machines game)))
                        (values (format nil "HATCH HELD BY MACHINES  -  ~D LEFT" left) nil)))
       (:pumps-charging (values (format nil "PUMPS RECHARGING  ~D" (ceiling (game-pump-cooldown game))) nil))
       (:pumps-locked (values "PUMPS OVERRIDDEN BY THE PURGE" nil))
@@ -129,7 +129,9 @@
 
 (defun draw-threat-cues (game)
   ;; PRD: pair essential warnings with an accessible visual cue.
-  (let ((left (remove-if-not #'plusp (game-machines game) :key #'machine-health)))
+  (let ((left (remove-if (lambda (machine) (or (not (plusp (machine-health machine)))
+                                                (eq (machine-kind machine) :eel)))
+                         (game-machines game))))
     (when (and (game-gate-open game) left (<= (length left) 2))
       ;; Point the way to the last machines holding the hatch.
       (dolist (machine left)

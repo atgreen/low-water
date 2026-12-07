@@ -96,7 +96,8 @@
   (sector-index -1) gate-open points)
 
 (defun smoke-aim-height (machine)
-  (ecase (machine-kind machine) (:crawler 0.86) (:sentinel 1.6) (:skitter 0.3) (:warden 1.1)))
+  (ecase (machine-kind machine) (:crawler 0.86) (:sentinel 1.6) (:skitter 0.3) (:warden 1.1)
+    (:eel (machine-lift machine))))
 
 (defun smoke-shot-open-p (game target)
   "Would a round reach TARGET, rather than glancing off a warden's shield?"
@@ -872,6 +873,21 @@ warden while still facing it, or NIL when the shot is already open."
         (shot "35-gallery-walkway" game))
       (shot "36-eel-cistern" (sector-game 3 :mission 1 :open t :at '(21.0 -12.0) :yaw (* 1.2 pi)))
       (shot "37-sea-lock" (sector-game 4 :mission 1 :open t :at '(18.0 -18.0) :yaw pi))
+;; Eels in the flooded cistern lock: one cruising, one rearing to strike.
+      (loop for (label mode) in '(("39-eels" nil) ("39b-eel-strike" :strike))
+            do (let* ((game (sector-game 3 :mission 1 :at '(16.0 -27.8) :yaw (* 0.92 pi) :pitch -0.32)))
+                 (setf (game-lock-level game) 1.22 (game-lock-filling game) t (game-feet game) 0.77)
+                 (loop for machine in (game-machines game)
+                       when (eq (machine-kind machine) :eel)
+                         do (let ((cx (if (eq mode :strike) 16.6 18.4)) (cz (if (eq mode :strike) -25.9 -24.0)))
+                              (setf (machine-x machine) cx (machine-z machine) cz
+                                    (machine-yaw machine) (float pi 1.0) (machine-mode machine) mode
+                                    (machine-lift machine) (if (eq mode :strike) 1.6 1.1)
+                                    (machine-trail machine)
+                                    (loop for i from 1 to 17
+                                          collect (list (+ cx (* 0.35 (sin (* 0.6 i)))) (- cz (* 0.14 i)))))
+                              (setf mode (if (eq mode :strike) nil :strike))))
+                 (shot label game)))
       ;; Wardens: shield up, rearing to slam, and venting with the core exposed.
       (loop for (label mode yaw) in '(("38-warden" nil 0.0) ("38b-warden-rear" :windup 0.0)
                                       ("38c-warden-vent" :vent 0.0) ("38d-warden-back" nil 3.1416))

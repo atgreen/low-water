@@ -415,6 +415,43 @@
       (assert (zerop (slam-damage t)))))
   (format t "Warden shield, flank, slam and vent checks passed.~%"))
 
+(defun check-eels ()
+  (let* ((sector (sector-from-map "TEST" "TEST" "TEST" "TEST"
+                                  '("#########"
+                                    "#   X   #"
+                                    "#       #"
+                                    "####G####"
+                                    "#V LLL33#"
+                                    "#S LeL3P#"
+                                    "#########")
+                                  '((1 4 :use)) '((4 1))))
+         (*missions* (vector (make-mission :name "TEST" :sectors (vector sector)))))
+    (let* ((game (make-game :machines (mapcar #'copy-machine (sector-machines sector))))
+           (eel (first (game-machines game))))
+      (assert (eq :eel (machine-kind eel)))
+      ;; A dry chamber hides the eel: it cannot be hit and does not hold the hatch.
+      (assert (not (machine-active-p game eel)))
+      (assert (not (threats-remain-p game)))
+      ;; Flood the chamber and swim in: the eel comes out, closes in and bites.
+      (setf (game-lock-filling game) t (game-lock-level game) 1.22)
+      (assert (machine-active-p game eel))
+      (setf (game-x game) 10.0 (game-z game) -13.5 (game-feet game) 0.77)
+      (let ((health (game-health game)))
+        (dotimes (i 240) (step-game game (/ 1.0 60) 0 0 0 0 nil nil))
+        (assert (< (game-health game) health)))
+      ;; It never leaves the deep water of the chamber.
+      (assert (in-lock-p game (machine-x eel) (machine-z eel)))
+      ;; Its body has laid a trail to follow.
+      (assert (> (length (machine-trail eel)) 3))
+      ;; A runner up on the dry walkway is out of its reach.
+      (setf (game-x game) 21.0 (game-z game) -15.0 (game-feet game) 1.2 (game-health game) 100)
+      (dotimes (i 240) (step-game game (/ 1.0 60) 0 0 0 0 nil nil))
+      (assert (= 100 (game-health game)))
+      ;; Drained, it slips away out of reach again.
+      (setf (game-lock-filling game) nil (game-lock-level game) 0.0)
+      (assert (not (machine-active-p game eel)))))
+  (format t "Eel habitat, hunting, reach and hatch checks passed.~%"))
+
 (check-prototype)
 (check-finale)
 (check-surge-breakers)
@@ -424,3 +461,4 @@
 (check-platforms)
 (check-locks)
 (check-wardens)
+(check-eels)

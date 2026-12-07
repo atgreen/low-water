@@ -285,6 +285,12 @@
                    (spray fx :debris 3 x y z :speed 1.2 :up 1.0 :span 0.6 :size 0.035
                                              :material +ceiling+)))
         (:explode (destructuring-bind (x z machine-kind) args
+                    (if (eq machine-kind :eel)
+                        ;; Eels are flesh, not machinery: a thrashing splash, no fireball.
+                        (progn (spray fx :droplet 26 x 0.6 z :speed 2.2 :up 3.5 :span 0.8 :size 0.035
+                                                             :material +rain-glow+)
+                               (spray fx :debris 6 x 0.6 z :speed 1.5 :up 2.0 :span 1.2 :size 0.06
+                                                           :material +eel-skin+))
                     (let ((y (case machine-kind (:sentinel 1.5) (:skitter 0.3) (t 0.7))))
                       (spray fx :spark 28 x y z :speed 5.0 :up 4.5 :span 0.8 :size 0.03)
                       (spray fx :debris 14 x y z :speed 4.0 :up 4.5 :span 2.2 :size 0.12
@@ -293,7 +299,7 @@
                                                              (:skitter +yellow-paint+)
                                                              (:warden +warden-armour+)
                                                              (t +red-paint+)))
-                      (add-flash fx x y z 8.0 3.2 1.7 0.6 0.4))))
+                      (add-flash fx x y z 8.0 3.2 1.7 0.6 0.4)))))
         (:muzzle (let* ((yaw (game-yaw game)) (pitch (game-pitch game))
                         (x (+ (game-x game) (* 0.6 (sin yaw)) (* 0.15 (cos yaw))))
                         (z (+ (game-z game) (* -0.6 (cos yaw)) (* 0.15 (sin yaw))))
@@ -722,6 +728,59 @@ OPEN runs from 0 (sealed) to 1 (leaf slid fully aside)."
       (part -0.38 (+ body-y 0.15 rear (- (* 0.5 lower))) -0.4 0.08 0.08 0.5 +gunmetal+)
       (part 0.38 (+ body-y 0.15 rear (- (* 0.5 lower))) -0.4 0.08 0.08 0.5 +gunmetal+))))
 
+(defun draw-eel (machine time game)
+  "A smooth, sinuous eel: a chain of tapering ellipsoids laid along the path its
+head has swum, rippling side to side, with glowing eyes and a wake where its
+back breaks the surface."
+  (let* ((alive (plusp (machine-health machine)))
+         (surface (local-water game (machine-x machine) (machine-z machine)))
+         (glow (* 9.0 (machine-hit-time machine)))
+         (head-y (if alive (machine-lift machine) (max 0.05 (- (machine-lift machine) (* 0.8 (machine-dead-time machine))))))
+         (points (cons (list (machine-x machine) (machine-z machine)) (machine-trail machine)))
+         (count (min 16 (1- (length points)))))
+    (loop for i from 0 below count
+          for (ax az) = (nth i points)
+          for (bx bz) = (nth (1+ i) points)
+          for k = (/ i 15.0)
+          for dx = (- ax bx) for dz = (- az bz)
+          for heading = (atan dx (- dz))
+          for length = (max 0.08 (sqrt (+ (* dx dx) (* dz dz))))
+          ;; Lateral ripple travelling down the body, growing toward the tail.
+          for sway = (if alive (* (+ 0.03 (* 0.12 k)) (sin (- (* 9.0 time) (* 0.8 i) (machine-phase machine)))) 0.0)
+          for px = (+ (* 0.5 (+ ax bx)) (* sway (cos heading)))
+          for pz = (+ (* 0.5 (+ az bz)) (* sway (sin heading)))
+          ;; The body trails down from the head and sinks a little toward the tail.
+          for py = (+ (* (- 1.0 (min 1.0 (* 3 k))) (- head-y (- surface 0.14))) (- surface 0.14) (* -0.12 k))
+          for radius = (* 0.16 (- 1.0 (* 0.78 k)))
+          ;; Long, overlapping segments read as one continuous body.
+          do (blob px py pz (* 2 radius) (* 1.7 radius) (* 2.4 length) +eel-skin+ heading glow)
+             ;; A low dorsal fin ridge, and bioluminescent spots to track them by in murky water.
+             (when (< 1 i 14)
+               (blob px (+ py (* 0.72 radius)) pz (* 0.45 radius) (* 0.9 radius) (* 2.0 length) +algae+ heading))
+             (when (and alive (zerop (mod i 3)) (< 0 i 14))
+               (dolist (side '(-1 1))
+                 (blob (+ px (* side 0.6 radius (cos heading))) (+ py (* 0.35 radius))
+                       (+ pz (* side 0.6 radius (sin heading)))
+                       0.035 0.035 0.035 +sea-green+ heading (+ 2.5 (* 1.0 (sin (- (* 3 time) i))))))))
+    ;; Head: a rounded snout, jaw, and two glowing eyes.
+    (let* ((yaw (machine-yaw machine))
+           (x (machine-x machine)) (z (machine-z machine))
+           (striking (eq (machine-mode machine) :strike))
+           (pitch-up (if striking 0.08 0.0)))
+      (multiple-value-bind (fx fz) (rotate-offset yaw 0.0 -0.12)
+        (blob (+ x fx) head-y (+ z fz) 0.3 0.22 0.42 +eel-skin+ yaw glow)
+        (blob (+ x fx) (- head-y 0.08 pitch-up) (+ z fz) 0.24 0.1 0.36 +dark-red+ yaw)
+        (dolist (side '(-1 1))
+          (multiple-value-bind (ex ez) (rotate-offset yaw (* side 0.1) -0.24)
+            (blob (+ x ex) (+ head-y 0.06) (+ z ez) 0.06 0.06 0.06 +sea-green+ yaw
+                  (if alive (+ 4.0 (* 1.5 (sin (* time 7)))) 0.0)))))
+      ;; Wake: foam streaks on the surface behind the head while it swims shallow.
+      (when (and alive (> head-y (- surface 0.3)))
+        (multiple-value-bind (wx wz) (rotate-offset yaw 0.0 0.35)
+          (dolist (side '(-1 1))
+            (box (+ x wx (* side 0.16 (cos yaw))) (+ surface 0.01) (+ z wz (* side 0.16 (sin yaw)))
+                 0.03 0.01 0.5 +rain-glow+ (+ yaw (* side 0.35)) 0.22)))))))
+
 (defun draw-pickups (game time dynamic)
   (dolist (pickup (game-pickups game))
     (destructuring-bind (kind x z) pickup
@@ -846,8 +905,9 @@ OPEN runs from 0 (sealed) to 1 (leaf slid fully aside)."
           (:sentinel (draw-sentinel machine time game))
           (:crawler (draw-crawler machine time))
           (:skitter (draw-skitter machine time))
-          (:warden (draw-warden machine time))))
-      (when (and (machine-active-p game machine) (not (eq (machine-kind machine) :skitter)))
+          (:warden (draw-warden machine time))
+          (:eel (draw-eel machine time game))))
+      (when (and (machine-active-p game machine) (not (member (machine-kind machine) '(:skitter :eel))))
         (let ((charging (or (machine-charging machine) (eq (machine-mode machine) :windup))))
           (push (list (machine-x machine) (if (eq (machine-kind machine) :sentinel) 1.6 0.9)
                       (machine-z machine) (if charging 4.0 2.2)

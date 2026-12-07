@@ -13,10 +13,12 @@
   ;; Behaviour: MODE is NIL, :WINDUP, :POUNCE or :RECOVER. DELAY keeps an ambusher
   ;; dormant until the gate has been open that long. PHASE desynchronises weaving.
   (mode nil) (mode-time 0.0) (delay 0.0) (phase 0.0) (emerged nil) (alert nil)
-  (waypoint nil) (repath 0.0) (drown 0.0))
+  (waypoint nil) (repath 0.0) (drown 0.0)
+  ;; Eels: recent head positions (newest first) for the body to follow, and head height.
+  (trail nil) (lift 0.0))
 
 (defun machine-height (machine)
-  (ecase (machine-kind machine) (:crawler 1.25) (:sentinel 2.0) (:skitter 0.56) (:warden 1.9)))
+  (ecase (machine-kind machine) (:crawler 1.25) (:sentinel 2.0) (:skitter 0.56) (:warden 1.9) (:eel 0.4)))
 
 (defun intake-machines ()
   (list (make-machine)
@@ -126,6 +128,9 @@
                        (#\q (push (make-machine :kind :skitter :x x :z z :health 1
                                                  :phase (* 1.3 (+ row column)))
                                    reserves))
+                       (#\e (push (make-machine :kind :eel :x x :z z :health 3
+                                                 :phase (* 1.9 (+ row column)))
+                                   machines))
                        (#\W (push (make-machine :kind :warden :x x :z z :health 8
                                                  :yaw (float pi 1.0) :phase (* 0.7 (+ row column)))
                                    machines))
@@ -301,7 +306,7 @@
       "#  W  +  c  #"
       "######G######"
       "#     3333Q3#"
-      "#  B  3     #"
+      "#  B  3  e  #"
       "#  S 123    #"
       "#############")
     '((4 9) (6 9) (6 7) (10 7))
@@ -316,8 +321,8 @@
       "##########G##"
       "#   #LLL33Q3#"
       "#   DLvL3333#"
-      "#   #LLL3333#"
-      "# S #LLL3333#"
+      "#   #LeL3333#"
+      "# S #eLL3333#"
       "#############")
     '((2 7) (4 7) (5 7) (6 7 :use) (8 7) (10 7) (10 6))
     '((10 4) (7 4) (7 1)) :theme 5)
@@ -503,8 +508,15 @@
         (setf (game-events game) nil)
         game)))
 
+(defun holding-machines (game)
+  "How many machines still hold the sector's hatch."
+  (count-if (lambda (machine) (and (plusp (machine-health machine)) (not (eq (machine-kind machine) :eel))))
+            (game-machines game)))
+
 (defun threats-remain-p (game)
-  (some (lambda (machine) (plusp (machine-health machine))) (game-machines game)))
+  "Machines holding the sector: eels never hold a hatch, since draining their water escapes them."
+  (some (lambda (machine) (and (plusp (machine-health machine)) (not (eq (machine-kind machine) :eel))))
+        (game-machines game)))
 
 (defun lock-sealed-p (game)
   "Lock gates shut while the chamber is filling or holds water."
@@ -656,16 +668,26 @@ platform no higher than a step above FEET, or the surface of a flooded lock."
   (let ((height (machine-height machine)))
     (multiple-value-bind (width depth)
         (ecase (machine-kind machine) (:crawler (values 0.85 0.85)) (:sentinel (values 0.72 0.64))
-                                      (:warden (values 1.1 1.1))
+                                      (:warden (values 1.1 1.1)) (:eel (values 0.55 0.55))
                                       (:skitter (values 0.6 0.6)))
-      (make-world-box :x (machine-x machine) :y (* 0.5 height) :z (machine-z machine)
+      (make-world-box :x (machine-x machine)
+                      :y (if (eq (machine-kind machine) :eel) (machine-lift machine) (* 0.5 height))
+                      :z (machine-z machine)
                       :width width :height height :depth depth :material 4))))
 
+(defconstant +eel-depth+ 0.45 "Water an eel needs to swim in, in metres.")
+
+(defun eel-water-p (game x z)
+  (> (local-water game x z) +eel-depth+))
+
 (defun machine-active-p (game machine)
-  "Alive, and not still lying dormant waiting for its ambush."
+  "Alive, and not still lying dormant waiting for its ambush. Eels are only out
+where the water is deep enough to hide them."
   (and (plusp (machine-health machine))
-       (or (zerop (machine-delay machine))
-           (and (game-gate-open game) (>= (game-gate-time game) (machine-delay machine))))))
+       (if (eq (machine-kind machine) :eel)
+           (eel-water-p game (machine-x machine) (machine-z machine))
+           (or (zerop (machine-delay machine))
+               (and (game-gate-open game) (>= (game-gate-time game) (machine-delay machine)))))))
 
 (defun warden-front-p (machine x z)
   "Does the point X Z lie on the shielded face of a warden?"
@@ -686,6 +708,7 @@ sensor bar faces its prey; the sentinel's whole optic head is exposed."
   (ecase (machine-kind machine)
     (:sentinel (> y 1.3))
     (:skitter nil)
+    (:eel nil)
     ;; The warden's core sits in its back; it is open from the front only while venting.
     (:warden (or (eq (machine-mode machine) :vent) (not (warden-front-p machine x z))))
     (:crawler
@@ -719,7 +742,8 @@ sensor bar faces its prey; the sentinel's whole optic head is exposed."
                  (:sentinel (if (< roll 0.5) :repair :ammo))
                  (:crawler (if (< roll 0.3) :repair :ammo))
                  (:skitter (cond ((< roll 0.25) :repair) ((< roll 0.6) :ammo)))
-                 (:warden (if (< roll 0.5) :repair :ammo)))))
+                 (:warden (if (< roll 0.5) :repair :ammo))
+                 (:eel (when (< roll 0.4) :repair)))))
     (when kind
       (push (list kind (machine-x machine) (machine-z machine)) (game-pickups game)))))
 
@@ -1138,6 +1162,67 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
        ;; Venting heat with the shield lowered: the core is open from any side.
        (when (<= (machine-mode-time machine) 0) (setf (machine-mode machine) nil))))))
 
+(defun eel-move (game machine dx dz speed dt)
+  "Swim along DX DZ (a unit vector) but never out of deep water."
+  (let ((nx (+ (machine-x machine) (* dx speed dt))) (nz (+ (machine-z machine) (* dz speed dt))))
+    (when (eel-water-p game nx nz)
+      (walk-machine game machine (* dx speed dt) (* dz speed dt) 0.0 0.3 :skitter-step 1.0)))
+  ;; Lay down the trail the body follows.
+  (let ((head (first (machine-trail machine))))
+    (when (or (null head)
+              (> (+ (expt (- (machine-x machine) (first head)) 2)
+                    (expt (- (machine-z machine) (second head)) 2))
+                 (* 0.14 0.14)))
+      (push (list (machine-x machine) (machine-z machine)) (machine-trail machine))
+      (when (> (length (machine-trail machine)) 18)
+        (setf (machine-trail machine) (subseq (machine-trail machine) 0 18))))))
+
+(defun update-eel (game machine dt dx dz distance)
+  (let* ((surface (local-water game (machine-x machine) (machine-z machine)))
+         (swimmer (> (water-depth game) 0.25))
+         (ux (/ dx distance)) (uz (/ dz distance))
+         (wiggle (* 0.6 (sin (+ (* 4.0 (game-time game)) (machine-phase machine))))))
+    (when (and swimmer (< distance 10.0)) (setf (machine-alert machine) t))
+    (decf (machine-mode-time machine) dt)
+    (when (< distance 4.0) (setf (game-intensity game) (max (game-intensity game) 2)))
+    (ecase (machine-mode machine)
+      ((nil)
+       ;; Cruise just under the surface; hunt anyone wading or swimming.
+       (setf (machine-lift machine) (approach-value (machine-lift machine) (- surface 0.12) (* dt 1.5)))
+       (cond
+         ((and swimmer (machine-alert machine) (< distance 1.5) (<= (machine-attack-time machine) 0))
+          (setf (machine-mode machine) :strike (machine-mode-time machine) 0.4)
+          (face-toward machine dx dz)
+          (emit game :eel-strike (machine-x machine) (machine-z machine))
+          (effect game :emerge (machine-x machine) (machine-z machine)))
+         ((and swimmer (machine-alert machine))
+          (multiple-value-bind (cx cz) (chase-vector game machine dx dz distance)
+            (let* ((vx (- cx (* wiggle cz))) (vz (+ cz (* wiggle cx)))
+                   (norm (max 0.01 (sqrt (+ (* vx vx) (* vz vz))))))
+              (face-toward machine vx vz)
+              (eel-move game machine (/ vx norm) (/ vz norm) 2.7 dt))))
+         (t
+          ;; Idle: a slow circling patrol.
+          (let* ((a (+ (* 0.7 (game-time game)) (machine-phase machine)))
+                 (vx (cos a)) (vz (sin a)))
+            (face-toward machine vx vz)
+            (eel-move game machine vx vz 1.0 dt)))))
+      (:strike
+       ;; Rearing up out of the water to bite.
+       (setf (machine-lift machine) (approach-value (machine-lift machine) (+ surface 0.5) (* dt 4.0)))
+       (when (<= (machine-mode-time machine) 0)
+         (when (and (< distance 1.8) swimmer)
+           (effect game :lunge (machine-x machine) (machine-z machine))
+           (damage-player game 14 (machine-x machine) (machine-z machine)))
+         (setf (machine-mode machine) :dive (machine-mode-time machine) 1.3
+               (machine-attack-time machine) 2.6)))
+      (:dive
+       ;; Back under and away before circling in again.
+       (setf (machine-lift machine) (approach-value (machine-lift machine) (- surface 0.35) (* dt 2.5)))
+       (face-toward machine (- ux) (- uz))
+       (eel-move game machine (- ux) (- uz) 2.2 dt)
+       (when (<= (machine-mode-time machine) 0) (setf (machine-mode machine) nil))))))
+
 (defun update-skitter (game machine dt dx dz distance)
   (when (< distance 4.4) (setf (game-intensity game) 2))
   (when (< distance 10.0) (setf (machine-alert machine) t))
@@ -1199,13 +1284,15 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
     (unless (plusp (machine-health machine))
       (incf (machine-dead-time machine) dt)))
   (when (and (game-gate-open game)
-             (<= (count-if (lambda (machine) (plusp (machine-health machine))) (game-machines game)) 2))
+             (<= (holding-machines game) 2))
     ;; The last stragglers come looking for the runner.
     (dolist (machine (game-machines game))
       (when (machine-active-p game machine) (setf (machine-alert machine) t))))
-  (when (game-gate-open game)
+  (progn
     (dolist (machine (game-machines game))
-      (when (and (eq (game-status game) :playing) (machine-active-p game machine))
+      (when (and (eq (game-status game) :playing) (machine-active-p game machine)
+                 ;; Machines wake when the gate opens; eels are always in their water.
+                 (or (game-gate-open game) (eq (machine-kind machine) :eel)))
         (unless (machine-emerged machine)
           (setf (machine-emerged machine) t)
           (when (plusp (machine-delay machine))
@@ -1224,6 +1311,7 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
             (:crawler (update-crawler game machine dt dx dz distance))
             (:skitter (update-skitter game machine dt dx dz distance))
             (:warden (update-warden game machine dt dx dz distance))
+            (:eel (update-eel game machine dt dx dz distance))
             (:sentinel (update-sentinel game machine dx dz distance))))))))
 
 (defun hatch-locked-p (game)
@@ -1350,6 +1438,7 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
       (dolist (machine (game-machines game))
         (when (and (machine-active-p game machine)
                    (in-lock-p game (machine-x machine) (machine-z machine))
+                   (not (eq (machine-kind machine) :eel))
                    (or (not (eq (machine-kind machine) :sentinel))
                        (> (game-lock-level game) 1.1)))
           ;; Water in the works: machines in a flooded chamber short out.
