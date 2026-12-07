@@ -46,7 +46,13 @@
 (defconstant +float-depth+ 0.45 "How deep a swimmer floats below the lock surface.")
 
 (defun theme-wall-material (theme)
-  (aref #(8 9 10 11 8 32 38 39) theme))
+  (aref #(8 9 10 11 8 32 1 39) theme))
+
+(defconstant +parapet-material+ 23 "The storm deck's low parapet walls.")
+
+(defun open-sky-p (sector)
+  "The storm deck sectors are out on the barrier crest, under the sky."
+  (= (sector-theme sector) 6))
 
 (defun route-point (point)
   (destructuring-bind (column row &optional action) point
@@ -75,6 +81,11 @@
                             (push (make-world-box :x (+ x (* 1.5 (1- tiles))) :y 1.6 :z z
                                                   :width (* 3.0 tiles) :height 3.2
                                                   :depth 3.0 :material (theme-wall-material theme)) walls))))
+                       (#\%
+                        ;; A parapet: chest-high, too high to climb, with the sea beyond.
+                        (push (make-world-box :x x :y 0.6 :z z :width 3.0 :height 1.2 :depth 3.0
+                                              :material +parapet-material+)
+                              walls))
                        ((#\1 #\2 #\3)
                         ;; Raised walkway or stair: 0.4 m per digit.
                         (let ((h (* 0.4 (digit-char-p tile))))
@@ -366,6 +377,88 @@
     :log '("ARM THE SEA LOCK AND THE OUTER ROUTE TO THE CORE OPENS."
            "THE CORE IS LISTENING ON EVERY CHANNEL.  SO AM I."))))
 
+(defparameter *storm-route*
+  (vector
+   (sector-from-map
+    "CREST ACCESS" "OPEN THE CREST BULKHEAD" "CROSS THE CREST" "OPEN THE BULKHEAD"
+    '("#############"
+      "%     X     %"
+      "%  c     s  %"
+      "%   B   B   %"
+      "%     +     %"
+      "######G######"
+      "%  P  +     %"
+      "%  B      T %"
+      "%     S     %"
+      "#############")
+    '((6 6) (3 6)) '((6 4) (6 2) (6 1)) :theme 6
+    :log '("THE CREST WALK IS THE ONLY DRY ROUTE LEFT TO THE CORE."
+           "KEEP LOW BEHIND THE PARAPETS.  THE WIND WILL TRY TO TAKE YOU."))
+   (sector-from-map
+    "WAVE BREAK" "OPEN THE BREAKWATER GATE" "CROSS THE WAVE BREAK" "OPEN THE BREAKWATER"
+    '("###############"
+      "%      X      %"
+      "%  B   s   B  %"
+      "%  B       B  %"
+      "%    c   c    %"
+      "%  B   +   B  %"
+      "#######G#######"
+      "%   +     P   %"
+      "%   +  B      %"
+      "%  B      T   %"
+      "%   S         %"
+      "###############")
+    '((4 8) (4 7) (10 7)) '((7 5) (7 3) (7 1)) :theme 6
+    :log '("WAVES ARE BREAKING CLEAN OVER THE DECK NOW."
+           "GET BEHIND A BREAKWATER BLOCK WHEN THE HORN SOUNDS."))
+   (sector-from-map
+    "PYLON WALK" "OPEN THE PYLON GATE" "CROSS UNDER THE PYLONS" "OPEN THE PYLON GATE"
+    '("#############"
+      "%  X        %"
+      "%33333   s  %"
+      "%3  c    B  %"
+      "%2     +    %"
+      "%1  W  +  c %"
+      "######G######"
+      "%  P  +  T  %"
+      "%  B  +  B  %"
+      "%     S     %"
+      "#############")
+    '((6 7) (3 7)) '((6 5) (6 1) (3 1)) :theme 6
+    :log '("THE SERVICE WALKWAY GIVES YOU THE HIGH GROUND."
+           "THE INSPECTION DRONES DO NOT CARE ABOUT HIGH GROUND."))
+   (sector-from-map
+    "SPRAY LINE" "OPEN THE SPRAY GATE" "HOLD THE SPRAY LINE" "OPEN THE SPRAY GATE"
+    '("#############"
+      "%     X     %"
+      "% s       s %"
+      "%  B  +  B  %"
+      "% d   +   d %"
+      "%  B  +  B  %"
+      "######G######"
+      "%     +  P  %"
+      "%     T  B  %"
+      "%  S        %"
+      "#############")
+    '((3 7) (9 7)) '((6 5) (6 1)) :theme 6
+    :log '("THE CORE SHAFT IS PAST THE NEXT BULKHEAD."
+           "IT KNOWS WE ARE COMING.  EVERY UNIT ON THE CREST IS HERE."))
+   (sector-from-map
+    "CORE SHAFT" "ARM THE SHAFT HOIST" "HOLD THE SHAFT HEAD" "ARM THE SHAFT HOIST"
+    '("#############"
+      "%  r qXq r  %"
+      "% s   +   d %"
+      "% B   +   B %"
+      "% W   +   c %"
+      "######G######"
+      "%  P  +  T  %"
+      "%  +  B     %"
+      "%  S        %"
+      "#############")
+    '((3 6)) '((6 6) (6 4) (6 2) (6 1)) :theme 6
+    :log '("THE HOIST DROPS STRAIGHT INTO THE CORE HALLS."
+           "ARM IT AND HOLD THE HEAD UNTIL THE CAGE IS UP."))))
+
 ;;; ------------------------------------------------------------ campaign
 
 (defstruct mission
@@ -406,6 +499,7 @@
                 "TIME YOUR CROSSINGS BETWEEN THE WAVES.  DO NOT GET CAUGHT IN THE OPEN."
                 "REACH THE CORE ACCESS SHAFT AT THE FAR PIER.")
     :goal "REACH THE CORE ACCESS SHAFT" :outcome "SHAFT REACHED"
+    :sectors *storm-route* :flood-rates #(0.009 0.010 0.011 0.012 0.013)
     :epilogue "THE STORM IS BEHIND YOU.  THE CORE IS BELOW.")
    (make-mission
     :name "CONTROL CORE" :code "M4"
@@ -794,7 +888,8 @@ round found its weak point."
     (unless wall-hit
       ;; Floor and ceiling stop rounds too.
       (cond ((< dy -1e-3) (let ((hit (/ (- y) dy))) (when (< hit closest) (setf closest hit wall-hit t))))
-            ((> dy 1e-3) (let ((hit (/ (- 3.2 y) dy))) (when (< hit closest) (setf closest hit wall-hit t))))))
+            ((and (> dy 1e-3) (not (open-sky-p (current-sector game))))
+             (let ((hit (/ (- 3.2 y) dy))) (when (< hit closest) (setf closest hit wall-hit t))))))
     (dolist (machine (game-machines game))
       (when (machine-active-p game machine)
         (let ((hit (ray-box x y z dx dy dz (machine-block machine) closest)))

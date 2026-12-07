@@ -143,23 +143,38 @@
          (theme (sector-theme sector))
          (lamp-color (theme-lamp-color theme))
          boxes lights vents)
-    ;; Ceiling slab and cross beams.
-    (push (list (world-box-x floor) (+ top 0.1) (world-box-z floor)
-                (world-box-width floor) 0.2 (world-box-depth floor) +ceiling+ 0.0)
-          boxes)
-    (let* ((x0 (- (world-box-x floor) (/ (world-box-width floor) 2)))
-           (count (floor (world-box-width floor) 3.0)))
-      (loop for i from 1 below count
-            for x = (+ x0 (* 3.0 i) -1.5)
-            do (push (list x (- top 0.18) (world-box-z floor) 0.28 0.36
-                           (world-box-depth floor) +black-steel+ 0.0)
-                     boxes)))
+    ;; Ceiling slab and cross beams, unless this is the open deck.
+    (unless (open-sky-p sector)
+      (push (list (world-box-x floor) (+ top 0.1) (world-box-z floor)
+                  (world-box-width floor) 0.2 (world-box-depth floor) +ceiling+ 0.0)
+            boxes)
+      (let* ((x0 (- (world-box-x floor) (/ (world-box-width floor) 2)))
+             (count (floor (world-box-width floor) 3.0)))
+        (loop for i from 1 below count
+              for x = (+ x0 (* 3.0 i) -1.5)
+              do (push (list x (- top 0.18) (world-box-z floor) 0.28 0.36
+                             (world-box-depth floor) +black-steel+ 0.0)
+                       boxes))))
     ;; Walls.
     (dolist (wall (sector-walls sector))
       (if (> (world-box-height wall) 2.0)
           (loop for (nx nz) in '((1 0) (-1 0) (0 1) (0 -1))
                 do (multiple-value-setq (boxes lights)
                      (dress-wall-face sector wall nx nz boxes lights top)))
+          (cond
+           ((eql (world-box-material wall) +parapet-material+)
+            ;; Parapet: wet concrete with a coping stone and railing posts.
+            (let ((x (world-box-x wall)) (z (world-box-z wall))
+                  (w (world-box-width wall)) (d (world-box-depth wall)) (h (world-box-height wall)))
+              (push (list x (* h 0.5) z w h d +parapet-material+ 0.0) boxes)
+              (push (list x (+ h 0.05) z (+ w 0.1) 0.1 (+ d 0.1) +steel+ 0.0) boxes)
+              ;; Thin rails along both axes join into continuous runs with neighbours.
+              (dolist (post '((0.0 0.0) (1.0 0.0) (-1.0 0.0) (0.0 1.0) (0.0 -1.0)))
+                (push (list (+ x (first post)) (+ h 0.45) (+ z (second post)) 0.06 0.8 0.06 +black-steel+ 0.0)
+                      boxes))
+              (push (list x (+ h 0.84) z w 0.05 0.06 +yellow-paint+ 0.0) boxes)
+              (push (list x (+ h 0.84) z 0.06 0.05 d +yellow-paint+ 0.0) boxes)))
+           (t
           (if (eql (world-box-material wall) +walkway-material+)
           ;; Walkways and stairs: a poured slab with a grated top and hazard nosing.
           (let ((x (world-box-x wall)) (z (world-box-z wall))
@@ -181,16 +196,25 @@
             (push (list x (* h 0.62) (- z (/ d 2) 0.005) (* w 0.6) 0.09 0.01 +hazard+ 0.0) boxes)
             (push (list (- x (* w 0.32)) (* h 0.82) (- z (/ d 2) 0.012) 0.08 0.08 0.02
                         +green-light+ 2.0)
-                  boxes)))))
-    ;; Ceiling lamps over the marked route.
+                  boxes)))))))
+    ;; Ceiling lamps over the marked route; out on the deck, lamp posts instead.
     (dolist (point (sector-lamp-points sector))
       (destructuring-bind (x z) point
-        (push (list x (- top 0.08) z 1.5 0.12 0.34 +black-steel+ 0.0) boxes)
-        (push (list x (- top 0.15) z 1.3 0.04 0.18 +white-light+ 2.2) boxes)
-        (push (list x (- top 0.45) z 7.5 (first lamp-color) (second lamp-color) (third lamp-color))
-              lights)))
+        (if (open-sky-p sector)
+            (let ((px (+ x 1.2)))
+              (push (list px 1.6 z 0.14 3.2 0.14 +black-steel+ 0.0) boxes)
+              (push (list (- px 0.35) 3.2 z 0.8 0.08 0.1 +black-steel+ 0.0) boxes)
+              (push (list (- px 0.7) 3.12 z 0.36 0.1 0.22 +white-light+ 2.0) boxes)
+              (push (list (- px 0.7) 2.9 z 8.0 (first lamp-color) (second lamp-color) (third lamp-color))
+                    lights))
+            (progn
+              (push (list x (- top 0.08) z 1.5 0.12 0.34 +black-steel+ 0.0) boxes)
+              (push (list x (- top 0.15) z 1.3 0.04 0.18 +white-light+ 2.2) boxes)
+              (push (list x (- top 0.45) z 7.5 (first lamp-color) (second lamp-color) (third lamp-color))
+                    lights)))))
     ;; Storm vents in the ceiling let lightning and rain in.
-    (let ((spots (remove-if-not (lambda (point) (open-point-p sector (first point) (second point)))
+    (let ((spots (remove-if-not (lambda (point) (and (not (open-sky-p sector))
+                                                     (open-point-p sector (first point) (second point))))
                                 (loop for (x z) in (sector-lamp-points sector)
                                       collect (list (+ x 1.5) (- z 1.5))))))
       (loop for (x z) in spots for i from 0
@@ -395,6 +419,11 @@
   ;; Rain through the vents and drips from the ceiling.
   (when game
     (let ((dressing (sector-dressing (current-sector game))))
+      (when (open-sky-p (current-sector game))
+        ;; Driving rain all around the runner.
+        (dotimes (i (floor (+ (* dt 260) (fx-random fx 1.0))))
+          (spawn fx :rain (+ (game-x game) (- (fx-random fx 16.0) 8.0)) 6.0
+                 (+ (game-z game) (- (fx-random fx 16.0) 8.0)) 1.5 -12.0 0.6 0.55 0.012 +rain-glow+)))
       (dolist (vent (dressing-vents dressing))
         (when (< (fx-random fx 1.0) (* dt 22))
           (destructuring-bind (x z) vent
@@ -893,6 +922,7 @@ back breaks the surface."
          (dressing (sector-dressing sector))
          (dynamic (list nil)))
     (draw-block-floor sector)
+    (when (open-sky-p sector) (draw-storm-sky game fx time sector))
     (dolist (wall (sector-walls sector))
       (when (> (world-box-height wall) 2.0)
         (box (world-box-x wall) (world-box-y wall) (world-box-z wall)
@@ -935,6 +965,46 @@ back breaks the surface."
     (draw-beams fx game)
     (draw-particles fx)
     (car dynamic)))
+
+(defun draw-storm-sky (game fx time sector)
+  "Out on the crest: a low churning cloud deck, the sea heaving below the
+parapets, distant barrier pylons, and lightning striking out at sea."
+  (declare (ignore game))
+  (let* ((floor (sector-floor sector))
+         (cx (world-box-x floor)) (cz (world-box-z floor))
+         (flash (fx-flash fx)))
+    ;; The sea, well below the deck, its swell rolling.
+    (box cx (+ -3.2 (* 0.25 (sin (* 0.6 time)))) cz 420.0 0.4 420.0 +flood-water+)
+    ;; Cloud deck: broken layers that glow from within when lightning fires.
+    (loop for i from 0 below 18
+          for a = (* i 0.349)
+          for r = (+ 30.0 (* 22.0 (hash01 i 3)))
+          do (box (+ cx (* r (cos a)) (* 6.0 (sin (+ (* 0.05 time) i))))
+                  (+ 26.0 (* 6.0 (hash01 i 5)))
+                  (+ cz (* r (sin a)))
+                  (+ 40.0 (* 30.0 (hash01 i 7))) 3.0 (+ 30.0 (* 30.0 (hash01 i 9)))
+                  +lightning+ (* 0.6 a) (+ 0.04 (* 1.6 flash (hash01 i 11)))))
+    (box cx 34.0 cz 600.0 2.0 600.0 +lightning+ 0.0 (+ 0.025 (* 0.8 flash)))
+    ;; Barrier pylons marching off into the murk.
+    (loop for i from -3 to 3
+          unless (zerop i)
+            do (box (+ cx (* i 55.0)) 6.0 (+ cz -70.0) 6.0 18.0 6.0 +black-steel+)
+               (box (+ cx (* i 55.0)) 15.4 (+ cz -70.0) 1.2 0.6 1.2 +red-light+ 0.0 1.5))
+    ;; A bolt striking the sea while the flash is bright.
+    (when (> flash 0.45)
+      (let* ((seed (floor (fx-storm-time fx)))
+             (bx (+ cx (* 80.0 (- (hash01 seed 1) 0.5))))
+             (bz (+ cz -60.0 (* 30.0 (hash01 seed 2))))
+             (y 30.0) (x bx) (z bz))
+        (loop for k from 0 below 9
+              for ny = (- y 3.6)
+              for nx = (+ x (* 3.0 (- (hash01 seed k 3) 0.5)))
+              for nz = (+ z (* 3.0 (- (hash01 seed k 4) 0.5)))
+              do (let ((dx (- nx x)) (dy (- ny y)) (dz (- nz z)))
+                   (box (* 0.5 (+ x nx)) (* 0.5 (+ y ny)) (* 0.5 (+ z nz))
+                        0.25 (sqrt (+ (* dx dx) (* dy dy) (* dz dz))) 0.25 +lightning+
+                        (atan dx (- dz)) (* 12.0 flash)))
+                 (setf x nx y ny z nz))))))
 
 (defun draw-block-floor (sector)
   (let ((floor (sector-floor sector)))
