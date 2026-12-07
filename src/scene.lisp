@@ -501,6 +501,18 @@
              (box (+ x 0.18) 1.3 (- z 0.24) 0.12 0.12 0.05
                   (if reset +green-light+ +red-light+) 0.0 (if next pulse 1.6))
              (when next (push (list x 1.4 z 2.6 1.6 0.3 0.15) (car dynamic))))
+    ;; Lock gates: steel leaves that rise out of the floor slot while the chamber holds water.
+    (let ((sealed (lock-sealed-p game)))
+      (dolist (door (sector-lock-doors sector))
+        (let ((x (world-box-x door)) (z (world-box-z door)))
+          (box x 0.01 z 2.9 0.02 0.4 +black-steel+)
+          (box (- x 1.45) 1.6 z 0.3 3.2 0.5 +black-steel+)
+          (box (+ x 1.45) 1.6 z 0.3 3.2 0.5 +black-steel+)
+          (when sealed
+            (box x 0.7 z 2.7 1.4 0.24 +steel+)
+            (box x 1.2 z 2.6 0.14 0.26 +hazard+)
+            (box x 0.35 z 2.6 0.1 0.26 +black-steel+))
+          (box x 2.9 z 0.4 0.14 0.6 (if sealed +red-light+ +green-light+) 0.0 1.6))))
     (let ((valve (sector-valve sector)))
       (when valve
         (destructuring-bind (x z) valve

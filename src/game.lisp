@@ -29,7 +29,7 @@
   panel-route exit-route
   reserves breakers
   ;; Lock chambers: boxes over the chamber floor, and the valve that floods them.
-  locks valve)
+  locks valve lock-doors)
 
 (defun tile-point (column row)
   (list (* 3.0 column) (* -3.0 row)))
@@ -53,7 +53,8 @@
          (floor (make-world-box :x (* 1.5 (1- columns)) :y -0.1 :z (* -1.5 (1- rows))
                                 :width (* 3.0 columns) :height 0.2 :depth (* 3.0 rows)
                                 :material 0))
-         walls gate start panel exit machines markers water fittings reserves breakers locks valve)
+         walls gate start panel exit machines markers water fittings reserves breakers locks valve
+         lock-doors)
     (loop for line in map for row from 0
           do (assert (= (length line) columns))
              (loop for tile across line for column from 0
@@ -98,6 +99,17 @@
                                                    :material 29)
                                    locks))
                        (#\V (setf valve point))
+                       (#\v
+                        ;; The valve, inside the chamber it floods.
+                        (setf valve point)
+                        (push (make-world-box :x x :y 0.0 :z z :width 3.0 :height 0.02 :depth 3.0
+                                              :material 29)
+                              locks))
+                       (#\D
+                        ;; The lock gate: open while the chamber is dry, shut while it holds water.
+                        (push (make-world-box :x x :y 0.7 :z z :width 3.0 :height 1.4 :depth 3.0
+                                              :material 3)
+                              lock-doors))
                        (#\S (setf start point))
                        (#\P (setf panel point))
                        (#\Q
@@ -121,12 +133,19 @@
                        (#\s (push (make-machine :kind :sentinel :x x :z z :health 6
                                                  :attack-time 0.4) machines)))))
     (assert (and start panel gate exit))
+    (when locks
+      ;; One chamber: the rectangle spanned by its tiles, machines' tiles included.
+      (let ((x0 (reduce #'min locks :key #'world-box-x)) (x1 (reduce #'max locks :key #'world-box-x))
+            (z0 (reduce #'min locks :key #'world-box-z)) (z1 (reduce #'max locks :key #'world-box-z)))
+        (setf locks (list (make-world-box :x (/ (+ x0 x1) 2) :y 0.0 :z (/ (+ z0 z1) 2)
+                                          :width (+ 3.0 (- x1 x0)) :height 0.02
+                                          :depth (+ 3.0 (- z1 z0)) :material 29)))))
     (make-sector :label label :objective objective :approach approach
                  :prompt (concatenate 'string "E  " prompt)
                  :theme theme :walls walls :gate gate :floor floor :water water :markers markers
                  :fittings fittings
                  :start start :panel panel :exit exit :machines (nreverse machines)
-                 :locks locks :valve valve
+                 :locks locks :valve valve :lock-doors lock-doors
                  ;; Route points are (column row) or (column row :use) to work a control there.
                  :panel-route (mapcar #'route-point panel-route)
                  :exit-route (mapcar #'route-point exit-route)
@@ -402,10 +421,16 @@
 (defun threats-remain-p (game)
   (some (lambda (machine) (plusp (machine-health machine))) (game-machines game)))
 
+(defun lock-sealed-p (game)
+  "Lock gates shut while the chamber is filling or holds water."
+  (or (game-lock-filling game) (> (game-lock-level game) 0.02)))
+
 (defun obstacles (game)
-  (let ((sector (current-sector game)))
-    (if (game-gate-open game) (sector-walls sector)
-        (cons (sector-gate sector) (sector-walls sector)))))
+  (let* ((sector (current-sector game))
+         (walls (if (and (sector-lock-doors sector) (lock-sealed-p game))
+                    (append (sector-lock-doors sector) (sector-walls sector))
+                    (sector-walls sector))))
+    (if (game-gate-open game) walls (cons (sector-gate sector) walls))))
 
 
 (defun advance-sector (game)
@@ -1131,7 +1156,7 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
      (aref (mission-flood-rates (current-mission game))
            (min (game-sector-index game) (1- (length (mission-flood-rates (current-mission game))))))))
 
-(defconstant +lock-full+ 1.25 "Lock chamber water level when flooded, in metres.")
+(defconstant +lock-full+ 1.22 "Lock chamber water level when flooded: just over a 1.2 m walkway.")
 (defconstant +float-depth+ 0.45 "How deep a swimmer floats below the lock surface.")
 
 (defun in-lock-p (game x z)
