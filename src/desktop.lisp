@@ -182,7 +182,15 @@
   (mode :title) (game (make-game)) (title-game nil) (mode-time 0.0) (fade 0.0)
   (elapsed 0d0) (split-start 0d0) (deaths 0) (kills 0) (shots 0) (hits 0)
   (outcome-time 0.0) (sway-x 0.0) (sway-y 0.0) (fx (make-fx)) (clock 0.0)
-  (quit nil))
+  (quit nil)
+  ;; Campaign: the mission being played, the mission-select cursor, saved
+  ;; progress (NIL in automated runs, which never write it), and the last result.
+  (mission 0) (cursor 0) (progress (make-progress)) (save nil)
+  (recorded nil) (record nil))
+
+(defun menu-mode-p (session)
+  "Modes drawn over the title scene rather than gameplay."
+  (member (session-mode session) '(:title :missions :briefing)))
 
 (defparameter +title-sector+ 0)
 
@@ -201,15 +209,45 @@
     (setf (mixer-cue mixer) cue)))
 
 (defun start-mission (session)
-  (setf (session-mode session) :play
-        (session-game session) (make-game :notice "THE SURGE IS RISING  -  RUN THE PUMPS"
-                                          :notice-time 6.0)
+  (let ((game (begin-mission (session-mission session)
+                             :difficulty (progress-difficulty (session-progress session)))))
+    (when (zerop (session-mission session))
+      (setf (game-notice game) "THE SURGE IS RISING  -  RUN THE PUMPS" (game-notice-time game) 6.0))
+    (setf (session-game session) game))
+  (setf (session-mode session) :play (session-recorded session) nil (session-record session) nil
         (session-mode-time session) 0.0 (session-fade session) 1.0
         (session-elapsed session) 0d0 (session-split-start session) 0d0
         (session-deaths session) 0 (session-kills session) 0
         (session-shots session) 0 (session-hits session) 0
         (session-outcome-time session) 0.0)
   (lw-capture-mouse 1))
+
+(defun enter-missions (session)
+  (setf (session-mode session) :missions (session-mode-time session) 0.0)
+  (unless (session-title-game session) (setf (session-title-game session) (make-title-game)))
+  (lw-capture-mouse 0))
+
+(defun enter-briefing (session mission)
+  (setf (session-mode session) :briefing (session-mode-time session) 0.0
+        (session-mission session) mission)
+  (unless (session-title-game session) (setf (session-title-game session) (make-title-game)))
+  (lw-capture-mouse 0))
+
+(defun record-result (session)
+  "Bank a won mission's time in the campaign progress, once per run."
+  (unless (session-recorded session)
+    (setf (session-recorded session) t
+          (session-record session)
+          (record-mission (session-progress session) (session-mission session)
+                          (session-elapsed session)))
+    (when (session-save session) (save-progress (session-progress session)))))
+
+(defun cycle-difficulty (session step)
+  (let* ((progress (session-progress session))
+         (keys (mapcar #'first *difficulties*))
+         (index (position (progress-difficulty progress) keys)))
+    (setf (progress-difficulty progress) (nth (mod (+ (or index 1) step) (length keys)) keys))
+    (when (session-save session) (save-progress progress))))
 
 (defun enter-title (session)
   (setf (session-mode session) :title (session-mode-time session) 0.0
@@ -229,7 +267,7 @@
           (* 0.12 (sin (* time 0.06))) (+ -0.12 (* 0.03 (sin (* time 0.09))))))
 
 (defun render-frame (session check)
-  (let* ((title (eq (session-mode session) :title))
+  (let* ((title (menu-mode-p session))
          (game (if title (session-title-game session) (session-game session)))
          (fx (session-fx session))
          (time (session-clock session))
@@ -269,6 +307,11 @@
       (lw-hud-begin)
       (case (session-mode session)
         (:title (draw-title-screen time (session-mode-time session)))
+        (:missions (draw-mission-select (session-progress session) (session-cursor session)
+                                        time (session-mode-time session)))
+        (:briefing (draw-briefing (session-mission session)
+                                  (progress-difficulty (session-progress session))
+                                  (session-mode-time session)))
         (t (when (and (eq (game-status game) :won) (> (session-outcome-time session) 1.5))
              (setf (session-fade session) 0.0))
            (unless (and (eq (game-status game) :won) (> (session-outcome-time session) 1.2))
@@ -279,7 +322,11 @@
                      (draw-results-screen (- (session-outcome-time session) 1.2)
                                           (session-elapsed session) (session-deaths session)
                                           (session-kills session) (session-shots session)
-                                          (session-hits session)))))
+                                          (session-hits session)
+                                          :mission (session-mission session)
+                                          :record (session-record session)
+                                          :best (nth (session-mission session)
+                                                     (progress-best (session-progress session)))))))
            (when (eq (session-mode session) :paused) (draw-pause-screen))))
       (lw-hud-end)
       (when (and check (not title))
@@ -298,13 +345,43 @@
          (cond ((pressed +input-escape+) (setf (session-quit session) t))
                ((or (pressed +input-enter+) (pressed +input-click+))
                 (queue-effects mixer (list :ui-select))
+                ;; Open on the furthest mission the player has reached.
+                (setf (session-cursor session)
+                      (loop for i from (1- (length *missions*)) downto 0
+                            when (mission-unlocked-p (session-progress session) i) return i
+                            finally (return 0)))
+                (enter-missions session))))
+        (:missions
+         (let ((rows (1+ (length *missions*))) (cursor (session-cursor session)))
+           (cond ((pressed +input-escape+) (queue-effects mixer (list :ui-move)) (enter-title session))
+                 ((pressed +input-up+)
+                  (setf (session-cursor session) (mod (1- cursor) rows))
+                  (queue-effects mixer (list :ui-move)))
+                 ((pressed +input-down+)
+                  (setf (session-cursor session) (mod (1+ cursor) rows))
+                  (queue-effects mixer (list :ui-move)))
+                 ((and (= cursor (length *missions*))
+                       (or (pressed +input-menu-left+) (pressed +input-menu-right+)
+                           (pressed +input-enter+) (pressed +input-click+)))
+                  (cycle-difficulty session (if (pressed +input-menu-left+) -1 1))
+                  (queue-effects mixer (list :ui-move)))
+                 ((or (pressed +input-enter+) (pressed +input-click+))
+                  (if (mission-unlocked-p (session-progress session) cursor)
+                      (progn (queue-effects mixer (list :ui-select))
+                             (enter-briefing session cursor))
+                      (queue-effects mixer (list :dry-fire)))))))
+        (:briefing
+         (cond ((pressed +input-escape+) (queue-effects mixer (list :ui-move)) (enter-missions session))
+               ((and (> (session-mode-time session) 0.3)
+                     (or (pressed +input-enter+) (pressed +input-click+)))
+                (queue-effects mixer (list :ui-select))
                 (start-mission session))))
         (:paused
          (cond ((or (pressed +input-escape+) (pressed +input-click+))
                 (setf (session-mode session) :play)
                 (lw-capture-mouse 1))
                ((pressed +input-restart+) (start-mission session))
-               ((pressed +input-quit+) (enter-title session))))
+               ((pressed +input-quit+) (enter-missions session))))
         (:play
          (case (game-status game)
            (:playing
@@ -316,23 +393,29 @@
             (cond ((pressed +input-reload+)
                    (setf (session-game session) (retry-game game)
                          (session-outcome-time session) 0.0 (session-fade session) 0.6))
-                  ((pressed +input-quit+) (enter-title session))))
+                  ((pressed +input-quit+) (enter-missions session))))
            (:won
             (when (and (> (session-outcome-time session) 2.0)
                        (or (pressed +input-enter+) (pressed +input-click+)))
-              (enter-title session))))
+              (let ((next (1+ (session-mission session))))
+                (if (mission-unlocked-p (session-progress session) next)
+                    (enter-briefing session next)
+                    (progn (setf (session-cursor session) (session-mission session))
+                           (enter-missions session)))))))
          (when (and (eq (session-mode session) :play) (pressed +input-restart+))
            (start-mission session)))))))
 
 (defun music-cue (session)
   (case (session-mode session)
-    (:title :title)
+    ((:title :missions :briefing) :title)
     (:paused :paused)
     (t (case (game-status (session-game session))
          (:won :victory) (:lost :defeat) (t :mission)))))
 
 (defun run-frames (smoke timing vsync gc-count playtest screenshots)
-  (let* ((session (make-session))
+  (let* ((automated (or smoke screenshots))
+         (session (make-session :progress (if automated (make-progress) (load-progress))
+                                :save (not automated)))
          (mixer (make-mixer))
          (samples (when timing (map-into (make-array +timing-capacity+) #'make-frame-sample)))
          (playback (make-route-playback))
@@ -342,7 +425,7 @@
     (if (or smoke) (start-mission session) (enter-title session))
     (when screenshots (enter-title session))
     (start-audio-thread mixer
-                        (lambda () (if (eq (session-mode session) :title)
+                        (lambda () (if (menu-mode-p session)
                                        (session-title-game session)
                                        (session-game session)))
                         #'lw-audio-queued #'lw-audio-push)
@@ -378,6 +461,7 @@
                (when (eq (session-mode session) :play)
                  (unless (eq (game-status game) :playing)
                    (incf (session-outcome-time session) dt))
+                 (when (eq (game-status game) :won) (record-result session))
                  (cond
                    ((and smoke (eq (game-status game) :playing))
                     (let ((route-frame (- frame title-frames)))
@@ -417,7 +501,7 @@
                      (when (eq (game-status game) :lost) (incf (session-deaths session)))
                      (when (or (/= old-sector (game-sector-index game)) (eq (game-status game) :won))
                        (format t "Playtest split: ~A | sector ~,1F s | run ~,1F s | deaths ~D~%"
-                               (sector-label (aref *intake-route* old-sector))
+                               (sector-label (aref (mission-sectors (current-mission game)) old-sector))
                                (- (session-elapsed session) (session-split-start session))
                                (session-elapsed session) (session-deaths session))
                        (setf (session-split-start session) (session-elapsed session)))))
@@ -427,7 +511,7 @@
                      (when (eq (game-status game) :lost) (incf (session-deaths session))))))
                (let ((holder (list events)))
                  (update-fx (session-fx session)
-                            (if (eq (session-mode session) :title) (session-title-game session) game)
+                            (if (menu-mode-p session) (session-title-game session) game)
                             (if (eq (session-mode session) :paused) 0.0 dt) holder)
                  (setf events (car holder)))
                (when (event-p game :warning) (setf heard-warning t))
@@ -582,11 +666,11 @@
 (defun gallery-shot (session directory label setup &key (frames 12) (mode :play))
   "Stage a scene with SETUP, settle it for FRAMES, then save DIRECTORY/LABEL.ppm."
   (setf (session-mode session) mode (session-fade session) 0.0
-        (session-mode-time session) 3.0)
+        (session-mode-time session) (if (eq mode :briefing) 12.0 3.0))
   (funcall setup)
   (dotimes (i frames)
     (incf (session-clock session) (/ 1.0 30))
-    (let ((game (if (eq mode :title) (session-title-game session) (session-game session))))
+    (let ((game (if (menu-mode-p session) (session-title-game session) (session-game session))))
       (when (eq mode :play)
         (setf (game-events game) nil (game-effects game) nil)
         (update-world game (/ 1.0 30)))
@@ -596,13 +680,13 @@
   (lw-screenshot (format nil "~A/~A.ppm" directory label)))
 
 (defun sector-game (index &key (open nil) (at :start) (yaw pi) (pitch 0.0))
-  (let* ((sector (aref *intake-route* index))
+  (let* ((sector (aref (mission-sectors (aref *missions* 0)) index))
          (game (make-game :sector-index index :gate-open open
                           :water-level (if open 0.0 1.0) :gate-time (if open 5.0 0.0)
                           :machines (mapcar #'copy-machine (sector-machines sector))
-                          :has-scatter (>= index +scatter-sector+)
-                          :scatter-reserve (if (>= index +scatter-sector+) 10 0)
-                          :weapon (if (>= index +scatter-sector+) :scatter :carbine)
+                          :has-scatter (>= index (mission-scatter-sector (aref *missions* 0)))
+                          :scatter-reserve (if (>= index (mission-scatter-sector (aref *missions* 0))) 10 0)
+                          :weapon (if (>= index (mission-scatter-sector (aref *missions* 0))) :scatter :carbine)
                           :sector-time 10.0)))
     (destructuring-bind (x z) (if (consp at) at (ecase at
                                                    (:start (sector-start sector))
@@ -615,6 +699,12 @@
   (let ((session (make-session)))
     (setf (session-title-game session) (make-title-game))
     (gallery-shot session directory "00-title" (lambda ()) :mode :title :frames 40)
+    (setf (session-progress session)
+          (make-progress :unlocked 2 :best (list 1012d0 nil nil nil) :difficulty :standard)
+          (session-cursor session) 0)
+    (gallery-shot session directory "00b-missions" (lambda ()) :mode :missions :frames 6)
+    (gallery-shot session directory "00c-briefing" (lambda () (setf (session-mission session) 0))
+                  :mode :briefing :frames 6)
     (flet ((shot (label game &rest options)
              (apply #'gallery-shot session directory label
                     (lambda () (setf (session-game session) game)) options)))

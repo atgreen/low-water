@@ -201,7 +201,70 @@
     '((3 6)) '((6 6) (6 4) (6 2) (6 1)) :theme 3)))
 
 
+;;; ------------------------------------------------------------ campaign
+
+(defstruct mission
+  name code briefing goal outcome epilogue
+  (sectors #())
+  ;; Surge rise in metres per second, one per sector.
+  (flood-rates #(0.010 0.011 0.012 0.013 0.014 0.016))
+  ;; The sector where the scattergun is recovered, if this mission grants it.
+  scatter-sector)
+
+(defparameter *missions*
+  (vector
+   (make-mission
+    :name "INTAKE STATION" :code "M1"
+    :briefing '("02:14.  THE STORM SURGE HAS SHORTED THE BARRIER'S CONTROL CORE."
+                "ITS MAINTENANCE MACHINES ARE RUNNING THE FLOOD-EMERGENCY ROUTINE:"
+                "SEAL EVERY SPACE, DEFEND EVERY SPACE.  THAT NOW MEANS AGAINST YOU."
+                "YOU ARE THE LAST TECHNICIAN ON SHIFT, AND THE INTAKE IS FLOODING."
+                "RUN THE PUMPS, CLEAR THE MACHINES, AND OPEN THE EVACUATION CHANNEL.")
+    :goal "OPEN THE EVACUATION CHANNEL" :outcome "CHANNEL OPEN"
+    :epilogue "THE CHANNEL HOLDS.  THE CORE IS STILL AWAKE."
+    :sectors *intake-route* :scatter-sector 2)
+   (make-mission
+    :name "TIDAL LOCKS" :code "M2"
+    :briefing '("THE RELAY IS LIVE, BUT THE CORE HAS SEALED THE TIDAL LOCKS."
+                "WARDEN UNITS GUARD THE VALVE GALLERIES BEHIND HEAVY SHIELDS."
+                "SOMETHING ELSE IS MOVING IN THE LOCK WATER.  THE LOGS CALL THEM EELS."
+                "FLOOD AND DRAIN THE CHAMBERS TO REACH THE UPPER WALKWAYS."
+                "OPEN THE SEA LOCK AND THE CORE'S OUTER ROUTE IS YOURS.")
+    :goal "OPEN THE SEA LOCK" :outcome "SEA LOCK OPEN"
+    :epilogue "THE LOCKS ARE OPEN.  THE ONLY WAY ON IS UP, INTO THE STORM.")
+   (make-mission
+    :name "STORM DECK" :code "M3"
+    :briefing '("THE ONLY WAY TO THE CORE NOW RUNS ACROSS THE BARRIER CREST."
+                "YOU WILL BE OUTSIDE, IN THE STORM, WITH WAVES BREAKING OVER THE DECK."
+                "THE CORE HAS LAUNCHED ITS INSPECTION DRONES.  THEY FLY IN THIS."
+                "TIME YOUR CROSSINGS BETWEEN THE WAVES.  DO NOT GET CAUGHT IN THE OPEN."
+                "REACH THE CORE ACCESS SHAFT AT THE FAR PIER.")
+    :goal "REACH THE CORE ACCESS SHAFT" :outcome "SHAFT REACHED"
+    :epilogue "THE STORM IS BEHIND YOU.  THE CORE IS BELOW.")
+   (make-mission
+    :name "CONTROL CORE" :code "M4"
+    :briefing '("THE CORE HALLS ARE GOING UNDER.  THE CORE IS FLOODING ITSELF TO HOLD YOU OUT."
+                "ITS MAINTENANCE RIG STANDS BETWEEN YOU AND THE MASTER BREAKER."
+                "CLIMB AHEAD OF THE WATER.  KEEP MOVING."
+                "SHUT THE CORE DOWN AND THE MACHINES STOP.  THE BARRIER HOLDS."
+                "THIS IS THE LAST SHIFT.")
+    :goal "SHUT DOWN THE CONTROL CORE" :outcome "CORE SHUT DOWN"
+    :epilogue "THE MACHINES ARE STILL.  THE BARRIER HOLDS.  THE CITY SLEEPS THROUGH THE STORM.")))
+
+(defun mission-playable-p (index)
+  (and (< -1 index (length *missions*))
+       (plusp (length (mission-sectors (aref *missions* index))))))
+
+(defparameter *difficulties*
+  ;; key, label, flood-rate multiplier, multiplier on damage taken
+  '((:relaxed "RELAXED" 0.7 0.6) (:standard "STANDARD" 1.0 1.0) (:hard "HARD" 1.25 1.35)))
+
+(defun difficulty-label (key) (second (assoc key *difficulties*)))
+(defun difficulty-flood (key) (or (third (assoc key *difficulties*)) 1.0))
+(defun difficulty-damage (key) (or (fourth (assoc key *difficulties*)) 1.0))
+
 (defstruct game
+  (mission 0) (difficulty :standard)
   (x 4.0) (z -1.0) (yaw 0.0) (pitch 0.0)
   (feet 0.0) (rise-speed 0.0) (stance 1.45) (aim 0.0) sprinting
   (sector-index 0) (breakers-reset 0)
@@ -272,13 +335,35 @@
                 (game-checkpoint retry) snapshot
                 (game-checkpoint-message-time retry) 2.0)
           retry)
-        (make-game))))
+        (begin-mission (game-mission game) :difficulty (game-difficulty game)))))
+
+(defun current-mission (game)
+  (aref *missions* (game-mission game)))
 
 (defun current-sector (game)
-  (aref *intake-route* (game-sector-index game)))
+  (aref (mission-sectors (current-mission game)) (game-sector-index game)))
+
+(defun sector-count (game)
+  (length (mission-sectors (current-mission game))))
 
 (defun last-sector-p (game)
-  (= (1+ (game-sector-index game)) (length *intake-route*)))
+  (= (1+ (game-sector-index game)) (sector-count game)))
+
+(defun begin-mission (index &key (difficulty :standard))
+  "A fresh game at the start of mission INDEX."
+  (if (zerop index)
+      (make-game :difficulty difficulty)
+      (let* ((sector (aref (mission-sectors (aref *missions* index)) 0))
+             (game (make-game :mission index :difficulty difficulty :sector-index 0
+                              :machines (mapcar #'copy-machine (sector-machines sector))
+                              :yaw (float pi 1.0)
+                              ;; Later missions begin with the full arsenal.
+                              :has-scatter t :scatter-reserve 10 :weapon :carbine)))
+        (destructuring-bind (x z) (sector-start sector)
+          (setf (game-x game) x (game-z game) z))
+        (set-checkpoint game)
+        (setf (game-events game) nil)
+        game)))
 
 (defun threats-remain-p (game)
   (some (lambda (machine) (plusp (machine-health machine))) (game-machines game)))
@@ -288,8 +373,6 @@
     (if (game-gate-open game) (sector-walls sector)
         (cons (sector-gate sector) (sector-walls sector)))))
 
-(defconstant +scatter-sector+ 2
-  "The scattergun is recovered on entering the screen racks.")
 
 (defun advance-sector (game)
   (if (last-sector-p game)
@@ -315,7 +398,8 @@
                 (game-surge-time game) 20.0 (game-flood-warned game) nil (game-drowning game) 0.0
                 (game-pump-cooldown game) 0.0
                 (game-health game) (max 66 (game-health game)))
-          (when (and (= (game-sector-index game) +scatter-sector+) (not (game-has-scatter game)))
+          (when (and (eql (game-sector-index game) (mission-scatter-sector (current-mission game)))
+                     (not (game-has-scatter game)))
             (setf (game-has-scatter game) t
                   (game-scatter-reserve game) 10
                   (game-notice game) "SCATTERGUN RECOVERED  -  PRESS 3"
@@ -653,6 +737,7 @@ round found its weak point."
            (fire-shot game))))))
 
 (defun damage-player (game amount source-x source-z)
+  (setf amount (max 1 (round (* amount (difficulty-damage (game-difficulty game))))))
   (decf (game-health game) amount)
   (setf (game-damage-time game) 1.0 (game-calm-time game) 0.0
         (game-damage-x game) source-x (game-damage-z game) source-z
@@ -963,7 +1048,9 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
 
 (defun flood-rate (game)
   "Metres per second the surge raises the deck water in the current sector."
-  (aref #(0.010 0.011 0.012 0.013 0.014 0.016) (game-sector-index game)))
+  (* (difficulty-flood (game-difficulty game))
+     (aref (mission-flood-rates (current-mission game))
+           (min (game-sector-index game) (1- (length (mission-flood-rates (current-mission game))))))))
 
 (defun head-under-p (game)
   (> (game-flood game) (- (eye-height game) +drown-margin+)))

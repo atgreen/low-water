@@ -251,8 +251,53 @@
     (assert (< (game-flood game) 0.1)))
   (format t "Rising flood, drowning and pump checks passed.~%"))
 
+(defun check-campaign ()
+  (let ((path (merge-pathnames (format nil "low-water-check-~D/progress.lisp" (random 1000000 (make-random-state t)))
+                               (uiop:temporary-directory))))
+    (unwind-protect
+         (progn
+           ;; A missing save starts a fresh campaign with only the first mission open.
+           (let ((progress (load-progress path)))
+             (assert (= 1 (progress-unlocked progress)))
+             (assert (mission-unlocked-p progress 0))
+             (assert (not (mission-unlocked-p progress 1)))
+             ;; Completing a mission records the time and unlocks the next.
+             (assert (record-mission progress 0 900d0))
+             (assert (not (record-mission progress 0 950d0)))
+             (assert (record-mission progress 0 800d0))
+             (assert (= 2 (progress-unlocked progress)))
+             (setf (progress-difficulty progress) :hard)
+             (assert (save-progress progress path)))
+           (let ((progress (load-progress path)))
+             (assert (= 800d0 (first (progress-best progress))))
+             (assert (= 2 (progress-unlocked progress)))
+             (assert (eq :hard (progress-difficulty progress))))
+           ;; Corrupt or hostile files fall back to defaults and never evaluate code.
+           (with-open-file (out path :direction :output :if-exists :supersede)
+             (write-string "(:unlocked #.(error \"evaluated\") :best" out))
+           (assert (= 1 (progress-unlocked (load-progress path)))))
+      (uiop:delete-directory-tree (uiop:pathname-directory-pathname path) :validate t
+                                  :if-does-not-exist :ignore)))
+  ;; Difficulty scales the damage taken and the rate the surge rises.
+  (flet ((hit (difficulty)
+           (let ((game (make-game :difficulty difficulty :machines nil)))
+             (damage-player game 20 0.0 0.0)
+             (- 100 (game-health game)))))
+    (assert (< (hit :relaxed) (hit :standard) (hit :hard))))
+  (assert (< (flood-rate (make-game :difficulty :relaxed)) (flood-rate (make-game))
+             (flood-rate (make-game :difficulty :hard))))
+  ;; Missions start at their first sector; a retry without a checkpoint restarts the mission.
+  (let ((game (begin-mission 0 :difficulty :hard)))
+    (assert (and (zerop (game-mission game)) (zerop (game-sector-index game))))
+    (assert (eq :hard (game-difficulty game)))
+    (setf (game-status game) :lost)
+    (assert (eq :hard (game-difficulty (retry-game game)))))
+  (assert (mission-playable-p 0))
+  (format t "Campaign progress, difficulty and mission start checks passed.~%"))
+
 (check-prototype)
 (check-finale)
 (check-surge-breakers)
 (check-combat)
 (check-flood)
+(check-campaign)

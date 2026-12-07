@@ -241,7 +241,7 @@ it is to the runner's head."
 (defun draw-objective (game scale)
   (let* ((sector (current-sector game))
          (header (format nil "SECTOR ~D/~D  ~A" (1+ (game-sector-index game))
-                         (length *intake-route*) (sector-label sector)))
+                         (sector-count game) (sector-label sector)))
          (objective (objective-text game))
          (w (max (text-width header scale) (text-width objective scale)))
          (x 24) (top 22))
@@ -350,6 +350,78 @@ it is to the runner's head."
     (centered-text (- *hud-height* (* 12 scale)) scale
                    "AN ORIGINAL GAME IN COMMON LISP  -  SCORE COMPOSED IN GLOOPY" +dim+ (* 0.7 alpha))))
 
+;;; ------------------------------------------------------------ campaign screens
+
+(defun dim-backdrop (alpha)
+  (let ((h (float *hud-height* 1.0)) (w (float *hud-width* 1.0)))
+    (lw-hud-gradient 0.0 0.0 w h 0.0 0.01 0.02 (* 0.78 alpha) 0.0 0.0 0.0 (* 0.9 alpha))))
+
+(defparameter +menu-rows+ (1+ (length *missions*))
+  "Mission rows, then the difficulty row.")
+
+(defun draw-mission-select (progress cursor time fade-in)
+  (let* ((scale (hud-scale)) (alpha (min 1.0 (* 2 fade-in)))
+         (row-h (* 22 scale)) (w (* 6 scale 52))
+         (x (floor (- *hud-width* w) 2))
+         (top (floor *hud-height* 5)))
+    (dim-backdrop alpha)
+    (centered-text (- top (* 30 scale)) (* 3 scale) "CAMPAIGN" +white+ alpha)
+    (centered-text (- top (* 4 scale)) scale "THE LAST SHIFT AT THE BARRIER" +dim+ alpha)
+    (loop for mission across *missions* for i from 0
+          for y = (+ top (* 14 scale) (* i row-h))
+          for open = (mission-unlocked-p progress i)
+          for selected = (= i cursor)
+          for best = (nth i (progress-best progress))
+          do (panel (- x 10) (- y (* 3 scale)) (+ w 20) (- row-h (* 3 scale)) (* (if selected 0.85 0.55) alpha))
+             (when selected
+               (rect (- x 10) (- y (* 3 scale)) (max 2 scale) (- row-h (* 3 scale)) +amber+ alpha))
+             (text x y scale (mission-code mission) (if open +amber+ +dim+) alpha)
+             (text (+ x (* 6 scale 4)) y scale (mission-name mission)
+                   (if open +white+ +dim+) (* alpha (if open 1.0 0.6)))
+             (let ((status (cond ((not (mission-playable-p i)) "IN PREPARATION")
+                                 ((not open) "LOCKED")
+                                 (best (format nil "BEST ~A" (format-time best)))
+                                 (t "NEW"))))
+               (text (- (+ x w) (text-width status scale)) y scale status
+                     (cond (best +teal+) (open +amber+) (t +dim+)) alpha))
+             (text (+ x (* 6 scale 4)) (+ y (* 9 scale)) scale
+                   (mission-goal mission) +dim+ (* alpha (if open 0.8 0.4))))
+    ;; Difficulty row.
+    (let* ((y (+ top (* 20 scale) (* (length *missions*) row-h)))
+           (selected (= cursor (length *missions*)))
+           (label (format nil "DIFFICULTY   < ~A >" (difficulty-label (progress-difficulty progress)))))
+      (panel (- x 10) (- y 5) (+ w 20) (* 12 scale) (* (if selected 0.85 0.55) alpha))
+      (when selected (rect (- x 10) (- y 5) (max 2 scale) (* 12 scale) +amber+ alpha))
+      (text x y scale label (if selected +white+ +dim+) alpha)
+      (text (- (+ x w) (text-width "ENTER TO CHANGE" scale)) y scale "ENTER TO CHANGE" +dim+ (* 0.7 alpha)))
+    (centered-text (- *hud-height* (* 16 scale)) scale
+                   "UP / DOWN  SELECT     ENTER  CONFIRM     ESC  BACK" +dim+
+                   (* alpha (+ 0.7 (* 0.3 (sin (* 3 time))))))))
+
+(defun draw-briefing (index difficulty time-in)
+  (let* ((scale (hud-scale)) (mission (aref *missions* index))
+         (alpha (min 1.0 (* 2 time-in)))
+         (w (* 6 scale 72)) (x (floor (- *hud-width* w) 2))
+         (top (floor *hud-height* 6)))
+    (dim-backdrop alpha)
+    (text x top scale (format nil "MISSION ~D OF ~D" (1+ index) (length *missions*)) +teal+ alpha)
+    (glow-text x (+ top (* 10 scale)) (* 3 scale) (mission-name mission) +white+ alpha)
+    (text x (+ top (* 34 scale)) scale (format nil "OBJECTIVE  -  ~A" (mission-goal mission)) +amber+ alpha)
+    (rect x (+ top (* 44 scale)) w 1 +dim+ (* 0.6 alpha))
+    ;; Briefing types out line by line.
+    (let ((shown (* 40 (max 0.0 (- time-in 0.4)))))
+      (loop for line in (mission-briefing mission) for i from 0
+            for start = (reduce #'+ (subseq (mission-briefing mission) 0 i) :key #'length)
+            for visible = (max 0 (min (length line) (floor (- shown start))))
+            when (plusp visible)
+              do (text x (+ top (* 52 scale) (* i 11 scale)) scale (subseq line 0 visible) +white+
+                       (* 0.92 alpha))))
+    (text x (- *hud-height* (* 50 scale)) scale
+          (format nil "DIFFICULTY  ~A" (difficulty-label difficulty)) +dim+ alpha)
+    (centered-text (- *hud-height* (* 34 scale)) (* 2 scale) "PRESS ENTER TO DEPLOY" +amber+
+                   (* alpha (+ 0.55 (* 0.45 (sin (* time-in 3.2))))))
+    (centered-text (- *hud-height* (* 10 scale)) scale "ESC  BACK TO CAMPAIGN" +dim+ (* 0.7 alpha))))
+
 (defun draw-pause-screen ()
   (let ((scale (hud-scale)))
     (rect 0 0 *hud-width* *hud-height* '(0 0 0) 0.55)
@@ -383,16 +455,19 @@ it is to the runner's head."
         ((<= deaths 3) "B  RUNNER")
         (t "C  SURVIVOR")))
 
-(defun draw-results-screen (time-in seconds deaths kills shots hits)
+(defun draw-results-screen (time-in seconds deaths kills shots hits &key (mission 0) best record)
   (let* ((scale (hud-scale))
          (alpha (min 1.0 (* 0.8 time-in)))
          (accuracy (if (plusp shots) (/ hits shots) 0.0))
          (top (floor *hud-height* 6)))
     (rect 0 0 *hud-width* *hud-height* '(0 .02 .03) (* 0.6 alpha))
-    (centered-text top scale "INTAKE STATION  -  MISSION COMPLETE" +teal+ alpha)
-    (glow-text (floor (- *hud-width* (text-width "CHANNEL OPEN" (* 4 scale))) 2) (+ top (* 12 scale))
-               (* 4 scale) "CHANNEL OPEN" +white+ alpha)
-    (let* ((rows (list (list "TIME" (format-time seconds))
+    (let ((m (aref *missions* mission)))
+      (centered-text top scale (format nil "~A  -  MISSION COMPLETE" (mission-name m)) +teal+ alpha)
+      (glow-text (floor (- *hud-width* (text-width (mission-outcome m) (* 4 scale))) 2) (+ top (* 12 scale))
+                 (* 4 scale) (mission-outcome m) +white+ alpha))
+    (let* ((rows (list (list "TIME" (if record (format nil "~A  NEW BEST" (format-time seconds))
+                                        (format-time seconds)))
+                       (list "BEST" (if best (format-time best) "--"))
                        (list "MACHINES DESTROYED" (format nil "~D" kills))
                        (list "ACCURACY" (format nil "~D%" (round (* 100 accuracy))))
                        (list "SIGNAL LOSSES" (format nil "~D" deaths))
@@ -405,10 +480,10 @@ it is to the runner's head."
             for shown = (min 1.0 (max 0.0 (- (* 2 time-in) 1.0 (* 0.4 i))))
             do (text x y scale label +dim+ (* alpha shown))
                (text (- (+ x w) (text-width value scale)) y scale value
-                     (if (= i 4) +amber+ +white+) (* alpha shown)))
+                     (if (= i 5) +amber+ +white+) (* alpha shown)))
       (centered-text (+ row-top (* (length rows) 12 scale) (* 22 scale)) scale
-                     "ENTER  RETURN TO TITLE" +amber+
+                     (if (mission-playable-p (1+ mission)) "ENTER  NEXT MISSION" "ENTER  CONTINUE") +amber+
                      (* alpha (+ 0.6 (* 0.4 (sin (* 3 time-in))))))
       (centered-text (- *hud-height* (* 14 scale)) scale
-                     "THE EVACUATION CHANNEL HOLDS.  THE CITY SLEEPS THROUGH THE STORM." +dim+
+                     (mission-epilogue (aref *missions* mission)) +dim+
                      (* alpha 0.8)))))

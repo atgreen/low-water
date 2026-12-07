@@ -703,6 +703,8 @@ int lw_poll(void) {
             case SDL_SCANCODE_Q: input |= 1 << 19; break;
             case SDL_SCANCODE_UP: input |= 1 << 20; break;
             case SDL_SCANCODE_DOWN: input |= 1 << 21; break;
+            case SDL_SCANCODE_LEFT: input |= 1 << 25; break;
+            case SDL_SCANCODE_RIGHT: input |= 1 << 26; break;
             case SDL_SCANCODE_F11:
                 SDL_SetWindowFullscreen(window,
                     !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));

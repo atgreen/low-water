@@ -75,7 +75,11 @@
 (defconstant +input-enter+ 17)
 (defconstant +input-click+ 18)
 (defconstant +input-quit+ 19)
+(defconstant +input-up+ 20)
+(defconstant +input-down+ 21)
 (defconstant +input-focus-lost+ 22)
+(defconstant +input-menu-left+ 25)
+(defconstant +input-menu-right+ 26)
 (defconstant +input-wheel-up+ 23)
 (defconstant +input-wheel-down+ 24)
 

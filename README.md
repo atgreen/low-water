@@ -1,6 +1,6 @@
 # Low Water
 
-An original single-player first-person shooter written in Common Lisp. A storm is battering a coastal flood barrier, and rogue maintenance machines have overrun its intake station. Fight through six flooded sectors, drain the galleries, and open the evacuation channel.
+An original single-player first-person shooter written in Common Lisp. A storm surge has shorted the control core of a coastal flood barrier, and its maintenance machines, still running their flood-emergency routine, now seal and defend every space against you, the last technician on shift. The campaign has four missions on the way to the core: Intake Station, Tidal Locks, Storm Deck and Control Core. Intake Station is playable now; the others show as "in preparation" on the campaign screen.
 
 The game is rendered with lit, procedurally textured geometry, HDR bloom, fog and storm lightning. Its orchestral score was composed in [Gloopy](https://github.com/atgreen/gloopy) with public-domain samples.
 
@@ -48,7 +48,8 @@ The game opens on the title screen. Press **Enter** or click to begin.
 | E | Use a nearby panel |
 | 1, 2, 3 or mouse wheel | Sidearm, burst carbine, scattergun |
 | R | Reload, or retry from the checkpoint after a loss |
-| Escape | Pause (Escape resumes, Backspace restarts, Q returns to the title) |
+| Escape | Pause (Escape resumes, Backspace restarts the mission, Q returns to the campaign screen) |
+| Up, Down, Left, Right, Enter | Choose a mission and the difficulty on the campaign screen |
 | F11 | Toggle fullscreen |
 
 The HUD shows your sector, objective, integrity and ammunition, and shows a prompt when a control is within reach. Use **E** at the amber floodgate control to drain the intake, then cross to the bulkhead control. Follow the pulsing amber floor markers through the filter hall and screen racks. You recover the scattergun on entering the screen racks. In the surge gallery, reset the west and east breakers in order, then use the isolator and vent the relief manifold to reach evacuation control. At the final relay, clear the first machines, reload during the surge purge while the deck floods, then defend against the reserve machines before opening the channel. Checkpoints are set when you enter a sector and when you open its route. Integrity recovers slowly after a few seconds out of combat. The results screen rates your time, accuracy and losses.
@@ -73,6 +74,12 @@ make score    # fetch the samples (about 1.3 GB, pinned), then render; GLOOPY_RO
 
 `tools/fetch-orchestra.sh` sparse-clones the sample library to `~/.local/share/low-water/samples/` and links it as `music/sfz/VSCO-2-CE`, which git ignores. The render takes about six minutes on one CPU. `tools/score-post.lisp` resamples Gloopy's 44.1 kHz output to 48 kHz, wraps the reverb tails into seamless loops, and trims the stingers.
 
+## Campaign, progress and difficulty
+
+Press Enter on the title screen to open the campaign screen. Pick an unlocked mission to read its briefing, then press Enter to deploy. Finishing a mission unlocks the next and records your best time. The results screen leads straight into the next briefing.
+
+The difficulty row sets how fast the surge rises and how much damage you take. Relaxed slows the surge to 70% and cuts damage to 60%; Hard raises them to 125% and 135%. Progress, best times and the difficulty are saved to `$XDG_DATA_HOME/low-water/progress.lisp` (normally `~/.local/share/low-water/progress.lisp`). Delete that file to start the campaign afresh. Automated runs (`--smoke`, `--screenshots`, `--gallery`) never read or write it.
+
 ## Verification
 
 ```sh
@@ -80,7 +87,7 @@ make check
 make smoke
 ```
 
-`make check` runs headlessly and checks collision, wall-blocked shots, the gate, combat, both mission outcomes, bar-aligned audio changes, and left/right warning placement. `make smoke` uses SDL's offscreen video and dummy audio drivers with Mesa software rendering. It checks pixels from the first frame, drives the entire intake route through normal game updates, and requires victory, both warning types, both machine types defeated in the opening, and an active combat stem. `make gallery` renders the title, each sector, combat, and the results, defeat and damage screens to `build/gallery/` as PPM images for art review. `--screenshots DIR` captures frames during the full smoke route instead. For the extracted executable, the smoke equivalent is:
+`make check` runs headlessly and checks collision, wall-blocked shots, the gate, combat, both mission outcomes, bar-aligned audio changes, and left/right warning placement. `make smoke` uses SDL's offscreen video and dummy audio drivers with Mesa software rendering. It checks pixels from the first frame, drives the entire intake route through normal game updates, and requires victory, both warning types, both machine types defeated in the opening, and an active combat stem. `make balance` runs the smoke autopilot and six imperfect, human-like playthroughs headlessly, and reports deaths, lowest integrity and peak water per sector for difficulty tuning. `make gallery` renders the title, each sector, combat, and the results, defeat and damage screens to `build/gallery/` as PPM images for art review. `--screenshots DIR` captures frames during the full smoke route instead. For the extracted executable, the smoke equivalent is:
 
 ```sh
 SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 ./low-water --smoke
