@@ -16,9 +16,14 @@
 - [ ] Complete and play the 12–18 minute intake mission through its normal entry point. Verify the HUD and objective flow, two weapons, two machines, the route change, the checkpoint, and the authored finale.
 - [ ] Run the PRD playtest with at least eight target players. Record unassisted finishes, responsiveness ratings, four offscreen warning trials with music, time to finish, deaths, and route confusion. Repeat with different encounter seeds and check the recovery periods before expanding the campaign.
 
-## Campaign and release audio
+## Campaign
 
-- [ ] Finish and play all three missions on each difficulty, including checkpoints, replay, and the ending.
+- [x] Build the four-mission campaign (Intake Station, Tidal Locks, Storm Deck, Control Core; 21 sectors) with mission select, briefings, saved progress and best times, difficulty, the hidden unlock code, crew logs, salvage caches and carried-over upgrades, and the ending and credits. `make check` covers every mechanic; `make smoke` drives each mission to victory offscreen with an autopilot, and `make balance` runs six human-like playthroughs per mission. Recorded in `.multigr8/campaign.md`.
+- [ ] Play all four missions on each difficulty with a human, including checkpoints, replay, the rig fight and the ending. The human-like bot found the Storm Deck hardest (median about ten losses), partly because it never shelters from waves.
+- [ ] Review the art on real hardware: water surfaces, eels, the storm sky and the rig at 1080p.
+
+## Release audio
+
 - [ ] Review score, warning cues, sound effects, subtitles, visual cues, and audio controls on stereo headphones and speakers. Record credits and redistribution rights for every shipped asset.
 - [ ] Consult [LispIndex](https://github.com/ocicl/LispIndex) for dependencies and evaluate the [Gloopy release](https://github.com/atgreen/gloopy/releases/tag/v0.6.1) for exporting synchronized music stems.
 
