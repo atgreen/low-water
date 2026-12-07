@@ -32,7 +32,7 @@ screens between missions and in-world signs and terminals, with no cutscenes.
 - [x] 4. Mission 2 part B: warden enemy. *Done:* a curved shield turns frontal fire, the core on its back takes double damage, it turns slowly enough to flank, rears up and slams, then vents with the core open. It is in three sectors, the autopilot flanks it, and the smoke test passes both missions.
 - [x] 5. Mission 2 part C: water snakes, plus any renderer primitive they need. *Done:* the `lw_ellipsoid` primitive, and eels built as chains of overlapping tapered segments with bioluminescent spots. They only appear in water deeper than 0.45 m, strike and dive, and never hold a hatch. Smoke passes both missions.
 - [x] 6. Mission 2 part D: polish, gallery review, smoke coverage. *Done:* crew log terminals (T tile) in every map sector of both missions, eel ripple wake, and Tidal Locks balanced with the human-like bot (all six runs win with 3–6 deaths). The unlock code is ↑↓↑↓←←→→ on the campaign screen.
-- [ ] 7. Mission 3 Storm Deck: maps, open sky, drones, sweeping waves.
+- [x] 7. Mission 3 Storm Deck: maps, open sky, drones, sweeping waves. *Done:* open sky (cloud deck, lightning bolts, sea, rain, lamp posts), `%` parapets, five crest sectors with logs, drones built from ellipsoids, and waves with shelter. Balanced so every human-like run finishes; it is harder than missions 1–2, partly because the bot never shelters. Smoke passes all three missions.
 - [ ] 8. Mission 4 Control Core: maps, total flood, boss, ending and credits.
 - [ ] 9. Weapon and upgrade carry-over, and optional secrets per mission.
 - [ ] 10. Music and sound: a Gloopy score variation per mission, and effects for every new event.
@@ -40,4 +40,4 @@ screens between missions and in-world signs and terminals, with no cutscenes.
 
 ## Blocked or waiting on the user
 
-(none)
+- The Storm Deck could do with a human playtest: the bot never shelters from waves, so its death counts (median about 10) overstate the difficulty.

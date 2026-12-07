@@ -16,4 +16,6 @@
 - Run `tools/sim.lisp` and check that it printed `RESULT WON` before committing. It loads the desktop system, so it catches redefinitions that `make check` (core system only) cannot. Example: a `wall-top` in game.lisp was silently replaced by scene.lisp's version. Never chain `git commit` after a command whose failure you do not test.
 - `make smoke` runs each mission as a separate SBCL process that compiles the source when it starts. Editing `src/` while it runs makes later missions test half-written code. Stay off the source until the run finishes, or write new work to files that aren't loaded yet.
 - Any new machine kind must be added to every `ecase` on `machine-kind` and `machine-mode`. A warden reached the crawler-only `:recover` mode through `damage-machine`.
+- Tune each mission with `tools/sim-human.lisp --end-toplevel-options --mission N`. If the bot loops on deaths at one spot, the usual cause is two sentinels covering a gate landing, or a checkpoint saved in a bad spot.
+- New `machine-kind` values also need cases in `smoke-aim-height` (desktop.lisp), `update-lock` drowning, `draw-world` dispatch and the explode debris. Eels and drones use `machine-lift` for their hitbox height.
 
