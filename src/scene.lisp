@@ -39,6 +39,7 @@
 (defconstant +warden-armour+ 35)
 (defconstant +eel-skin+ 36)
 (defconstant +sea-green+ 37)
+(defconstant +core-panel+ 39)
 
 (defun hash01 (&rest numbers)
   "A stable pseudo-random value in [0, 1) for a set of world coordinates."
@@ -104,6 +105,19 @@
             (on-face 0.06 0.16 length 0.32 0.12 material)
             (when (= (sector-theme sector) 5)
               (on-face 0.04 0.55 length 0.5 0.06 +algae+))
+            (when (= (sector-theme sector) 7)
+              ;; The core: banks of server cabinets with rows of status lights, cable trays above.
+              (on-face 0.24 1.1 (* 0.92 length) 2.2 0.46 +core-panel+)
+              (on-face 0.48 1.1 (* 0.86 length) 2.0 0.02 +black-steel+)
+              (dotimes (row 6)
+                (dotimes (led 4)
+                  (let ((roll (hash01 cx cz row led)))
+                    (on-face 0.5 (+ 0.45 (* 0.28 row)) 0.06 0.03 0.01
+                             (cond ((< roll 0.55) +green-light+) ((< roll 0.8) +sea-green+)
+                                   ((< roll 0.93) +amber-light+) (t +red-light+))
+                             (+ 0.8 (* 1.6 roll))
+                             (- (* 0.18 led) 0.27)))))
+              (on-face 0.3 2.55 length 0.08 0.5 +grate+))
             (when (< (hash01 cx cz 11) 0.22)
               (on-face 0.07 0.40 length 0.12 0.04 +hazard+))
             ;; Steel pilaster at every other bay with a bolted cap.
@@ -186,7 +200,21 @@
                 (push (list (+ x (* sx (- (/ w 2) 0.06))) (+ h 0.012) (+ z (* sz (- (/ d 2) 0.06)))
                             (if (zerop sx) w 0.1) 0.025 (if (zerop sz) d 0.1) +hazard+ 0.0)
                       boxes))))
-          ;; Machinery blocks become pump housings.
+          ;; Machinery blocks become pump housings, or server racks in the core.
+          (if (= (sector-theme sector) 7)
+          (let ((x (world-box-x wall)) (z (world-box-z wall))
+                (w (world-box-width wall)) (d (world-box-depth wall)) (h (world-box-height wall)))
+            (push (list x (* h 0.5) z w h d +core-panel+ 0.0) boxes)
+            (push (list x (+ h 0.04) z (* w 0.9) 0.08 (* d 0.9) +black-steel+ 0.0) boxes)
+            (dolist (side '(-1 1))
+              (dotimes (row 4)
+                (dotimes (led 5)
+                  (let ((roll (hash01 x z side row led)))
+                    (push (list (+ x (* 0.3 (- led 2))) (+ 0.25 (* 0.24 row)) (+ z (* side (+ 0.01 (/ d 2))))
+                                0.07 0.03 0.02
+                                (if (< roll 0.7) +green-light+ (if (< roll 0.9) +sea-green+ +red-light+))
+                                (+ 0.7 (* 1.5 roll)))
+                          boxes))))))
           (let ((x (world-box-x wall)) (z (world-box-z wall))
                 (w (world-box-width wall)) (d (world-box-depth wall)) (h (world-box-height wall)))
             (push (list x (* h 0.5) z w h d +olive+ 0.0) boxes)
@@ -196,7 +224,7 @@
             (push (list x (* h 0.62) (- z (/ d 2) 0.005) (* w 0.6) 0.09 0.01 +hazard+ 0.0) boxes)
             (push (list (- x (* w 0.32)) (* h 0.82) (- z (/ d 2) 0.012) 0.08 0.08 0.02
                         +green-light+ 2.0)
-                  boxes)))))))
+                  boxes))))))))
     ;; Ceiling lamps over the marked route; out on the deck, lamp posts instead.
     (dolist (point (sector-lamp-points sector))
       (destructuring-bind (x z) point
@@ -615,10 +643,11 @@
            (transit (game-transit game))
            (open (if transit (min 1.0 (/ transit 0.5)) 0.0)))
       (multiple-value-bind (fx fz nx nz) (sector-hatch sector :exit)
-        (draw-hatch fx fz nx nz open material glow)
-        ;; The release console stands beside the hatch, clear of the doorway.
-        (let ((cx (+ fx (* nx 0.35) (* nz -1.6))) (cz (+ fz (* nz 0.35) (* nx 1.6))))
-          (draw-console cx cz material glow :height 1.05))
+        (let ((base (ground-height game (+ fx (* nx 1.0)) (+ fz (* nz 1.0)))))
+          (draw-hatch fx fz nx nz open material glow base)
+          ;; The release console stands beside the hatch, clear of the doorway.
+          (let ((cx (+ fx (* nx 0.35) (* nz -1.6))) (cz (+ fz (* nz 0.35) (* nx 1.6))))
+            (draw-console cx cz material glow :height 1.05 :base base)))
         (push (list (+ fx (* nx 0.6)) 2.6 (+ fz (* nz 0.6)) (if ready 5.5 3.5)
                     (if (eq material +red-light+) 2.0 (if ready 0.35 1.6))
                     (if (eq material +red-light+) 0.15 (if ready 1.8 0.9))
@@ -631,14 +660,14 @@
                          0.0)))
         (draw-hatch fx fz nx nz closing +red-light+ 1.2)))))
 
-(defun draw-hatch (fx fz nx nz open material glow)
+(defun draw-hatch (fx fz nx nz open material glow &optional (base 0.0))
   "A pressure hatch set into the wall face at FX FZ, facing along NX NZ.
 OPEN runs from 0 (sealed) to 1 (leaf slid fully aside)."
   (let* ((yaw (if (zerop nx) 0.0 (/ pi 2)))
          (tx (- nz)) (tz nx)            ; along the wall
          (w 1.5) (h 2.3))
     (flet ((at (along out y width height depth material &optional (g 0.0))
-             (box (+ fx (* tx along) (* nx out)) y (+ fz (* tz along) (* nz out))
+             (box (+ fx (* tx along) (* nx out)) (+ base y) (+ fz (* tz along) (* nz out))
                   width height depth material yaw g)))
       ;; Dark passage behind the opening.
       (at 0 0.025 (/ h 2) w h 0.03 +lightning+ 0.0)

@@ -137,6 +137,12 @@
                                               :material +walkway-material+)
                               walls))
                        (#\X (setf exit point))
+                       (#\Y
+                        ;; The exit hatch, up on a 1.2 m walkway.
+                        (setf exit point)
+                        (push (make-world-box :x x :y 0.6 :z z :width 3.0 :height 1.2 :depth 3.0
+                                              :material +walkway-material+)
+                              walls))
                        (#\K (push point breakers))
                        (#\r (push (make-machine :x x :z z :health 4) reserves))
                        (#\q (push (make-machine :kind :skitter :x x :z z :health 1
@@ -462,6 +468,70 @@
     :log '("THE HOIST DROPS STRAIGHT INTO THE CORE HALLS."
            "ARM IT AND HOLD THE HEAD UNTIL THE CAGE IS UP."))))
 
+(defparameter *core-route*
+  (vector
+   (sector-from-map
+    "CORE INTAKE" "OPEN THE CORE INTAKE" "CLIMB TO THE UPPER HALL" "OPEN THE INTAKE GATE"
+    '("#############"
+      "#33333Y33333#"
+      "#3  f   f  3#"
+      "#2 c     c 2#"
+      "#1    +    1#"
+      "######G######"
+      "#33Q3  +    #"
+      "#3333  B    #"
+      "#3321  T S  #"
+      "#############")
+    '((5 8) (4 8) (2 8) (2 6) (3 6)) '((6 4) (2 4) (1 4) (1 2) (1 1) (6 1)) :theme 7
+    :log '("THE PUMPS ARE DEAD.  THE CORE HAS OPENED ITS OWN FLOODGATES."
+           "GET UP AND STAY UP.  THE FLOOR WILL NOT STAY DRY FOR LONG."))
+   (sector-from-map
+    "SERVER HALL" "OPEN THE SERVER HALL" "CLIMB OVER THE RACKS" "OPEN THE HALL GATE"
+    '("###############"
+      "#Y333333333333#"
+      "#  B  f  B  2 #"
+      "#  B  c  B  1 #"
+      "#     +       #"
+      "#######G#######"
+      "#   +   333Q3 #"
+      "# B + B 3     #"
+      "#   +   21 T  #"
+      "# S           #"
+      "###############")
+    '((9 9) (9 8) (8 8) (8 6) (11 6)) '((7 4) (12 4) (12 3) (12 1) (1 1)) :theme 7
+    :log '("EVERY RACK IN HERE IS RUNNING THE SAME ORDER: HOLD THE CORE."
+           "IT IS NOT MALICE.  IT IS A FLOOD PLAN WITH NOBODY LEFT TO STOP IT."))
+   (sector-from-map
+    "COOLANT SHAFT" "OPEN THE COOLANT SHAFT" "CLIMB ABOVE THE COOLANT" "OPEN THE SHAFT GATE"
+    '("#############"
+      "#33333Y33333#"
+      "#3   e e   3#"
+      "#2  f   f  2#"
+      "#1    W    1#"
+      "######G######"
+      "#  P  +   e #"
+      "#  +  B     #"
+      "#  S     T  #"
+      "#############")
+    '((3 6)) '((6 4) (2 4) (1 4) (1 2) (1 1) (6 1)) :theme 7
+    :log '("THE COOLANT SHAFT IS FULL OF THE THINGS FROM THE LOCKS."
+           "THEY FOLLOW THE WATER UP.  KEEP ABOVE IT."))
+   (sector-from-map
+    "MASTER BUS" "OPEN THE MASTER BUS" "CROSS THE MASTER BUS" "OPEN THE BUS GATE"
+    '("#############"
+      "#33333Y33333#"
+      "#3  s   s  3#"
+      "#2  B f B  2#"
+      "#1 c  +  c 1#"
+      "######G######"
+      "#    +  3Q33#"
+      "#  B +  3333#"
+      "#  T  S 1233#"
+      "#############")
+    '((7 8) (8 8) (10 8) (10 7) (9 6)) '((6 4) (2 4) (1 4) (1 2) (1 1) (6 1)) :theme 7
+    :log '("THE MAINTENANCE RIG IS IN THE CORE ROOM.  IT BUILT HALF OF THIS PLACE."
+           "THE MASTER BREAKER IS BEHIND IT.  THERE IS NO OTHER WAY."))))
+
 ;;; ------------------------------------------------------------ campaign
 
 (defstruct mission
@@ -470,7 +540,9 @@
   ;; Surge rise in metres per second, one per sector.
   (flood-rates #(0.010 0.011 0.012 0.013 0.014 0.016))
   ;; The sector where the scattergun is recovered, if this mission grants it.
-  scatter-sector)
+  scatter-sector
+  ;; Whether the main controls run pumps, and how high the surge can climb.
+  (pumps t) (flood-cap 1.7))
 
 (defparameter *missions*
   (vector
@@ -512,6 +584,8 @@
                 "SHUT THE CORE DOWN AND THE MACHINES STOP.  THE BARRIER HOLDS."
                 "THIS IS THE LAST SHIFT.")
     :goal "SHUT DOWN THE CONTROL CORE" :outcome "CORE SHUT DOWN"
+    :sectors *core-route* :pumps nil :flood-cap 2.0
+    :flood-rates #(0.020 0.022 0.024 0.026 0.016)
     :epilogue "THE MACHINES ARE STILL.  THE BARRIER HOLDS.  THE CITY SLEEPS THROUGH THE STORM.")))
 
 (defun mission-playable-p (index)
@@ -1554,7 +1628,8 @@ sight for half a second, then fire a quick bolt, and keep moving."
         ((and (game-gate-open game)
               (can-reach-p game (first (sector-panel sector)) (second (sector-panel sector))))
          ;; Once open, the main control can re-run the pumps after they recharge.
-         (cond ((eq (game-finale-phase game) :purge) :pumps-locked)
+         (cond ((not (mission-pumps (current-mission game))) nil)
+               ((eq (game-finale-phase game) :purge) :pumps-locked)
                ((plusp (game-pump-cooldown game)) :pumps-charging)
                (t :pumps)))
         ((can-reach-p game (first point) (second point))
@@ -1601,6 +1676,9 @@ sight for half a second, then fire a quick bolt, and keep moving."
   "Seconds before a sector's main control can run the pumps again.")
 
 (defun start-pumps (game seconds)
+  (unless (mission-pumps (current-mission game))
+    ;; In the core the pumps are dead: the water only rises.
+    (return-from start-pumps nil))
   (setf (game-pumping game) (max (game-pumping game) seconds)
         (game-pump-cooldown game) (max (game-pump-cooldown game) +pump-recharge+)
         (game-flood-warned game) nil)
@@ -1707,7 +1785,7 @@ water sweeping along x that throws down anyone caught in the open."
          ;; The purge floods the control deck to the waist.
          (setf (game-flood game) (approach-value (game-flood game) (max (game-flood game) 0.75)
                                                  (* dt 0.14))))))
-    (setf (game-flood game) (min 1.7 (game-flood game)))
+    (setf (game-flood game) (min (mission-flood-cap (current-mission game)) (game-flood game)))
     (when (and (> (game-flood game) 0.9) (not (game-flood-warned game)))
       (setf (game-flood-warned game) t)
       (emit game :flood-alarm))
