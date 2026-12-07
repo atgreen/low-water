@@ -584,13 +584,18 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
                                                :tremolo-rate 50 :tremolo-depth 0.4 :gain 0.1)
   (render-noise tr (sec 0.03) (sec 1.6) :mode :hp :f0 3000 :crackle 50 :crackle-only t :decay 0.6 :gain 0.6 :stereo t))
 
-(defsound sfx-surge (v :seconds 2.8 :stereo t :room 0.7 :peak 0.58)
-  (render-tone tr 0 (sec 2.4) 70 260 :wave :saw :cutoff 2500 :resonance 0.45 :attack 0.4 :release 0.3
-                                     :tremolo-rate 9 :tremolo-depth 0.5 :gain 0.3 :rev 0.3)
-  (render-tone tr 0 (sec 2.4) 105 390 :wave :saw :cutoff 2200 :attack 0.5 :release 0.3 :gain 0.14 :rev 0.3)
-  (render-tone tr (sec 0.2) (sec 2.2) 600 1400 :attack 0.6 :release 0.3 :tremolo-rate 4.5 :tremolo-depth 0.7
-                                               :gain 0.07 :rev 0.5)
-  (render-noise tr 0 (sec 2.4) :mode :hp :f0 3000 :crackle 60 :crackle-only t :swell t :gain 0.5 :stereo t))
+(defsound sfx-surge (v :seconds 3.4 :stereo t :room 0.85 :damp 0.55 :peak 0.55)
+  ;; A storm surge against the barrier, heard every half minute: a lightning
+  ;; crack, a swell of rushing water and a low boom. Varied so it never repeats.
+  (let ((delay (rnd 0.0 0.4)))
+    (render-noise tr (sec delay) (sec 0.35) :mode :hp :f0 (rnd 1400 2200) :decay 0.07 :crackle 250 :gain 0.45
+                                            :stereo t :rev 0.5 :pan (rnd -0.5 0.5))
+    (render-noise tr (sec (+ delay 0.05)) (sec 2.6) :mode :lp :f0 120 :brown t :attack 0.15 :decay 1.0
+                                                   :am-rate 3 :am-depth 0.6 :gain 0.8 :stereo t :rev 0.3)
+    (render-noise tr (sec 0.3) (sec 2.9) :mode :bp :f0 (rnd 600 900) :f1 (rnd 350 500) :resonance 0.15 :attack 0.9
+                                         :release 1.4 :am-rate 6 :am-depth 0.4 :gain 0.55 :stereo t :rev 0.3)
+    (render-noise tr (sec 0.6) (sec 2.4) :mode :hp :f0 2500 :attack 0.7 :release 1.2 :gain 0.12 :stereo t :rev 0.4)
+    (render-tone tr (sec (+ delay 0.1)) (sec 1.2) 70 34 :sweep 0.15 :decay 0.5 :gain 0.45 :rev 0.3)))
 
 (defsound sfx-drain (v :seconds 4.4 :stereo t :room 0.82 :damp 0.55 :peak 0.5)
   (render-noise tr 0 (sec 4.0) :mode :lp :f0 520 :f1 240 :resonance 0.3 :brown t :am-rate 4 :am-depth 0.7
@@ -735,6 +740,23 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
   (render-resonator tr (sec 2.6) (sec 1.0) 120 '(1 1.52 2.47 3.33) '(0.9 0.6 0.4 0.3) '(1 0.7 0.5 0.35) :gain 0.45 :strike-gain 0.6 :rev 0.5)
   (render-tone tr (sec 2.6) (sec 0.6) 70 38 :sweep 0.05 :decay 0.25 :gain 0.55 :rev 0.3))
 
+(defsound sfx-flood-alarm (v :seconds 1.9 :stereo t :room 0.8 :damp 0.5 :peak 0.58)
+  ;; Rising water: three urgent klaxon whoops.
+  (dotimes (i 3)
+    (let ((at (* i 0.5)))
+      (render-tone tr (sec at) (sec 0.44) 360 820 :wave :square :cutoff 3200 :resonance 0.3 :attack 0.02 :release 0.06
+                                                 :gain 0.4 :rev 0.4 :pan -0.15)
+      (render-tone tr (sec at) (sec 0.44) 540 1230 :wave :saw :cutoff 2800 :attack 0.02 :release 0.06 :gain 0.18
+                                                  :rev 0.4 :pan 0.15))))
+
+(defsound sfx-footstep-wade (v :seconds 0.7 :peak 0.32)
+  ;; Wading through deep water: a heavy slosh, a dark surge and a few bubbles.
+  (render-noise tr 0 (sec 0.45) :mode :bp :f0 300 :f1 1300 :resonance 0.25 :attack 0.04 :decay 0.16 :gain 0.6)
+  (render-noise tr 0 (sec 0.5) :mode :lp :f0 260 :brown t :attack 0.05 :decay 0.18 :gain 0.6)
+  (dotimes (i 4)
+    (let ((f (rnd 300 650)))
+      (render-tone tr (sec (rnd 0.08 0.4)) (sec 0.04) f (* f 1.8) :decay 0.015 :gain 0.12))))
+
 ;;; ------------------------------------------------------------------
 ;;; Effect table
 
@@ -763,7 +785,7 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
       (def :land #'sfx-land 2 :priority 1 :gain 0.85)
       (def :gate #'sfx-gate 1 :priority 2 :gain 1.0 :pitch 0.0)
       (def :breaker #'sfx-breaker 1 :priority 2 :gain 1.0 :pitch 0.02)
-      (def :surge #'sfx-surge 1 :priority 2 :gain 0.95 :pitch 0.0)
+      (def :surge #'sfx-surge 3 :priority 1 :gain 0.8 :pitch 0.05 :jitter 0.15)
       (def :drain #'sfx-drain 1 :priority 2 :gain 0.9 :pitch 0.0)
       (def :flood #'sfx-flood 1 :priority 2 :gain 0.9 :pitch 0.0)
       (def :checkpoint #'sfx-checkpoint 1 :priority 2 :gain 0.8 :pitch 0.0 :jitter 0.0)
@@ -782,7 +804,9 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
       (def :skitter-step #'sfx-skitter-step 4 :priority 0 :gain 0.55 :pitch 0.1 :jitter 0.3)
       (def :emerge #'sfx-emerge 2 :priority 2 :gain 0.95 :pitch 0.05)
       (def :pickup #'sfx-pickup 1 :priority 2 :gain 0.8 :pitch 0.0 :jitter 0.0)
-      (def :hatch #'sfx-hatch 1 :priority 2 :gain 1.0 :pitch 0.0))
+      (def :hatch #'sfx-hatch 1 :priority 2 :gain 1.0 :pitch 0.0)
+      (def :flood-alarm #'sfx-flood-alarm 1 :priority 3 :gain 0.9 :pitch 0.0 :jitter 0.0)
+      (def :footstep-wade #'sfx-footstep-wade 4 :priority 0 :gain 0.8 :pitch 0.06 :jitter 0.25))
     table))
 
 (defparameter *effects* (build-effects))
@@ -864,6 +888,28 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
         (dotimes (i (length loop) loop) (setf (aref loop i) (* g (aref loop i))))))))
 
 (defparameter *ambience* (coerce (loop for theme below 4 collect (make-ambience theme)) 'simple-vector))
+
+(defun make-underwater ()
+  "A 6 s seamless loop heard with the head under water: a muffled rumble,
+bubbles and a 70 BPM lub-dub heartbeat (exactly seven beats per loop)."
+  (with-seed (909)
+    (let* ((n (sec 6.0)) (x (sec 0.5)) (total (+ n x)) (tr (make-track total)))
+      (render-noise tr 0 total :mode :lp :f0 180 :brown t :am-rate 0.5 :am-depth 0.5 :gain 0.7 :stereo t)
+      (render-noise tr 0 total :mode :bp :f0 420 :resonance 0.3 :am-rate 2 :am-depth 0.6 :gain 0.05 :stereo t)
+      (dotimes (beat 8)
+        (let ((at (round (* beat (/ n 7)))))
+          (render-tone tr at (sec 0.16) 70 42 :sweep 0.03 :decay 0.06 :gain 0.75)
+          (render-tone tr (+ at (sec 0.28)) (sec 0.14) 62 40 :sweep 0.03 :decay 0.05 :gain 0.45)))
+      (dotimes (i 28)
+        (let ((f (rnd 250 700)))
+          (render-tone tr (rnd 0 (- n (sec 0.1))) (sec (rnd 0.03 0.07)) f (* f (rnd 1.6 2.4)) :decay 0.02
+                       :gain (rnd 0.04 0.12) :pan (rnd -0.7 0.7) :rev 0.5)))
+      (freeverb (track-rev tr) (track-l tr) (track-r tr) :room 0.7 :damp 0.8 :wet 0.6 :passes 2)
+      (let* ((loop (fold-loop (interleave (track-l tr) (track-r tr)) n x))
+             (g (/ 0.08 (max 1.0e-6 (rms-of loop)))))
+        (dotimes (i (length loop) loop) (setf (aref loop i) (* g (aref loop i))))))))
+
+(defparameter *underwater* (make-underwater))
 
 ;;; ------------------------------------------------------------------
 ;;; Music: Gloopy renders in assets/music/ (48 kHz 16-bit stereo)
@@ -975,6 +1021,10 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
   (amb-old -1 :type fixnum) (amb-old-pos 0 :type fixnum) (amb-mix 1.0 :type single-float)
   (amb-gain 0.0 :type single-float)
   (limiter 0.0 :type single-float)
+  (flood 0.0 :type single-float) (under 0.0 :type single-float) (drowning 0.0 :type single-float)
+  (uw-pos 0 :type fixnum)
+  (uw-l1 0.0 :type single-float) (uw-l2 0.0 :type single-float)
+  (uw-r1 0.0 :type single-float) (uw-r2 0.0 :type single-float)
   (thunder (* 14 +sample-rate+) :type fixnum)
   (voices (coerce (loop repeat +voices+ collect (make-voice)) 'simple-vector) :type simple-vector)
   (random (sb-ext:seed-random-state 77))
@@ -1040,9 +1090,10 @@ audio thread mixes."
         (:victory (setf (mixer-cue mixer) :victory))
         (:defeat (setf (mixer-cue mixer) :defeat))
         (t
-         (let* ((key (if (eq kind :footstep)
-                         (if (member (mixer-theme mixer) '(1 2)) :footstep-metal :footstep-concrete)
-                         kind))
+         (let* ((key (case kind
+                       (:footstep (if (member (mixer-theme mixer) '(1 2)) :footstep-metal :footstep-concrete))
+                       (:footstep-water (if (> (mixer-flood mixer) 0.3) :footstep-wade :footstep-water))
+                       (t kind)))
                 (effect (and (keywordp key) (gethash key *effects*))))
            (when effect
              (if positional
@@ -1232,7 +1283,20 @@ audio thread mixes."
     (render-ambience mixer theme frames)
     ;; Thunder arrives as :thunder events, synchronized with lightning on screen.
     (render-voices mixer (float (game-x game) 1.0) (float (game-z game) 1.0) (cos yaw) (sin yaw) frames)
+    ;; Flood depth (for wading) and the drowning state, when the game has them.
+    (let ((flood (if (fboundp 'game-flood) (funcall 'game-flood game) 0.0))
+          (drowning (if (fboundp 'game-drowning) (funcall 'game-drowning game) 0.0)))
+      (setf (mixer-flood mixer) (if (realp flood) (float flood 1.0) 0.0)
+            (mixer-drowning mixer) (if (realp drowning) (float drowning 1.0) 0.0)))
     (let* ((music (mixer-music mixer)) (bed (mixer-bed mixer)) (fx (mixer-fx mixer))
+           (under (and (eq (mixer-active mixer) :mission) (not paused) (fboundp 'head-under-p)
+                       (funcall 'head-under-p game)))
+           (w0 (mixer-under mixer))
+           (w1 (+ w0 (* (- (if under 1.0 0.0) w0)
+                        (min 1.0 (/ (float frames 1.0) (* (if under 0.08 0.35) +sample-rate+))))))
+           (heart (+ 0.7 (* 0.06 (min 10.0 (mixer-drowning mixer)))))
+           (water *underwater*) (wn (floor (length water) 2)) (wpos (mixer-uw-pos mixer))
+           (ul1 (mixer-uw-l1 mixer)) (ul2 (mixer-uw-l2 mixer)) (ur1 (mixer-uw-r1 mixer)) (ur2 (mixer-uw-r2 mixer))
            (p0 (mixer-pause mixer))
            (p1 (+ p0 (* (- (if paused 1.0 0.0) p0) (min 1.0 (/ (float frames 1.0) (* 0.2 +sample-rate+))))))
            (d0 (mixer-duck mixer))
@@ -1240,7 +1304,8 @@ audio thread mixes."
            (d1 (+ d0 (* (- dt d0) (min 1.0 (/ (float frames 1.0) (* (if (< dt d0) 0.03 0.4) +sample-rate+))))))
            (lpl (mixer-lp-l mixer)) (lpr (mixer-lp-r mixer)) (env (mixer-limiter mixer))
            (release (exp (/ -1.0 (* 0.15 +sample-rate+)))))
-      (declare (type sample-buffer music bed fx) (type single-float p0 p1 d0 dt d1 lpl lpr env release))
+      (declare (type sample-buffer music bed fx water) (type fixnum wn wpos)
+               (type single-float p0 p1 d0 dt d1 lpl lpr env release w0 w1 heart ul1 ul2 ur1 ur2))
       (dotimes (f frames)
         (let* ((u (/ (float f 1.0) (float frames 1.0)))
                (p (+ p0 (* u (- p1 p0))))
@@ -1251,14 +1316,32 @@ audio thread mixes."
                (mr (+ (aref music (1+ (* 2 f))) (aref bed (1+ (* 2 f))))))
           (declare (type single-float u p duck a g ml mr))
           (incf lpl (* a (- ml lpl))) (incf lpr (* a (- mr lpr)))
-          (let* ((l (+ (* g lpl) (aref fx (* 2 f))))
-                 (r (+ (* g lpr) (aref fx (1+ (* 2 f)))))
+          (let* ((w (+ w0 (* u (- w1 w0))))
+                 ;; Under water everything is muffled by two one-pole stages (about
+                 ;; 450 Hz when fully under), ducked, and the underwater bed fades in.
+                 (b (- 1.0 (* 0.94 w)))
+                 (dry-l (+ (* g lpl) (aref fx (* 2 f))))
+                 (dry-r (+ (* g lpr) (aref fx (1+ (* 2 f))))))
+            (declare (type single-float w b dry-l dry-r))
+            (incf ul1 (* b (- dry-l ul1))) (incf ul2 (* b (- ul1 ul2)))
+            (incf ur1 (* b (- dry-r ur1))) (incf ur2 (* b (- ur1 ur2)))
+            (setf dry-l (* ul2 (- 1.0 (* 0.45 w))) dry-r (* ur2 (- 1.0 (* 0.45 w))))
+            (when (> w 1.0e-4)
+              (incf dry-l (* w heart (aref water (* 2 wpos))))
+              (incf dry-r (* w heart (aref water (1+ (* 2 wpos))))))
+            (incf wpos) (when (>= wpos wn) (setf wpos 0))
+          (let* ((l dry-l)
+                 (r dry-r)
                  (level (max (abs l) (abs r))))
             (declare (type single-float l r level))
             (setf env (if (> level env) level (* env release)))
             (let ((limit (if (> env 0.89) (/ 0.89 env) 1.0)))
               (setf (aref buffer (+ offset (* 2 f))) (max -1.0 (min 1.0 (* l limit)))
-                    (aref buffer (+ offset 1 (* 2 f))) (max -1.0 (min 1.0 (* r limit))))))))
+                    (aref buffer (+ offset 1 (* 2 f))) (max -1.0 (min 1.0 (* r limit)))))))))
+      (flet ((flush (x) (if (< (abs x) 1.0e-20) 0.0 x)))
+        (setf (mixer-under mixer) w1 (mixer-uw-pos mixer) wpos
+              (mixer-uw-l1 mixer) (flush ul1) (mixer-uw-l2 mixer) (flush ul2)
+              (mixer-uw-r1 mixer) (flush ur1) (mixer-uw-r2 mixer) (flush ur2)))
       (setf (mixer-pause mixer) p1 (mixer-duck mixer) d1 (mixer-lp-l mixer) lpl (mixer-lp-r mixer) lpr
             (mixer-limiter mixer) (if (< env 1.0e-20) 0.0 env)))))
 
