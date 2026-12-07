@@ -20,6 +20,13 @@
 (defconstant +ambience-length+ (* 10 +sample-rate+))
 
 (deftype sample-buffer () '(simple-array single-float (*)))
+(deftype pcm16 () "Music and ambience are kept as 16-bit PCM to halve their memory." '(simple-array (signed-byte 16) (*)))
+(defconstant +pcm-scale+ (/ 1.0 32768.0))
+
+(defun to-pcm16 (buffer)
+  (let ((out (make-array (length buffer) :element-type '(signed-byte 16))))
+    (dotimes (i (length buffer) out)
+      (setf (aref out i) (max -32768 (min 32767 (round (* 32768.0 (aref buffer i)))))))))
 
 (declaim (sb-ext:muffle-conditions sb-ext:compiler-note))
 
@@ -428,7 +435,8 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
 ;;; Sounds
 
 (defstruct (sound (:constructor %make-sound (data channels frames)))
-  (data (make-buffer 2) :type sample-buffer) (channels 1 :type fixnum) (frames 0 :type fixnum))
+  (data (make-array 2 :element-type '(signed-byte 16) :initial-element 0) :type pcm16)
+  (channels 1 :type fixnum) (frames 0 :type fixnum))
 
 (defun finish-sound (track &key stereo (room 0.6) (damp 0.45) (peak 0.5) (delay 0.0) (feedback 0.3))
   "Render the track's sends, fold to mono or interleave, normalize and trim."
@@ -452,7 +460,7 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
       (let ((p (peak-of data)))
         (when (> p 0.0)
           (let ((g (/ peak p))) (dotimes (i (length data)) (setf (aref data i) (* g (aref data i)))))))
-      (%make-sound data channels frames))))
+      (%make-sound (to-pcm16 data) channels frames))))
 
 (defmacro defsound (name (variant &key (seconds 1.0) stereo (room 0.6) (damp 0.45) (peak 0.5) (delay 0.0) (feedback 0.3))
                     &body body)
@@ -757,6 +765,103 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
     (let ((f (rnd 300 650)))
       (render-tone tr (sec (rnd 0.08 0.4)) (sec 0.04) f (* f 1.8) :decay 0.015 :gain 0.12))))
 
+;;; Campaign machines and set pieces
+
+(defsound sfx-shield (v :seconds 0.9 :peak 0.55 :room 0.6)
+  ;; A round glancing off a warden's shield or the rig's armour.
+  (let ((f (rnd 520 780)))
+    (render-resonator tr 0 (sec 0.85) f '(1 1.51 2.38 3.2 4.6) '(0.5 0.35 0.25 0.18 0.12) '(1 0.75 0.5 0.35 0.25)
+                      :gain 0.45 :strike-gain 0.5 :rev 0.25)
+    (render-tone tr (sec 0.01) (sec 0.22) (rnd 3200 3800) (rnd 1500 1900) :decay 0.1 :gain 0.12)
+    (render-noise tr 0 (sec 0.2) :mode :hp :f0 4000 :crackle 300 :crackle-only t :decay 0.05 :gain 0.4)))
+
+(defsound sfx-slam (v :seconds 1.7 :peak 0.78 :room 0.75)
+  ;; A warden's ground slam: a deep impact, cracking deck and settling debris.
+  (render-tone tr 0 (sec 1.0) 75 28 :sweep 0.05 :decay 0.35 :gain 1.0 :drive 2.0 :rev 0.2)
+  (render-noise tr 0 (sec 0.6) :mode :lp :f0 1400 :f1 200 :decay 0.18 :gain 0.9 :rev 0.3)
+  (render-noise tr (sec 0.02) (sec 1.2) :mode :lp :f0 2200 :crackle 90 :crackle-only t :decay 0.4 :gain 0.5)
+  (render-resonator tr 0 (sec 1.0) (rnd 160 200) '(1 1.47 2.2 3.1) '(0.6 0.4 0.3 0.2) '(1 0.6 0.4 0.3) :gain 0.35 :rev 0.4))
+
+(defsound sfx-eel-strike (v :seconds 0.75 :peak 0.55)
+  ;; An eel lunging out of the water: a rush, a spray and a wet snap.
+  (render-noise tr 0 (sec 0.3) :mode :bp :f0 400 :f1 1600 :resonance 0.3 :attack 0.08 :release 0.05 :gain 0.45)
+  (render-noise tr (sec 0.12) (sec 0.4) :mode :bp :f0 700 :f1 2800 :resonance 0.2 :attack 0.005 :decay 0.1 :gain 0.6)
+  (render-noise tr (sec 0.12) (sec 0.3) :mode :hp :f0 3500 :decay 0.08 :gain 0.25)
+  (render-noise tr (sec 0.2) (sec 0.06) :mode :lp :f0 600 :decay 0.02 :gain 0.6)
+  (dotimes (i 4)
+    (let ((f (rnd 350 800)))
+      (render-tone tr (sec (rnd 0.15 0.5)) (sec 0.035) f (* f 2.0) :decay 0.014 :gain 0.12))))
+
+(defsound sfx-drone-fire (v :seconds 0.45 :peak 0.5)
+  ;; A drone's bolt: lighter and higher than the sentinel's discharge.
+  (render-tone tr 0 (sec 0.3) 3400 650 :sweep 0.03 :fm-ratio 2.5 :fm-index 2 :fm-decay 0.05 :decay 0.09 :gain 0.5)
+  (render-noise tr 0 (sec 0.08) :mode :bp :f0 4200 :decay 0.03 :gain 0.35)
+  (render-tone tr 0 (sec 0.12) 170 90 :decay 0.04 :gain 0.35))
+
+(defsound sfx-drone-warning (v :seconds 0.7 :peak 0.55)
+  ;; A drone spinning up: a buzzing rotor whine, lighter and quicker than the sentinel's charge.
+  (render-tone tr 0 (sec 0.65) 900 2300 :attack 0.04 :release 0.05 :tremolo-rate 32 :tremolo-depth 0.6 :gain 0.3)
+  (render-tone tr 0 (sec 0.65) 945 2420 :attack 0.04 :release 0.05 :gain 0.15)
+  (render-tone tr 0 (sec 0.65) 110 150 :wave :square :cutoff 1800 :tremolo-rate 32 :tremolo-depth 0.8 :gain 0.12))
+
+(defsound sfx-wave-warning (v :seconds 3.4 :stereo t :room 0.93 :damp 0.4 :peak 0.6)
+  ;; A barrier foghorn: one long low blast across the deck.
+  (render-tone tr 0 (sec 2.4) 98 98 :wave :saw :cutoff 650 :resonance 0.3 :attack 0.25 :release 0.6 :gain 0.45 :rev 0.6
+                                 :pan -0.1)
+  (render-tone tr 0 (sec 2.4) 147 147 :wave :saw :cutoff 750 :attack 0.3 :release 0.6 :gain 0.3 :rev 0.6 :pan 0.1)
+  (render-tone tr 0 (sec 2.4) 49 49 :attack 0.3 :release 0.6 :gain 0.3))
+
+(defsound sfx-wave (v :seconds 3.2 :stereo t :room 0.6 :damp 0.5 :peak 0.68)
+  ;; A wave breaking across the deck: the crash, the roar of the run-off and spray.
+  (render-noise tr 0 (sec 3.0) :mode :bp :f0 450 :f1 900 :resonance 0.1 :attack 0.25 :decay 1.1 :am-rate 7 :am-depth 0.4
+                               :gain 0.9 :stereo t :rev 0.2)
+  (render-noise tr (sec 0.15) (sec 1.6) :mode :hp :f0 2500 :attack 0.05 :decay 0.5 :gain 0.35 :stereo t)
+  (render-noise tr 0 (sec 2.5) :mode :lp :f0 180 :brown t :attack 0.1 :decay 0.8 :gain 0.7 :stereo t)
+  (render-tone tr (sec 0.2) (sec 0.8) 80 36 :sweep 0.1 :decay 0.3 :gain 0.5))
+
+(defsound sfx-wave-hit (v :seconds 2.0 :stereo t :room 0.5 :peak 0.7)
+  ;; The runner slammed and carried: an impact, then a muffled churning roar.
+  (render-tone tr 0 (sec 0.4) 110 45 :sweep 0.03 :decay 0.12 :gain 0.9 :drive 1.5)
+  (render-noise tr 0 (sec 1.8) :mode :lp :f0 900 :f1 350 :attack 0.03 :decay 0.6 :am-rate 9 :am-depth 0.5 :gain 0.8 :stereo t)
+  (dotimes (i 10)
+    (let ((f (rnd 250 650)))
+      (render-tone tr (sec (rnd 0.1 1.4)) (sec 0.05) f (* f 2.0) :decay 0.02 :gain 0.1 :pan (rnd -0.6 0.6)))))
+
+(defsound sfx-harpoon (v :seconds 0.8 :stereo t :room 0.5 :peak 0.62)
+  ;; A pneumatic thunk, the gas venting, and the bolt hissing away.
+  (let ((p (rnd 0.95 1.05)))
+    (render-tone tr 0 (sec 0.2) (* 140 p) (* 55 p) :sweep 0.015 :decay 0.06 :gain 0.9 :drive 1.2)
+    (render-noise tr 0 (sec 0.08) :mode :lp :f0 1500 :decay 0.02 :gain 0.7)
+    (render-noise tr (sec 0.01) (sec 0.35) :mode :hp :f0 3000 :attack 0.005 :decay 0.08 :gain 0.35 :stereo t)
+    (render-noise tr (sec 0.03) (sec 0.6) :mode :bp :f0 (* 3200 p) :f1 (* 1300 p) :resonance 0.35 :attack 0.02 :decay 0.2
+                                          :gain 0.3 :pan 0.2)
+    (render-metal tr 0 (sec 0.04) :base (* 900 p) :hp 2500 :decay 0.012 :gain 0.3)))
+
+(defsound sfx-core-burst (v :seconds 2.2 :stereo t :room 0.75 :peak 0.72)
+  ;; A coolant core rupturing: a pressure blast, venting coolant and arcing.
+  (render-tone tr 0 (sec 0.8) 90 32 :sweep 0.06 :decay 0.28 :gain 0.9 :drive 2.0 :rev 0.2)
+  (render-noise tr 0 (sec 0.5) :mode :lp :f0 3500 :f1 400 :decay 0.12 :gain 0.9 :rev 0.3)
+  (render-noise tr (sec 0.05) (sec 1.9) :mode :bp :f0 2600 :f1 1500 :resonance 0.2 :attack 0.02 :decay 0.7 :gain 0.45
+                                         :stereo t :rev 0.3)
+  (render-noise tr 0 (sec 1.2) :mode :hp :f0 3000 :crackle 140 :crackle-only t :decay 0.4 :gain 0.5 :stereo t)
+  (render-resonator tr 0 (sec 1.0) (rnd 300 420) '(1 1.5 2.31 3.4) '(0.5 0.35 0.25 0.15) '(1 0.6 0.4 0.3) :gain 0.3 :rev 0.4))
+
+(defsound sfx-rig-down (v :seconds 5.2 :stereo t :room 0.88 :damp 0.45 :peak 0.8)
+  ;; The rig dying: a chain of blasts, falling wreckage, and the core powering down.
+  (dolist (at '(0.0 0.35 0.8))
+    (render-tone tr (sec at) (sec 1.0) (rnd 80 110) 30 :sweep 0.06 :decay 0.3 :gain 0.85 :drive 2.0 :rev 0.3)
+    (render-noise tr (sec at) (sec 0.7) :mode :lp :f0 3000 :f1 300 :decay 0.15 :gain 0.8 :stereo t :rev 0.3))
+  (dotimes (i 10)
+    (render-resonator tr (sec (rnd 0.3 2.4)) (sec 0.6) (rnd 200 900) '(1 1.5 2.3) '(0.25 0.15 0.1) '(1 0.5 0.3)
+                      :gain 0.18 :strike-gain 0.4 :pan (rnd -0.8 0.8) :rev 0.3))
+  (render-tone tr (sec 0.4) (sec 3.4) 220 28 :wave :saw :cutoff 2200 :cutoff-end 140 :resonance 0.5 :attack 0.05
+                                     :release 0.5 :gain 0.4 :rev 0.4)
+  (render-tone tr (sec 0.4) (sec 3.0) 50 50 :attack 0.05 :decay 1.2 :gain 0.3)
+  (render-noise tr (sec 0.3) (sec 2.0) :mode :hp :f0 3000 :crackle 60 :crackle-only t :decay 0.7 :gain 0.4 :stereo t)
+  (render-resonator tr (sec 3.6) (sec 1.6) 95 '(1 1.52 2.47 3.33) '(1.2 0.8 0.5 0.3) '(1 0.7 0.5 0.35) :gain 0.5
+                    :strike-gain 0.6 :rev 0.6)
+  (render-tone tr (sec 3.6) (sec 1.0) 70 30 :sweep 0.06 :decay 0.35 :gain 0.6 :rev 0.3))
+
 ;;; ------------------------------------------------------------------
 ;;; Effect table
 
@@ -806,7 +911,18 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
       (def :pickup #'sfx-pickup 1 :priority 2 :gain 0.8 :pitch 0.0 :jitter 0.0)
       (def :hatch #'sfx-hatch 1 :priority 2 :gain 1.0 :pitch 0.0)
       (def :flood-alarm #'sfx-flood-alarm 1 :priority 3 :gain 0.9 :pitch 0.0 :jitter 0.0)
-      (def :footstep-wade #'sfx-footstep-wade 4 :priority 0 :gain 0.8 :pitch 0.06 :jitter 0.25))
+      (def :footstep-wade #'sfx-footstep-wade 4 :priority 0 :gain 0.8 :pitch 0.06 :jitter 0.25)
+      (def :shield #'sfx-shield 3 :priority 2 :gain 0.85 :pitch 0.05)
+      (def :slam #'sfx-slam 2 :priority 2 :gain 1.0 :pitch 0.04)
+      (def :eel-strike #'sfx-eel-strike 3 :priority 2 :gain 0.95 :pitch 0.05)
+      (def :drone-fire #'sfx-drone-fire 3 :priority 2 :gain 0.85 :pitch 0.05)
+      (def :drone-warning #'sfx-drone-warning 2 :priority 3 :gain 1.05 :pitch 0.02 :jitter 0.05 :warning t)
+      (def :wave-warning #'sfx-wave-warning 1 :priority 3 :gain 1.0 :pitch 0.0 :jitter 0.0)
+      (def :wave #'sfx-wave 2 :priority 2 :gain 1.0 :pitch 0.04)
+      (def :wave-hit #'sfx-wave-hit 2 :priority 2 :gain 1.0 :pitch 0.04)
+      (def :harpoon-shot #'sfx-harpoon 3 :priority 2 :gain 0.95 :pitch 0.03)
+      (def :core-burst #'sfx-core-burst 2 :priority 2 :gain 1.0 :pitch 0.04)
+      (def :rig-down #'sfx-rig-down 1 :priority 3 :gain 1.0 :pitch 0.0 :jitter 0.0))
     table))
 
 (defparameter *effects* (build-effects))
@@ -874,6 +990,33 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
          (render-noise tr 0 total :mode :lp :f0 110 :brown t :am-rate 0.3 :am-depth 0.6 :gain 0.35 :stereo t)
          (render-groan tr (sec 2.0) :gain 0.05)
          (render-drips tr n 4))
+        (5 ; tidal locks: slow tidal sloshing, cavernous drips, distant lock gates
+         (render-noise tr 0 total :mode :bp :f0 480 :resonance 0.3 :am-rate 0.25 :am-depth 0.85 :gain 0.16 :stereo t :rev 0.4)
+         (render-noise tr 0 total :mode :lp :f0 150 :brown t :am-rate 0.2 :am-depth 0.7 :gain 0.4 :stereo t)
+         (render-drips tr n 16 :gain 0.11)
+         (dolist (at '(2.5 7.2))
+           (render-resonator tr (sec at) (sec 2.5) (rnd 70 95) '(1 1.52 2.47 3.3) '(1.6 1.1 0.8 0.5) '(1 0.6 0.4 0.3)
+                             :gain 0.12 :strike-gain 0.3 :rev 1.0 :pan (rnd -0.7 0.7)))
+         (render-groan tr (sec 4.5) :gain 0.05 :f 36))
+        (6 ; storm deck: open sky, gusting wind, heavy rain, surf against the barrier below
+         (render-noise tr 0 total :mode :bp :f0 600 :resonance 0.65 :am-rate 0.35 :am-depth 0.85 :wander 1.5 :gain 0.16 :stereo t)
+         (render-noise tr 0 total :mode :bp :f0 3200 :resonance 0.1 :am-rate 0.6 :am-depth 0.35 :gain 0.12 :stereo t)
+         (render-noise tr 0 total :mode :bp :f0 5500 :crackle 900 :crackle-only t :gain 0.08 :stereo t)
+         (render-noise tr 0 total :mode :lp :f0 320 :brown t :am-rate 0.12 :am-depth 0.9 :gain 0.55 :stereo t)
+         (render-noise tr 0 total :mode :lp :f0 90 :brown t :am-rate 0.2 :am-depth 0.6 :gain 0.35 :stereo t))
+        (7 ; control core: server hum, cooling fans, electrical buzz, relay clicks
+         (render-tone tr 0 total 60 60 :gain 0.03 :tremolo-rate 0.5 :tremolo-depth 0.2)
+         (render-tone tr 0 total 120 120 :wave :saw :cutoff 500 :gain 0.025)
+         (render-tone tr 0 total 180 180 :gain 0.012 :tremolo-rate 0.3 :tremolo-depth 0.5)
+         (render-noise tr 0 total :mode :bp :f0 900 :resonance 0.2 :am-rate 40 :am-depth 0.15 :gain 0.09 :stereo t :rev 0.2)
+         (render-noise tr 0 total :mode :hp :f0 4000 :am-rate 0.4 :am-depth 0.3 :gain 0.025 :stereo t)
+         (render-tone tr 0 total 100 100 :wave :square :cutoff 2400 :resonance 0.2 :tremolo-rate 0.7 :tremolo-depth 0.6 :gain 0.014)
+         (dotimes (i 12)
+           (render-metal tr (rnd 0 (- n (sec 0.1))) (sec 0.02) :base (rnd 1500 2600) :hp 3500 :decay 0.004
+                         :gain (rnd 0.08 0.18) :pan (rnd -0.8 0.8) :rev 0.4))
+         (dotimes (i 3)
+           (render-noise tr (rnd 0 (- n (sec 1.0))) (sec (rnd 0.2 0.6)) :mode :hp :f0 3000 :crackle 30 :crackle-only t
+                         :gain 0.2 :pan (rnd -0.6 0.6))))
         (t ; evacuation control: exposed to the storm, wind howl, rain on metal
          (render-noise tr 0 total :mode :bp :f0 520 :resonance 0.6 :am-rate 0.25 :am-depth 0.8 :wander 1.2 :gain 0.12 :stereo t)
          (render-noise tr 0 total :mode :bp :f0 5000 :crackle 500 :crackle-only t :gain 0.07 :stereo t)
@@ -887,7 +1030,9 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
              (g (/ 0.03 (max 1.0e-6 (rms-of loop)))))
         (dotimes (i (length loop) loop) (setf (aref loop i) (* g (aref loop i))))))))
 
-(defparameter *ambience* (coerce (loop for theme below 4 collect (make-ambience theme)) 'simple-vector))
+(defparameter *ambience*
+  (coerce (loop for theme below 8 collect (to-pcm16 (make-ambience (if (= theme 4) 0 theme)))) 'simple-vector)
+  "One looping bed per sector theme (theme 4 is unused and shares the service lock's).")
 
 (defun make-underwater ()
   "A 6 s seamless loop heard with the head under water: a muffled rumble,
@@ -911,6 +1056,32 @@ bubbles and a 70 BPM lub-dub heartbeat (exactly seven beats per loop)."
 
 (defparameter *underwater* (make-underwater))
 
+(defun make-rig-loop (seconds builder)
+  "A seamless mono loop for the rig's continuous sounds."
+  (with-seed (77)
+    (let* ((n (sec seconds)) (x (sec 0.25)) (tr (make-track (+ n x))))
+      (funcall builder tr (+ n x))
+      (let ((stereo (fold-loop (interleave (track-l tr) (track-r tr)) n x))
+            (mono (make-buffer n)))
+        (dotimes (i n) (setf (aref mono i) (* 0.5 (+ (aref stereo (* 2 i)) (aref stereo (1+ (* 2 i)))))))
+        (let ((g (/ 0.25 (max 1e-6 (rms-of mono))))) (dotimes (i n mono) (setf (aref mono i) (* g (aref mono i)))))))))
+
+(defparameter *rig-hum*
+  (make-rig-loop 2.0 (lambda (tr total)
+                       (render-tone tr 0 total 45 45 :wave :saw :cutoff 320 :resonance 0.4 :gain 0.5 :tremolo-rate 2 :tremolo-depth 0.3)
+                       (render-tone tr 0 total 90 90 :gain 0.3)
+                       (render-tone tr 0 total 135 135 :wave :square :cutoff 900 :gain 0.06 :tremolo-rate 4 :tremolo-depth 0.5)))
+  "The rig's engine hum, heard while it lives.")
+
+(defparameter *rig-beam*
+  (make-rig-loop 1.0 (lambda (tr total)
+                       (render-tone tr 0 total 880 880 :wave :saw :cutoff 4200 :resonance 0.3 :gain 0.3
+                                    :vibrato-rate 9 :vibrato-depth 0.006)
+                       (render-tone tr 0 total 1760 1760 :gain 0.15 :tremolo-rate 12 :tremolo-depth 0.4)
+                       (render-noise tr 0 total :mode :hp :f0 5000 :gain 0.05)))
+  "The cutting beam's whine, loudest as the beam sweeps past the listener.")
+
+
 ;;; ------------------------------------------------------------------
 ;;; Music: Gloopy renders in assets/music/ (48 kHz 16-bit stereo)
 
@@ -925,11 +1096,11 @@ bubbles and a 70 BPM lub-dub heartbeat (exactly seven beats per loop)."
         (merge-pathnames (concatenate 'string "../" relative) *source-directory*))))
 
 (defun read-music (name &optional (frames nil))
-  "Read assets/music/NAME.wav as an interleaved stereo single-float buffer."
+  "Read assets/music/NAME.wav as interleaved stereo 16-bit PCM."
   (let ((path (music-path name)))
     (if (not (probe-file path))
         (progn (warn "Missing music asset ~A; using silence." path)
-               (make-buffer (* 2 (or frames +bar-length+))))
+               (make-array (* 2 (or frames +bar-length+)) :element-type '(signed-byte 16) :initial-element 0))
         (with-open-file (in path :element-type '(unsigned-byte 8))
           (let ((bytes (make-array (file-length in) :element-type '(unsigned-byte 8))))
             (read-sequence bytes in)
@@ -947,21 +1118,45 @@ bubbles and a 70 BPM lub-dub heartbeat (exactly seven beats per loop)."
                            (incf i (+ 8 n (logand n 1)))))
                 (let* ((count (floor (min size (- (length bytes) start)) 2))
                        (count (if frames (min count (* 2 frames)) count))
-                       (out (make-buffer (if frames (* 2 frames) count))))
+                       (out (make-array (if frames (* 2 frames) count) :element-type '(signed-byte 16)
+                                                                       :initial-element 0)))
                   (dotimes (k count out)
                     (let ((v (u16 (+ start (* 2 k)))))
-                      (setf (aref out k) (/ (float (if (>= v 32768) (- v 65536) v) 1.0) 32768.0))))))))))))
+                      (setf (aref out k) (if (>= v 32768) (- v 65536) v))))))))))))
+
+(defstruct (music-set (:constructor make-music-set (prefix bar-length bars &key boss-sector)))
+  "A mission's looping stems (exploration, tension, combat) and, optionally, a
+boss stem that replaces the combat layer in sector BOSS-SECTOR."
+  prefix (bar-length 0 :type fixnum) (bars 0 :type fixnum) (stems #() :type simple-vector) boss boss-sector)
+
+(defun load-music-set (set)
+  (let ((frames (* (music-set-bar-length set) (music-set-bars set))) (prefix (music-set-prefix set)))
+    (setf (music-set-stems set)
+          (vector (read-music (format nil "~A-exploration" prefix) frames)
+                  (read-music (format nil "~A-tension" prefix) frames)
+                  (read-music (format nil "~A-combat" prefix) frames)))
+    (when (music-set-boss-sector set)
+      (setf (music-set-boss set) (read-music (format nil "~A-boss" prefix) frames)))
+    set))
+
+(defun music-set-frames (set) (* (music-set-bar-length set) (music-set-bars set)))
+
+(defparameter *music-sets*
+  ;; One per mission: Intake Station, Tidal Locks, Storm Deck, Control Core.
+  (vector (load-music-set (make-music-set "mission" +bar-length+ +mission-bars+))
+          (load-music-set (make-music-set "tidal" 160000 8))       ; 72 BPM
+          (load-music-set (make-music-set "storm" 96000 12))       ; 120 BPM
+          (load-music-set (make-music-set "core" 115200 8 :boss-sector 4)))) ; 100 BPM
 
 (defun make-stems ()
-  "The three mission stems (exploration, tension, combat), each exactly one loop."
-  (vector (read-music "mission-exploration" +phrase-length+)
-          (read-music "mission-tension" +phrase-length+)
-          (read-music "mission-combat" +phrase-length+)))
+  "Mission 1's three stems (exploration, tension, combat), each exactly one loop."
+  (music-set-stems (svref *music-sets* 0)))
 
 (defparameter *mission-stems* (make-stems))
 (defparameter *title-cue* (read-music "title"))
 (defparameter *victory-cue* (read-music "victory"))
 (defparameter *defeat-cue* (read-music "defeat"))
+(defparameter *credits-cue* (read-music "credits") "Played instead of the stinger when the campaign is complete.")
 
 ;;; ------------------------------------------------------------------
 ;;; Positional panning
@@ -997,7 +1192,7 @@ bubbles and a 70 BPM lub-dub heartbeat (exactly seven beats per loop)."
 ;;; Mixer
 
 (defstruct voice
-  (active nil) (data (make-buffer 2) :type sample-buffer) (channels 1 :type fixnum)
+  (active nil) (data (make-array 2 :element-type '(signed-byte 16) :initial-element 0) :type pcm16) (channels 1 :type fixnum)
   (frames 0 :type fixnum) (pos 0 :type fixnum) (rate 65536 :type fixnum)
   (gain 1.0 :type single-float) (left 1.0 :type single-float) (right 1.0 :type single-float)
   (positional nil) (x 0.0 :type single-float) (z 0.0 :type single-float)
@@ -1010,6 +1205,9 @@ bubbles and a 70 BPM lub-dub heartbeat (exactly seven beats per loop)."
   (lock (sb-thread:make-mutex :name "mixer"))
   (thread nil) (running nil)
   (stems *mission-stems* :type simple-vector)
+  (set (svref *music-sets* 0)) (boss nil) (boss-on nil) (game nil)
+  (rig-pos 0 :type fixnum) (rig-hum 0.0 :type single-float) (rig-beam 0.0 :type single-float)
+  (rig-left 0.0 :type single-float) (rig-right 0.0 :type single-float)
   (cursor 0 :type fixnum) (bar-intensity 0 :type fixnum)
   (tension 0.0 :type single-float) (combat 0.0 :type single-float)
   (cue :mission) (active :mission)
@@ -1036,7 +1234,7 @@ bubbles and a 70 BPM lub-dub heartbeat (exactly seven beats per loop)."
 (defconstant +fall+ (/ 1.0 (* 1.0 +sample-rate+)) "Layer fade-out rate per sample (one-pole).")
 
 (defun cue-data (cue)
-  (ecase cue (:title *title-cue*) (:victory *victory-cue*) (:defeat *defeat-cue*)))
+  (ecase cue (:title *title-cue*) (:victory *victory-cue*) (:defeat *defeat-cue*) (:credits *credits-cue*)))
 
 (defun start-voice (mixer effect left right &key positional (x 0.0) (z 0.0) (gain 1.0))
   (let* ((voices (mixer-voices mixer))
@@ -1077,6 +1275,14 @@ audio thread mixes."
     (sb-thread:with-mutex ((mixer-lock mixer))
       (%queue-effects mixer events))))
 
+(defun drone-near-p (mixer x z)
+  "True when a drone is within 2 m of (X, Z) in the game the mixer listens to."
+  (let ((game (mixer-game mixer)))
+    (and game
+         (some (lambda (m) (and (eq (machine-kind m) :drone)
+                                (< (+ (expt (- (machine-x m) x) 2) (expt (- (machine-z m) z) 2)) 4.0)))
+               (game-machines game)))))
+
 (defun %queue-effects (mixer events)
   ;; The exit hatch is the main sound when the game emits :gate alongside it.
   (when (member :hatch events)
@@ -1090,7 +1296,8 @@ audio thread mixes."
         (:victory (setf (mixer-cue mixer) :victory))
         (:defeat (setf (mixer-cue mixer) :defeat))
         (t
-         (let* ((key (case kind
+         (let* ((kind (if (and (eq kind :sentinel-warning) positional (drone-near-p mixer x z)) :drone-warning kind))
+                (key (case kind
                        (:footstep (if (member (mixer-theme mixer) '(1 2)) :footstep-metal :footstep-concrete))
                        (:footstep-water (if (> (mixer-flood mixer) 0.3) :footstep-wade :footstep-water))
                        (t kind)))
@@ -1119,10 +1326,10 @@ audio thread mixes."
            (setf (mixer-cursor mixer) 0 (mixer-tension mixer) 0.0 (mixer-combat mixer) 0.0
                  (mixer-bar-intensity mixer) 0)))
         (:title
-         (unless (member old '(:title :victory))
+         (unless (member old '(:title :victory :credits))
            (fade-out 1.0)
            (start :title 0.0 1.5)))
-        ((:victory :defeat)
+        ((:victory :defeat :credits)
          (fade-out 0.3)
          (start cue 1.0 0.0)))
       (setf (mixer-active mixer) cue))))
@@ -1140,32 +1347,45 @@ audio thread mixes."
         (declare (type single-float gain step) (type fixnum pos))
         (cond
           ((eq source :mission)
-           (let* ((stems (mixer-stems mixer))
-                  (e (svref stems 0)) (te (svref stems 1)) (co (svref stems 2))
+           (let* ((set (mixer-set mixer))
+                  (stems (music-set-stems set))
+                  (e (svref stems 0)) (te (svref stems 1)) (normal (svref stems 2))
+                  (boss (or (music-set-boss set) normal))
+                  (bar (music-set-bar-length set)) (frames-in-loop (music-set-frames set))
+                  (wanted (mixer-boss mixer))
+                  (boss-on nil)
                   (cursor (mixer-cursor mixer)) (bi (mixer-bar-intensity mixer))
                   (tn (mixer-tension mixer)) (cb (mixer-combat mixer)))
-             (declare (type sample-buffer e te co) (type fixnum cursor bi) (type single-float tn cb))
+             (declare (type pcm16 e te normal boss) (type fixnum cursor bi bar frames-in-loop)
+                      (type single-float tn cb))
+             (setf boss-on (and wanted (music-set-boss set) (mixer-boss-on mixer)))
              (dotimes (f frames)
-               (when (zerop (rem cursor +bar-length+)) (setf bi (max 0 (min 2 intensity))))
+               (when (zerop (rem cursor bar))
+                 ;; Layer changes, and the boss layer, take effect only on a bar line.
+                 (setf boss-on (and wanted (music-set-boss set) t)
+                       bi (if boss-on 2 (max 0 (min 2 intensity)))))
                (let ((tt (if (>= bi 1) 1.0 0.0)) (tc (if (>= bi 2) 1.0 0.0)))
                  (incf tn (* (if (> tt tn) +rise+ +fall+) (- tt tn)))
                  (incf cb (* (if (> tc cb) +rise+ +fall+) (- tc cb))))
-               (let ((i (* 2 cursor)))
-                 (incf (aref out (* 2 f)) (* gain (+ (aref e i) (* tn (aref te i)) (* cb (aref co i)))))
+               (let* ((i (* 2 cursor)) (co (if boss-on boss normal))
+                      (g (* gain +pcm-scale+)))
+                 (declare (type pcm16 co))
+                 (incf (aref out (* 2 f)) (* g (+ (aref e i) (* tn (aref te i)) (* cb (aref co i)))))
                  (incf (aref out (1+ (* 2 f)))
-                       (* gain (+ (aref e (1+ i)) (* tn (aref te (1+ i))) (* cb (aref co (1+ i)))))))
+                       (* g (+ (aref e (1+ i)) (* tn (aref te (1+ i))) (* cb (aref co (1+ i)))))))
                (setf gain (max 0.0 (min 1.0 (+ gain step))))
-               (incf cursor) (when (>= cursor +phrase-length+) (setf cursor 0)))
-             (setf (mixer-cursor mixer) cursor (mixer-bar-intensity mixer) bi
+               (incf cursor) (when (>= cursor frames-in-loop) (setf cursor 0)))
+             (setf (mixer-cursor mixer) cursor (mixer-bar-intensity mixer) bi (mixer-boss-on mixer) boss-on
                    (mixer-tension mixer) tn (mixer-combat mixer) cb)))
           (source
            (let* ((data (cue-data source)) (n (floor (length data) 2)) (looping (eq source :title)))
-             (declare (type sample-buffer data) (type fixnum n))
+             (declare (type pcm16 data) (type fixnum n))
              (dotimes (f frames)
                (when (and looping (>= pos n)) (setf pos 0))
                (when (< pos n)
-                 (incf (aref out (* 2 f)) (* gain (aref data (* 2 pos))))
-                 (incf (aref out (1+ (* 2 f))) (* gain (aref data (1+ (* 2 pos))))))
+                 (let ((g (* gain +pcm-scale+)))
+                   (incf (aref out (* 2 f)) (* g (aref data (* 2 pos))))
+                   (incf (aref out (1+ (* 2 f))) (* g (aref data (1+ (* 2 pos)))))))
                (setf gain (max 0.0 (min 1.0 (+ gain step))))
                (incf pos)))))
         (if (zerop which)
@@ -1173,10 +1393,10 @@ audio thread mixes."
             (setf (mixer-fade-gain mixer) gain (mixer-fade-pos mixer) pos))))
     ;; Chain the stinger into the title; retire finished sources.
     (let ((main (mixer-main mixer)))
-      (when (member main '(:victory :defeat))
-        (let ((n (floor (length (the sample-buffer (cue-data main))) 2)))
-          (cond ((and (eq main :victory) (>= (mixer-main-pos mixer) (- n (* 2 +sample-rate+))))
-                 (setf (mixer-fade mixer) :victory (mixer-fade-pos mixer) (mixer-main-pos mixer)
+      (when (member main '(:victory :defeat :credits))
+        (let ((n (floor (length (the pcm16 (cue-data main))) 2)))
+          (cond ((and (member main '(:victory :credits)) (>= (mixer-main-pos mixer) (- n (* 2 +sample-rate+))))
+                 (setf (mixer-fade mixer) main (mixer-fade-pos mixer) (mixer-main-pos mixer)
                        (mixer-fade-gain mixer) 1.0 (mixer-fade-step mixer) (/ -1.0 (* 2 +sample-rate+))
                        (mixer-main mixer) :title (mixer-main-pos mixer) 0 (mixer-main-gain mixer) 0.0
                        (mixer-main-step mixer) (/ 1.0 (* 3 +sample-rate+))))
@@ -1201,13 +1421,13 @@ audio thread mixes."
            (old (if (>= old-index 0) (svref *ambience* old-index) new))
            (pos (mixer-amb-pos mixer)) (opos (mixer-amb-old-pos mixer))
            (n (floor (length new) 2)) (on (floor (length old) 2)))
-      (declare (type single-float target g0 g1 m0 m1) (type sample-buffer new old)
+      (declare (type single-float target g0 g1 m0 m1) (type pcm16 new old)
                (type fixnum old-index pos opos n on))
       (dotimes (f frames)
         (let* ((u (/ (float f 1.0) (float frames 1.0)))
                (g (+ g0 (* u (- g1 g0))))
                (m (+ m0 (* u (- m1 m0))))
-               (a (* g m)) (b (if (>= old-index 0) (* g (- 1.0 m)) 0.0)))
+               (a (* g m +pcm-scale+)) (b (if (>= old-index 0) (* g (- 1.0 m) +pcm-scale+) 0.0)))
           (setf (aref out (* 2 f)) (+ (* a (aref new (* 2 pos))) (* b (aref old (* 2 opos))))
                 (aref out (1+ (* 2 f))) (+ (* a (aref new (1+ (* 2 pos)))) (* b (aref old (1+ (* 2 opos))))))
           (incf pos) (when (>= pos n) (setf pos 0))
@@ -1227,7 +1447,7 @@ audio thread mixes."
                       (last (1- (voice-frames v))) (pos (voice-pos v)) (rate (voice-rate v))
                       (gl0 (voice-left v)) (gr0 (voice-right v)) (gl1 gl0) (gr1 gr0)
                       (lp (voice-lowpass v)) (sl (voice-state-l v)) (sr (voice-state-r v)))
-                 (declare (type sample-buffer data) (type fixnum last pos rate)
+                 (declare (type pcm16 data) (type fixnum last pos rate)
                           (type single-float gl0 gr0 gl1 gr1 lp sl sr))
                  (if (voice-positional v)
                      (multiple-value-bind (l r d) (%positional-gains lx lz cos-yaw sin-yaw (voice-x v) (voice-z v))
@@ -1250,6 +1470,7 @@ audio thread mixes."
                              (setf xl (+ (aref data j) (* fr (- (aref data (+ j 2)) (aref data j))))
                                    xr (+ (aref data (1+ j)) (* fr (- (aref data (+ j 3)) (aref data (1+ j)))))))
                            (setf xl (+ (aref data i) (* fr (- (aref data (1+ i)) (aref data i)))) xr xl))
+                       (setf xl (* xl +pcm-scale+) xr (* xr +pcm-scale+))
                        (incf sl (* lp (- xl sl))) (incf sr (* lp (- xr sr)))
                        (incf (aref out (* 2 f)) (* gl sl))
                        (incf (aref out (1+ (* 2 f))) (* gr sr))
@@ -1260,6 +1481,46 @@ audio thread mixes."
                    (setf warning (max warning (floor (- (ash last 16) pos) rate))))))
     (setf (mixer-warning mixer) warning)))
 
+(defun render-rig (mixer game lx lz cos-yaw sin-yaw frames)
+  "While a rig lives, add its hum and the whine of its sweeping beam (or beams),
+placed at the rig and loudest as a beam points at the listener."
+  (declare (optimize (speed 3) (safety 0)) (type single-float lx lz cos-yaw sin-yaw) (type fixnum frames))
+  (let* ((rig (find-if (lambda (m) (and (eq (machine-kind m) :rig) (plusp (machine-health m))))
+                       (game-machines game)))
+         (h0 (mixer-rig-hum mixer)) (b0 (mixer-rig-beam mixer))
+         (l0 (mixer-rig-left mixer)) (r0 (mixer-rig-right mixer))
+         (h1 0.0) (b1 0.0) (l1 l0) (r1 r0))
+    (declare (type single-float h0 b0 l0 r0 h1 b1 l1 r1))
+    (when rig
+      (let ((rx (float (machine-x rig) 1.0)) (rz (float (machine-z rig) 1.0)))
+        (multiple-value-bind (l r) (%positional-gains lx lz cos-yaw sin-yaw rx rz)
+          (setf l1 l r1 r h1 1.0))
+        (let* ((bearing (float (atan (- lx rx) (- rz lz)) 1.0))
+               (angles (if (fboundp 'rig-beam-angles)
+                           (funcall 'rig-beam-angles rig)
+                           (list (funcall 'machine-angle rig))))
+               (near (loop for a in angles
+                           maximize (let ((d (- (mod (+ (- (float a 1.0) bearing) 3.1415927) 6.2831855) 3.1415927)))
+                                      (declare (type single-float d))
+                                      (exp (- (* (/ d 0.45) (/ d 0.45))))))))
+          (setf b1 (+ 0.06 (* 0.94 (float near 1.0)))))))
+    (when (or (> h0 1.0e-4) (> h1 0.0))
+      (let ((out (mixer-fx mixer)) (hum *rig-hum*) (beam *rig-beam*) (pos (mixer-rig-pos mixer))
+            (step (/ 1.0 (float frames 1.0))))
+        (declare (type sample-buffer out hum beam) (type fixnum pos) (type single-float step))
+        (dotimes (f frames)
+          (let* ((u (* f step))
+                 (h (+ h0 (* u (- h1 h0)))) (b (+ b0 (* u (- b1 b0))))
+                 (gl (+ l0 (* u (- l1 l0)))) (gr (+ r0 (* u (- r1 r0))))
+                 (x (+ (* 0.35 h (aref hum (mod pos (length hum))))
+                       (* 0.65 h b (aref beam (mod pos (length beam)))))))
+            (declare (type single-float u h b gl gr x))
+            (incf (aref out (* 2 f)) (* gl x))
+            (incf (aref out (1+ (* 2 f))) (* gr x))
+            (incf pos)))
+        (setf (mixer-rig-pos mixer) (mod pos 96000))))
+    (setf (mixer-rig-hum mixer) h1 (mixer-rig-beam mixer) b1 (mixer-rig-left mixer) l1 (mixer-rig-right mixer) r1)))
+
 (defun mix-chunk (mixer game buffer offset frames)
   (declare (optimize (speed 3) (safety 0)) (type sample-buffer buffer) (type fixnum offset frames))
   (let* ((status (game-status game))
@@ -1267,15 +1528,27 @@ audio thread mixes."
          (cue (cond ((and (eq requested :mission) (eq status :won)) :victory)
                     ((and (eq requested :mission) (eq status :lost)) :defeat)
                     (t requested)))
+         (mission (let ((m (if (fboundp 'game-mission) (funcall 'game-mission game) 0)))
+                    (if (typep m '(integer 0 3)) m 0)))
+         ;; Completing the last mission plays the campaign's ending piece.
+         (cue (if (and (eq cue :victory) (= mission 3) (> (length *credits-cue*) (* 2 +bar-length+))) :credits cue))
          (paused (eq cue :paused))
          (theme (let ((s (ignore-errors (sector-theme (current-sector game)))))
-                  (if (typep s '(integer 0 3)) s 0)))
+                  (if (typep s '(integer 0 7)) s 0)))
          (intensity (let ((i (game-intensity game))) (if (typep i 'fixnum) i 0)))
          (yaw (float (game-yaw game) 1.0)))
     (declare (type fixnum theme intensity) (type single-float yaw))
-    (setf (mixer-theme mixer) theme)
+    (setf (mixer-theme mixer) theme (mixer-game mixer) game)
+    ;; Each mission has its own score; the Control Core's boss sector forces its boss layer.
+    (let ((set (svref *music-sets* mission)))
+      (unless (eq set (mixer-set mixer))
+        (setf (mixer-set mixer) set (mixer-stems mixer) (music-set-stems set)
+              (mixer-cursor mixer) 0 (mixer-boss-on mixer) nil))
+      (setf (mixer-boss mixer)
+            (and (music-set-boss-sector set) (eq (game-status game) :playing)
+                 (eql (game-sector-index game) (music-set-boss-sector set)))))
     (unless (or paused (eq cue (mixer-active mixer))
-                (not (member cue '(:mission :title :victory :defeat))))
+                (not (member cue '(:mission :title :victory :defeat :credits))))
       (transition mixer cue))
     (when (and paused (not (member (mixer-active mixer) '(:mission :title))))
       (setf paused nil))
@@ -1283,6 +1556,7 @@ audio thread mixes."
     (render-ambience mixer theme frames)
     ;; Thunder arrives as :thunder events, synchronized with lightning on screen.
     (render-voices mixer (float (game-x game) 1.0) (float (game-z game) 1.0) (cos yaw) (sin yaw) frames)
+    (render-rig mixer game (float (game-x game) 1.0) (float (game-z game) 1.0) (cos yaw) (sin yaw) frames)
     ;; Flood depth (for wading) and the drowning state, when the game has them.
     (let ((flood (if (fboundp 'game-flood) (funcall 'game-flood game) 0.0))
           (drowning (if (fboundp 'game-drowning) (funcall 'game-drowning game) 0.0)))
