@@ -282,6 +282,13 @@ it is to the runner's head."
   (when (and (plusp (game-checkpoint-message-time game)) (> (game-sector-time game) 4.0))
     (centered-text (floor *hud-height* 5) scale "CHECKPOINT SAVED" +teal+
                    (min 1.0 (game-checkpoint-message-time game))))
+  (when (wave-incoming-p game)
+    (let* ((blink (+ 0.55 (* 0.45 (sin (* 12 (game-time game))))))
+           (dir-x (* -100.0 (game-wave-dir game))))
+      (centered-text (+ (floor *hud-height* 5) (* 40 scale)) (* 2 scale) "WAVE INCOMING  -  TAKE COVER"
+                     +water-blue+ blink)
+      ;; Point toward the side the wave breaks from.
+      (draw-direction-marker game (+ (game-x game) dir-x) (game-z game) +water-blue+ blink 95)))
   (when (plusp (game-pickup-time game))
     (centered-text (+ (floor *hud-height* 2) (* 30 scale)) scale (game-pickup-text game) +teal+
                    (min 1.0 (* 2 (game-pickup-time game)))))

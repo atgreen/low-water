@@ -492,6 +492,34 @@
     (assert (zerop (machine-health drone))))
   (format t "Drone hover, fire, flight and shoot-down checks passed.~%"))
 
+(defun check-waves ()
+  (let* ((sector (sector-from-map "TEST" "TEST" "TEST" "TEST"
+                                  '("###########"
+                                    "%    X    %"
+                                    "%         %"
+                                    "%   B     %"
+                                    "%      33 %"
+                                    "#####G#####"
+                                    "% P  S    %"
+                                    "###########")
+                                  '((2 6)) '((5 1)) :theme 6))
+         (*missions* (vector (make-mission :name "TEST" :sectors (vector sector)))))
+    (flet ((wave-damage (x z &key (feet 0.0))
+             (let ((game (make-game :machines nil :gate-open t :x x :z z :feet feet
+                                    :wave-time 0.01 :wave-dir 1.0)))
+               (setf (game-wave-dir game) 1.0)
+               (dotimes (i 300) (step-game game (/ 1.0 60) 0 0 0 0 nil nil))
+               (- 100 (game-health game)))))
+      ;; Caught in the open, a wave hurts.
+      (assert (>= (wave-damage 20.0 -6.0) 18))
+      ;; In the lee of a breakwater (down-wave of it) the runner is spared.
+      (assert (zerop (wave-damage 13.6 -9.0)))
+      ;; ...but on the side facing the wave it is no shelter at all.
+      (assert (plusp (wave-damage 10.4 -9.0)))
+      ;; Up on a walkway the wave runs underneath.
+      (assert (zerop (wave-damage 22.0 -12.0 :feet 1.2)))))
+  (format t "Wave strike, shelter and walkway checks passed.~%"))
+
 (check-prototype)
 (check-finale)
 (check-surge-breakers)
@@ -503,3 +531,4 @@
 (check-wardens)
 (check-eels)
 (check-drones)
+(check-waves)

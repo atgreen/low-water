@@ -555,7 +555,10 @@
   (flood 0.0) (pumping 0.0) (surge-time 24.0) (surge-rise 0.0) (pump-cooldown 0.0)
   (flood-warned nil) (drowning 0.0) (loss-cause nil)
   ;; Lock chamber water level in metres, and whether the valve is filling it.
-  (lock-level 0.0) lock-filling)
+  (lock-level 0.0) lock-filling
+  ;; Storm-deck waves: seconds until the next, where its front is (NIL between
+  ;; waves), which way it runs along x, and whether it has already struck.
+  (wave-time 16.0) (wave-front nil) (wave-dir 1.0) (wave-struck nil))
 
 (defun eye-height (game)
   (+ (game-feet game) (game-stance game)))
@@ -675,6 +678,7 @@
                 (game-flood game) 0.0 (game-pumping game) 0.0 (game-surge-rise game) 0.0
                 (game-surge-time game) 20.0 (game-flood-warned game) nil (game-drowning game) 0.0
                 (game-pump-cooldown game) 0.0 (game-lock-level game) 0.0 (game-lock-filling game) nil
+                (game-wave-time game) 16.0 (game-wave-front game) nil
                 (game-health game) (max 66 (game-health game)))
           (when (and (eql (game-sector-index game) (mission-scatter-sector (current-mission game)))
                      (not (game-has-scatter game)))
@@ -1602,6 +1606,62 @@ sight for half a second, then fire a quick bolt, and keep moving."
         (game-flood-warned game) nil)
   (emit game :drain))
 
+(defconstant +wave-warning+ 3.0 "Seconds of warning before a wave breaks over the deck.")
+(defconstant +wave-speed+ 9.0)
+
+(defun wave-incoming-p (game)
+  (and (open-sky-p (current-sector game)) (null (game-wave-front game))
+       (< (game-wave-time game) +wave-warning+)))
+
+(defun sheltered-p (game x z direction)
+  "Is X Z in the lee of something solid against a wave running along DIRECTION
+in x, or up on a walkway above its reach?"
+  (or (> (game-feet game) 0.9)
+      (some (lambda (wall)
+              (and (>= (box-top wall) 1.0)
+                   (< (abs (- z (world-box-z wall))) (+ 0.2 (/ (world-box-depth wall) 2)))
+                   ;; The wall stands up-wave of the runner, within a couple of metres.
+                   (let ((gap (* direction (- x (world-box-x wall)))))
+                     (< 0.0 (- gap (/ (world-box-width wall) 2)) 2.2))))
+            (obstacles game))))
+
+(defun update-waves (game dt)
+  "Out on the crest, waves break across the deck: a warning horn, then a wall of
+water sweeping along x that throws down anyone caught in the open."
+  (let* ((floor (sector-floor (current-sector game)))
+         (x0 (- (world-box-x floor) (/ (world-box-width floor) 2)))
+         (x1 (+ (world-box-x floor) (/ (world-box-width floor) 2))))
+    (cond
+      ((game-wave-front game)
+       (let* ((dir (game-wave-dir game))
+              (old (game-wave-front game))
+              (new (+ old (* dir +wave-speed+ dt))))
+         (setf (game-wave-front game) new)
+         (when (and (not (game-wave-struck game))
+                    (<= (min old new) (game-x game) (max old new)))
+           (setf (game-wave-struck game) t)
+           (unless (sheltered-p game (game-x game) (game-z game) dir)
+             (damage-player game 18 (- (game-x game) dir) (game-z game))
+             (multiple-value-bind (x z)
+                 (move-actor game (game-x game) (game-z game) (* dir 2.4) 0.0 0.25 (game-feet game))
+               (setf (game-x game) x (game-z game) z))
+             (setf (game-shake game) (max (game-shake game) 0.45))
+             (emit game :wave-hit)
+             (effect game :wave-hit (game-x game) (game-z game))))
+         (when (or (> new (+ x1 2.0)) (< new (- x0 2.0)))
+           (setf (game-wave-front game) nil
+                 (game-wave-time game) (+ 22.0 (random 8.0 (game-random game)))))))
+      (t
+       (let ((before (game-wave-time game)))
+         (decf (game-wave-time game) dt)
+         (when (and (>= before +wave-warning+) (< (game-wave-time game) +wave-warning+))
+           (setf (game-wave-dir game) (if (< (random 1.0 (game-random game)) 0.5) 1.0 -1.0))
+           (emit game :wave-warning))
+         (when (<= (game-wave-time game) 0)
+           (setf (game-wave-front game) (if (plusp (game-wave-dir game)) (- x0 1.0) (+ x1 1.0))
+                 (game-wave-struck game) nil)
+           (emit game :wave)))))))
+
 (defun update-lock (game dt)
   "Fill or drain the lock chamber, and drown machines caught in it."
   (when (sector-locks (current-sector game))
@@ -1783,7 +1843,8 @@ sight for half a second, then fire a quick bolt, and keep moving."
       (collect-pickups game)
       (when (eq (game-status game) :playing)
         (update-flood game dt)
-        (update-lock game dt))
+        (update-lock game dt)
+        (when (open-sky-p (current-sector game)) (update-waves game dt)))
       (when (eq (game-status game) :playing) (update-finale game dt))
       (update-world game dt)
       (when (and (eq panel :evacuation) (eq (game-status game) :playing))

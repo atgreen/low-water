@@ -273,6 +273,9 @@
   (dolist (effect (game-effects game))
     (destructuring-bind (kind &rest args) effect
       (case kind
+        (:wave-hit (destructuring-bind (x z) args
+                     (spray fx :droplet 40 x 1.2 z :speed 3.0 :up 3.0 :span 0.9 :size 0.04
+                                                   :material +rain-glow+)))
         (:bolt (destructuring-bind (x y z tx ty tz) args
                  (push (list x y z tx ty tz 0.12) (fx-bolts fx))
                  (add-flash fx x y z 3.0 3.0 0.4 0.2 0.08)))
@@ -441,6 +444,15 @@
                (lamp (nth (floor (fx-random fx (float (length lamps)))) lamps)))
           (spawn fx :drip (+ (first lamp) (- (fx-random fx 3.0) 1.5)) (- (dressing-ceiling dressing) 0.2)
                  (+ (second lamp) (- (fx-random fx 3.0) 1.5)) 0.0 -1.0 0.0 1.2 0.015 +rain-glow+)))
+      ;; Spray flung off a breaking wave's crest.
+      (let ((front (game-wave-front game)))
+        (when front
+          (let* ((floor (sector-floor (current-sector game)))
+                 (depth (world-box-depth floor)) (z0 (world-box-z floor)))
+            (dotimes (i (floor (* dt 220)))
+              (spawn fx :droplet front 1.8 (+ z0 (- (fx-random fx depth) (/ depth 2)))
+                     (* (game-wave-dir game) (+ 2.0 (fx-random fx 3.0))) (+ 1.5 (fx-random fx 2.5)) 0.0
+                     0.6 0.04 +rain-glow+)))))
       ;; Venting wardens blow steam off their cores.
       (dolist (machine (game-machines game))
         (when (and (eq (machine-kind machine) :warden) (eq (machine-mode machine) :vent)
@@ -969,7 +981,9 @@ back breaks the surface."
          (dressing (sector-dressing sector))
          (dynamic (list nil)))
     (draw-block-floor sector)
-    (when (open-sky-p sector) (draw-storm-sky game fx time sector))
+    (when (open-sky-p sector)
+      (draw-storm-sky game fx time sector)
+      (draw-wave game time))
     (dolist (wall (sector-walls sector))
       (when (> (world-box-height wall) 2.0)
         (box (world-box-x wall) (world-box-y wall) (world-box-z wall)
@@ -1054,6 +1068,28 @@ parapets, distant barrier pylons, and lightning striking out at sea."
                         0.25 (sqrt (+ (* dx dx) (* dy dy) (* dz dz))) 0.25 +lightning+
                         (atan dx (- dz)) (* 12.0 flash)))
                  (setf x nx y ny z nz))))))
+
+(defun draw-wave (game time)
+  "A wave breaking across the deck: a wall of green water with a white crest,
+and a sheet of wash spreading out behind it."
+  (let ((front (game-wave-front game)))
+    (when front
+      (let* ((sector (current-sector game))
+             (floor (sector-floor sector))
+             (z (world-box-z floor)) (depth (world-box-depth floor))
+             (dir (game-wave-dir game))
+             (body (- front (* dir 1.1))))
+        (declare (ignore body))
+        ;; A stepped profile: tall leading wall, then the slope falling away behind.
+        (loop for (back height) in '((0.6 2.0) (1.8 1.5) (3.2 1.0) (4.8 0.5))
+              do (box (- front (* dir back)) (* 0.5 height) z 1.4 height depth +flood-water+ 0.0 -1.0))
+        ;; White water on the face and a churning crest.
+        (box (+ front (* dir 0.05)) 1.45 z 0.1 1.0 depth +rain-glow+ 0.0
+             (+ 0.08 (* 0.04 (sin (* 17 time)))))
+        (box (- front (* dir 0.3)) 2.02 z 0.9 0.22 depth +rain-glow+ 0.0
+             (+ 0.45 (* 0.15 (sin (* 23 time)))))
+        ;; The wash trailing behind, thinning out.
+        (box (- front (* dir 7.5)) 0.12 z 5.0 0.24 depth +flood-water+ 0.0 -0.45)))))
 
 (defun draw-block-floor (sector)
   (let ((floor (sector-floor sector)))
