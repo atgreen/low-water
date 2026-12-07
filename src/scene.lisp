@@ -249,6 +249,15 @@
   (dolist (effect (game-effects game))
     (destructuring-bind (kind &rest args) effect
       (case kind
+        (:shield (destructuring-bind (x y z dx dz) args
+                   (spray fx :spark 9 x y z :speed 3.5 :up 1.8 :dx (* -0.8 dx) :dz (* -0.8 dz)
+                                            :span 0.25 :size 0.02)
+                   (add-flash fx x y z 2.5 0.8 1.2 1.8 0.07)))
+        (:slam (destructuring-bind (x z) args
+                 (spray fx :debris 10 x 0.2 z :speed 3.5 :up 2.0 :span 0.9 :size 0.08 :material +ceiling+)
+                 (spray fx :droplet 20 x 0.15 z :speed 3.0 :up 2.4 :span 0.6 :size 0.03
+                                               :material +rain-glow+)
+                 (add-flash fx x 0.6 z 5.0 2.4 1.2 0.4 0.15)))
         (:crit (destructuring-bind (x y z dx dz) args
                  (spray fx :spark 14 x y z :speed 4.0 :up 2.6 :dx (- dx) :dz (- dz) :span 0.35 :size 0.025)
                  (add-flash fx x y z 3.5 2.4 1.5 .4 0.1)))
@@ -282,6 +291,7 @@
                                                  :material (case machine-kind
                                                              (:sentinel +enamel+)
                                                              (:skitter +yellow-paint+)
+                                                             (:warden +warden-armour+)
                                                              (t +red-paint+)))
                       (add-flash fx x y z 8.0 3.2 1.7 0.6 0.4))))
         (:muzzle (let* ((yaw (game-yaw game)) (pitch (game-pitch game))
@@ -390,6 +400,14 @@
                (lamp (nth (floor (fx-random fx (float (length lamps)))) lamps)))
           (spawn fx :drip (+ (first lamp) (- (fx-random fx 3.0) 1.5)) (- (dressing-ceiling dressing) 0.2)
                  (+ (second lamp) (- (fx-random fx 3.0) 1.5)) 0.0 -1.0 0.0 1.2 0.015 +rain-glow+)))
+      ;; Venting wardens blow steam off their cores.
+      (dolist (machine (game-machines game))
+        (when (and (eq (machine-kind machine) :warden) (eq (machine-mode machine) :vent)
+                   (plusp (machine-health machine)) (< (fx-random fx 1.0) (* dt 30)))
+          (multiple-value-bind (ox oz) (rotate-offset (machine-yaw machine) 0.0 0.6)
+            (spawn fx :droplet (+ (machine-x machine) ox) 1.2 (+ (machine-z machine) oz)
+                   (- (fx-random fx 0.6) 0.3) (+ 1.5 (fx-random fx 1.0)) (- (fx-random fx 0.6) 0.3)
+                   0.6 0.05 +rain-glow+))))
       ;; Wrecks keep sparking.
       (dolist (machine (game-machines game))
         (when (and (not (plusp (machine-health machine))) (< (machine-dead-time machine) 30)
@@ -654,6 +672,46 @@ OPEN runs from 0 (sealed) to 1 (leaf slid fully aside)."
                (part (* side 0.4) (* 0.5 (+ 0.02 lift body-y -0.05)) along 0.04
                      (max 0.05 (- body-y 0.05)) 0.04 +gunmetal+)))))
 
+(defun draw-warden (machine time)
+  (let* ((x (machine-x machine)) (z (machine-z machine)) (yaw (machine-yaw machine))
+         (alive (plusp (machine-health machine)))
+         (dead (machine-dead-time machine))
+         (glow (* 9.0 (machine-hit-time machine)))
+         (mode (and alive (machine-mode machine)))
+         (sink (if alive 0.0 (min 0.5 (* 1.2 dead))))
+         (rear (if (eq mode :windup) (* 0.25 (min 1.0 (- 1.0 (/ (max 0.0 (machine-mode-time machine)) 0.75))))
+                   0.0))
+         (lower (if (eq mode :vent) 0.55 0.0))
+         (body-y (- 0.95 sink))
+         (armour (if alive +warden-armour+ +wreck+)))
+    (flet ((part (dx y dz w h d material &optional (g glow) (extra 0.0))
+             (multiple-value-bind (ox oz) (rotate-offset yaw dx dz)
+               (box (+ x ox) y (+ z oz) w h d material (+ yaw extra) g))))
+      ;; Twin tracks.
+      (dolist (side '(-1 1))
+        (part (* side 0.48) (- 0.2 (* 0.5 sink)) 0.0 0.26 0.4 1.2 +rubber+)
+        (part (* side 0.48) (- 0.32 (* 0.5 sink)) 0.0 0.3 0.12 1.05 +gunmetal+))
+      ;; Squat armoured hull with a hazard band and a sensor slit.
+      (part 0 body-y 0.05 0.86 0.9 0.9 armour)
+      (part 0 (+ body-y 0.5) 0.1 0.66 0.14 0.7 +black-steel+)
+      (part 0 (+ body-y 0.2) -0.46 0.7 0.08 0.02 (if alive +hazard+ +wreck+))
+      (part 0 (+ body-y 0.38) -0.46 0.4 0.06 0.02 (if alive +red-light+ +black-steel+)
+            (if alive (if (eq mode :windup) (+ 8.0 (* 4.0 (sin (* time 40)))) 2.5) 0.0))
+      ;; The core on its back, glowing hotter when it vents.
+      (part 0 (+ body-y 0.1) 0.52 0.42 0.42 0.14 +black-steel+)
+      (part 0 (+ body-y 0.1) 0.6 0.3 0.3 0.04 (if alive +orange-light+ +black-steel+)
+            (if alive (+ (if (eq mode :vent) 7.0 2.4) (* 0.6 (sin (* time 6))) glow) 0.0))
+      ;; Curved shield: five panels on an arc in front, raised in the rear-up, lowered to vent.
+      (when alive
+        (loop for i from -2 to 2
+              for angle = (* i 0.32)
+              for ox = (* 0.95 (sin angle)) for oz = (- (* 0.95 (cos angle)))
+              do (part ox (+ 1.0 rear (- lower)) (+ oz 0.25) 0.4 1.5 0.08 +steel+ glow (- angle))
+                 (part ox (+ 1.72 rear (- lower)) (+ oz 0.27) 0.4 0.06 0.1 +hazard+ 0.0 (- angle))))
+      ;; Shield arm struts.
+      (part -0.38 (+ body-y 0.15 rear (- (* 0.5 lower))) -0.4 0.08 0.08 0.5 +gunmetal+)
+      (part 0.38 (+ body-y 0.15 rear (- (* 0.5 lower))) -0.4 0.08 0.08 0.5 +gunmetal+))))
+
 (defun draw-pickups (game time dynamic)
   (dolist (pickup (game-pickups game))
     (destructuring-bind (kind x z) pickup
@@ -777,7 +835,8 @@ OPEN runs from 0 (sealed) to 1 (leaf slid fully aside)."
         (ecase (machine-kind machine)
           (:sentinel (draw-sentinel machine time game))
           (:crawler (draw-crawler machine time))
-          (:skitter (draw-skitter machine time))))
+          (:skitter (draw-skitter machine time))
+          (:warden (draw-warden machine time))))
       (when (and (machine-active-p game machine) (not (eq (machine-kind machine) :skitter)))
         (let ((charging (or (machine-charging machine) (eq (machine-mode machine) :windup))))
           (push (list (machine-x machine) (if (eq (machine-kind machine) :sentinel) 1.6 0.9)

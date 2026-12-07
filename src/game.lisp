@@ -16,7 +16,7 @@
   (waypoint nil) (repath 0.0) (drown 0.0))
 
 (defun machine-height (machine)
-  (ecase (machine-kind machine) (:crawler 1.25) (:sentinel 2.0) (:skitter 0.56)))
+  (ecase (machine-kind machine) (:crawler 1.25) (:sentinel 2.0) (:skitter 0.56) (:warden 1.9)))
 
 (defun intake-machines ()
   (list (make-machine)
@@ -38,6 +38,8 @@
   "Platforms and stairs; any wall lower than +STEP-HEIGHT+ above the feet can be stepped onto.")
 
 (defconstant +step-height+ 0.45)
+(defconstant +lock-full+ 1.22 "Lock chamber water level when flooded: just over a 1.2 m walkway.")
+(defconstant +float-depth+ 0.45 "How deep a swimmer floats below the lock surface.")
 
 (defun theme-wall-material (theme)
   (aref #(8 9 10 11 8 32 38 39) theme))
@@ -124,6 +126,9 @@
                        (#\q (push (make-machine :kind :skitter :x x :z z :health 1
                                                  :phase (* 1.3 (+ row column)))
                                    reserves))
+                       (#\W (push (make-machine :kind :warden :x x :z z :health 8
+                                                 :yaw (float pi 1.0) :phase (* 0.7 (+ row column)))
+                                   machines))
                        (#\c (push (make-machine :x x :z z :health 4 :phase (* 0.9 (+ row column))) machines))
                        (#\a (push (make-machine :x x :z z :health 4 :delay 3.0 :phase (* 0.9 (+ row column)))
                                    machines))
@@ -275,7 +280,7 @@
       "#X            #"
       "#   ######### #"
       "#   #LLLLLLL# #"
-      "#   #LcLdLcL# #"
+      "#   #LcLWLcL# #"
       "#   #LLLLLLL# #"
       "#   ####D#### #"
       "#     V  s    #"
@@ -293,7 +298,7 @@
       "#  s    s   #"
       "#    B      #"
       "#  d  +  d  #"
-      "#  c  +  c  #"
+      "#  W  +  c  #"
       "######G######"
       "#     3333Q3#"
       "#  B  3     #"
@@ -322,7 +327,7 @@
       "#  r qXq r  #"
       "# s   +   s #"
       "# B 3 + 3 B #"
-      "# c ~ + ~ c #"
+      "# W ~ + ~ c #"
       "######G######"
       "#  P  +     #"
       "#  +  B  B  #"
@@ -651,6 +656,7 @@ platform no higher than a step above FEET, or the surface of a flooded lock."
   (let ((height (machine-height machine)))
     (multiple-value-bind (width depth)
         (ecase (machine-kind machine) (:crawler (values 0.85 0.85)) (:sentinel (values 0.72 0.64))
+                                      (:warden (values 1.1 1.1))
                                       (:skitter (values 0.6 0.6)))
       (make-world-box :x (machine-x machine) :y (* 0.5 height) :z (machine-z machine)
                       :width width :height height :depth depth :material 4))))
@@ -661,12 +667,27 @@ platform no higher than a step above FEET, or the surface of a flooded lock."
        (or (zerop (machine-delay machine))
            (and (game-gate-open game) (>= (game-gate-time game) (machine-delay machine))))))
 
+(defun warden-front-p (machine x z)
+  "Does the point X Z lie on the shielded face of a warden?"
+  (let ((yaw (machine-yaw machine)))
+    (> (+ (* (- x (machine-x machine)) (sin yaw))
+          (* (- z (machine-z machine)) (- (cos yaw))))
+       0.25)))
+
+(defun shield-blocks-p (machine x z)
+  "A warden's shield turns rounds striking its face unless it is venting."
+  (and (eq (machine-kind machine) :warden)
+       (not (eq (machine-mode machine) :vent))
+       (warden-front-p machine x z)))
+
 (defun weak-point-p (machine x y z)
   "Does a round striking MACHINE at X Y Z land on its weak point? The crawler's
 sensor bar faces its prey; the sentinel's whole optic head is exposed."
   (ecase (machine-kind machine)
     (:sentinel (> y 1.3))
     (:skitter nil)
+    ;; The warden's core sits in its back; it is open from the front only while venting.
+    (:warden (or (eq (machine-mode machine) :vent) (not (warden-front-p machine x z))))
     (:crawler
      (let* ((yaw (machine-yaw machine))
             (sx (+ (machine-x machine) (* 0.55 (sin yaw))))
@@ -697,7 +718,8 @@ sensor bar faces its prey; the sentinel's whole optic head is exposed."
          (kind (ecase (machine-kind machine)
                  (:sentinel (if (< roll 0.5) :repair :ammo))
                  (:crawler (if (< roll 0.3) :repair :ammo))
-                 (:skitter (cond ((< roll 0.25) :repair) ((< roll 0.6) :ammo))))))
+                 (:skitter (cond ((< roll 0.25) :repair) ((< roll 0.6) :ammo)))
+                 (:warden (if (< roll 0.5) :repair :ammo)))))
     (when kind
       (push (list kind (machine-x machine) (machine-z machine)) (game-pickups game)))))
 
@@ -745,6 +767,11 @@ round found its weak point."
             (effect game :bubbles
                     (+ x (* dx entry)) (+ y (* dy entry)) (+ z (* dz entry))
                     (+ x (* dx exit)) (+ y (* dy exit)) (+ z (* dz exit))))))
+      (when (and target (shield-blocks-p target hx hz))
+        ;; Turned by the shield: sparks and a clang, no damage.
+        (effect game :shield hx hy hz dx dz)
+        (emit game :shield hx hz)
+        (setf target nil crit nil wall-hit nil))
       (cond (target
              (effect game (if crit :crit :hit) hx hy hz dx dz))
             (wall-hit
@@ -765,7 +792,12 @@ round found its weak point."
       (emit game :crit (machine-x machine) (machine-z machine)))
     (cond ((zerop (machine-health machine))
            (destroy-machine game machine))
-          ((and crit (member (machine-mode machine) '(:windup :pounce)))
+          ((and crit (eq (machine-kind machine) :warden) (eq (machine-mode machine) :windup))
+           ;; A round into the core as it rears up staggers it into a vent.
+           (setf (machine-mode machine) :vent (machine-mode-time machine) 1.4
+                 (machine-attack-time machine) 2.6)
+           (effect game :stagger (machine-x machine) (machine-z machine)))
+          ((and crit (eq (machine-kind machine) :crawler) (member (machine-mode machine) '(:windup :pounce)))
            ;; A round through the sensor breaks a crawler's pounce.
            (setf (machine-mode machine) :recover (machine-mode-time machine) 0.9
                  (machine-attack-time machine) 1.6)
@@ -1068,6 +1100,44 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
           (when (< (game-feet game) 0.7)
             (damage-player game 20 (machine-x machine) (machine-z machine)))))))))
 
+(defun turn-toward (machine dx dz rate dt)
+  "Turn a slow machine toward DX DZ by at most RATE radians a second."
+  (let* ((want (atan dx (- dz)))
+         (delta (- (mod (+ (- want (machine-yaw machine)) pi) (* 2 pi)) pi))
+         (step (* rate dt)))
+    (incf (machine-yaw machine) (max (- step) (min step delta)))))
+
+(defun update-warden (game machine dt dx dz distance)
+  (when (< distance 4.4) (setf (game-intensity game) 2))
+  (when (< distance 12.0) (setf (machine-alert machine) t))
+  (when (machine-alert machine)
+    (decf (machine-mode-time machine) dt)
+    (ecase (machine-mode machine)
+      ((nil)
+       ;; Plods in behind its shield, turning slowly: flank it.
+       (turn-toward machine dx dz 0.8 dt)
+       (cond ((and (< distance 2.3) (<= (machine-attack-time machine) 0))
+              (setf (machine-mode machine) :windup (machine-mode-time machine) 0.75)
+              (emit-warning game machine :warning)
+              (effect game :windup (machine-x machine) (machine-z machine)))
+             ((> distance 1.4)
+              (multiple-value-bind (ux uz) (chase-vector game machine dx dz distance)
+                (walk-machine game machine (* ux dt 1.15) (* uz dt 1.15) 1.15 0.55 :crawler-step 0.5)))))
+      (:windup
+       (turn-toward machine dx dz 0.6 dt)
+       (when (<= (machine-mode-time machine) 0)
+         ;; The slam: everything close in front of it is struck.
+         (setf (machine-mode machine) :vent (machine-mode-time machine) 1.4
+               (machine-attack-time machine) 2.6
+               (game-shake game) (max (game-shake game) 0.3))
+         (emit game :slam (machine-x machine) (machine-z machine))
+         (effect game :slam (machine-x machine) (machine-z machine))
+         (when (and (< distance 2.6) (< (game-feet game) 0.7))
+           (damage-player game 28 (machine-x machine) (machine-z machine)))))
+      ((:vent :recover)
+       ;; Venting heat with the shield lowered: the core is open from any side.
+       (when (<= (machine-mode-time machine) 0) (setf (machine-mode machine) nil))))))
+
 (defun update-skitter (game machine dt dx dz distance)
   (when (< distance 4.4) (setf (game-intensity game) 2))
   (when (< distance 10.0) (setf (machine-alert machine) t))
@@ -1153,6 +1223,7 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
           (ecase (machine-kind machine)
             (:crawler (update-crawler game machine dt dx dz distance))
             (:skitter (update-skitter game machine dt dx dz distance))
+            (:warden (update-warden game machine dt dx dz distance))
             (:sentinel (update-sentinel game machine dx dz distance))))))))
 
 (defun hatch-locked-p (game)
@@ -1236,8 +1307,6 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
      (aref (mission-flood-rates (current-mission game))
            (min (game-sector-index game) (1- (length (mission-flood-rates (current-mission game))))))))
 
-(defconstant +lock-full+ 1.22 "Lock chamber water level when flooded: just over a 1.2 m walkway.")
-(defconstant +float-depth+ 0.45 "How deep a swimmer floats below the lock surface.")
 
 (defun in-lock-p (game x z)
   (some (lambda (lock) (overlaps-p x z 0.0 lock)) (sector-locks (current-sector game))))

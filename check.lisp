@@ -381,6 +381,40 @@
       (assert (zerop (game-lock-level game)))))
   (format t "Lock chamber, floating and drowning checks passed.~%"))
 
+(defun check-wardens ()
+  (flet ((setup (&key (yaw 0.0) (x 4.0) (z -7.0))
+           ;; A warden at X Z facing YAW (0 faces -z), the runner at 4, -3.5 looking -z.
+           (let* ((warden (make-machine :kind :warden :x x :z z :health 8 :yaw yaw))
+                  (game (make-game :x 4.0 :z -3.5 :gate-open t :gate-time 5.0 :machines (list warden))))
+             (setf (game-pitch game) (atan (- 1.1 (eye-height game)) (- (game-z game) z)))
+             (values game warden))))
+    ;; Facing the runner (yaw pi faces +z), the shield turns every round.
+    (multiple-value-bind (game warden) (setup :yaw (float pi 1.0))
+      (setf (machine-alert warden) nil (machine-x warden) 4.0)
+      (step-game game 0.016 0 0 0 0 t nil)
+      (assert (= 8 (machine-health warden)))
+      (assert (event-p game :shield)))
+    ;; From behind, rounds strike the core for double damage.
+    (multiple-value-bind (game warden) (setup :yaw 0.0)
+      (setf (machine-alert warden) nil)
+      (setf (game-x game) 4.0)
+      (step-game game 0.016 0 0 0 0 t nil)
+      (assert (= 6 (machine-health warden))))
+    ;; Close in, it rears up and slams; backing away avoids it, standing still does not.
+    (flet ((slam-damage (back)
+             (multiple-value-bind (game warden) (setup :yaw (float pi 1.0) :z -5.4)
+               (setf (machine-alert warden) t)
+               (dotimes (i 60)
+                 (step-game game (/ 1.0 60) (if (and back (eq (machine-mode warden) :windup)) -1 0)
+                            0 0 0 nil nil))
+               (values (- 100 (game-health game)) warden))))
+      (multiple-value-bind (damage warden) (slam-damage nil)
+        (assert (>= damage 28))
+        ;; Venting after the slam, its shield is down: a frontal round hits the core.
+        (assert (eq :vent (machine-mode warden))))
+      (assert (zerop (slam-damage t)))))
+  (format t "Warden shield, flank, slam and vent checks passed.~%"))
+
 (check-prototype)
 (check-finale)
 (check-surge-breakers)
@@ -389,3 +423,4 @@
 (check-campaign)
 (check-platforms)
 (check-locks)
+(check-wardens)

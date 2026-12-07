@@ -89,11 +89,38 @@
                  target (or (= frame 60) (= frame 316))
                  :weapon (when (= frame 125) :carbine)))))
 
+(defvar *start-mission* 0
+  "Mission played by --smoke and --screenshots runs, set with --mission N (1-based).")
+
 (defstruct route-playback
   (sector-index 0) gate-open points)
 
 (defun smoke-aim-height (machine)
-  (ecase (machine-kind machine) (:crawler 0.86) (:sentinel 1.6) (:skitter 0.3)))
+  (ecase (machine-kind machine) (:crawler 0.86) (:sentinel 1.6) (:skitter 0.3) (:warden 1.1)))
+
+(defun smoke-shot-open-p (game target)
+  "Would a round reach TARGET, rather than glancing off a warden's shield?"
+  (not (shield-blocks-p target (game-x game) (game-z game))))
+
+(defun smoke-flank-move (game target)
+  "Forward and strafe inputs that carry the runner around behind a shielded
+warden while still facing it, or NIL when the shot is already open."
+  (unless (smoke-shot-open-p game target)
+    (let* ((yaw (machine-yaw target))
+           (bx (- (machine-x target) (* 3.0 (sin yaw))))
+           (bz (+ (machine-z target) (* 3.0 (cos yaw))))
+           (step (path-step game bx bz))
+           (dx (- (first step) (game-x game))) (dz (- (second step) (game-z game)))
+           (length (max 0.01 (sqrt (+ (* dx dx) (* dz dz)))))
+           (look-x (sin (game-yaw game))) (look-z (- (cos (game-yaw game)))))
+      (setf dx (/ dx length) dz (/ dz length))
+      (values (+ (* dx look-x) (* dz look-z))
+              (+ (* dx (- look-z)) (* dz look-x))))))
+
+(defun smoke-strafe (game target)
+  "Sidestep while fighting."
+  (declare (ignore target))
+  (if (plusp (sin (* 2.2 (game-time game)))) 1 -1))
 
 (defun smoke-aim (game target)
   "Yaw and pitch deltas that put the crosshair on TARGET's weak point."
@@ -122,8 +149,11 @@
                                       (/ dx distance) 0.0 (/ dz distance) wall distance))
                            (obstacles game))))))
      (game-machines game)))
-      #'< :key (lambda (machine) (+ (expt (- (machine-x machine) (game-x game)) 2)
-                                    (expt (- (machine-z machine) (game-z game)) 2)))))))
+      #'< :key (lambda (machine)
+                 ;; Prefer machines a round can actually hurt over a shielded warden's face.
+                 (+ (expt (- (machine-x machine) (game-x game)) 2)
+                    (expt (- (machine-z machine) (game-z game)) 2)
+                    (if (smoke-shot-open-p game machine) 0 400)))))))
 
 (defun path-step (game tx tz)
   "Next waypoint for the runner toward TX TZ (autopilot)."
@@ -171,15 +201,17 @@
                                (member panel '(:gate :evacuation))))))
           (multiple-value-bind (yaw-delta pitch-delta)
               (if target (smoke-aim game target) (values delta (- (game-pitch game))))
-          (step-game game dt (cond ((or target ready) 0)
+          (multiple-value-bind (flank-forward flank-strafe) (and target (smoke-flank-move game target))
+          (step-game game dt (cond (flank-forward flank-forward)
+                                   ((or target ready) 0)
                                    ((or pump straggler) 1)
                                    (t (min 1.0 (/ distance (* 3.6 dt)))))
                      ;; Sidestep while fighting, as a player dodging pounces would.
-                     (if target (if (plusp (sin (* 2.2 (game-time game)))) 1 -1) 0)
+                     (cond (flank-strafe flank-strafe) (target (smoke-strafe game target)) (t 0))
                      (/ yaw-delta 0.0025) (/ pitch-delta -0.0025)
-                     target
+                     (and target (smoke-shot-open-p game target))
                      (and ready (not target))
-                     :reload (zerop (loaded-rounds game))))
+                     :reload (zerop (loaded-rounds game)))))
           ;; A control on the route has been worked: move on.
           (when (and use-here ready (not target))
             (pop (route-playback-points playback))))))))
@@ -617,9 +649,6 @@
         (setf sb-ext:*after-gc-hooks* (remove hook sb-ext:*after-gc-hooks*))))))
 
 (defvar *native-library* nil)
-
-(defvar *start-mission* 0
-  "Mission played by --smoke and --screenshots runs, set with --mission N (1-based).")
 
 (defun packaged-main ()
   (let ((*native-library* #+win32 (merge-pathnames "low-water-native.dll" sb-ext:*runtime-pathname*)
