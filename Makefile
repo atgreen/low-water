@@ -40,6 +40,7 @@ else
 	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission 1
 	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission 2
 	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission 3
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission 4
 endif
 
 package: build/low-water-linux-x86_64.tar.gz
@@ -62,6 +63,7 @@ balance: deps
 	$(SBCL) --noinform --non-interactive --load tools/sim.lisp --end-toplevel-options --mission 1
 	$(SBCL) --noinform --non-interactive --load tools/sim.lisp --end-toplevel-options --mission 2
 	$(SBCL) --noinform --non-interactive --load tools/sim.lisp --end-toplevel-options --mission 3
+	$(SBCL) --noinform --non-interactive --load tools/sim.lisp --end-toplevel-options --mission 4
 	$(SBCL) --noinform --non-interactive --load tools/sim-human.lisp
 
 gallery: all | deps

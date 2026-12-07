@@ -465,6 +465,43 @@ it is to the runner's head."
                    (* alpha (+ 0.55 (* 0.45 (sin (* time-in 3.2))))))
     (centered-text (- *hud-height* (* 10 scale)) scale "ESC  BACK TO CAMPAIGN" +dim+ (* 0.7 alpha))))
 
+(defparameter *credits*
+  '((:title "THE BARRIER HOLDS")
+    (:line "THE CORE IS DARK.  ONE BY ONE THE MACHINES STAND STILL.")
+    (:line "THE CHANNEL DRAINS, THE LOCKS SETTLE, THE STORM BLOWS ITSELF OUT.")
+    (:line "BY MORNING THE CITY BEHIND THE BARRIER IS DRY.")
+    (:line "NOBODY THERE WILL EVER KNOW YOUR NAME.  THAT WAS THE JOB.")
+    (:gap)
+    (:title "LOW WATER")
+    (:line "AN ORIGINAL GAME WRITTEN IN COMMON LISP")
+    (:gap)
+    (:head "RUNS ON")
+    (:line "SBCL, SDL 3 AND OPENGL")
+    (:head "SCORE")
+    (:line "COMPOSED IN GLOOPY")
+    (:line "WITH THE VERSILIAN COMMUNITY SAMPLE LIBRARY (CC0)")
+    (:head "BUILT WITH")
+    (:line "CLAUDE CODE")
+    (:gap)
+    (:title "THANK YOU FOR PLAYING")))
+
+(defun draw-credits (time-in)
+  "The ending: an epilogue and credits rolling up over the title scene."
+  (let* ((scale (hud-scale)) (alpha (min 1.0 time-in))
+         (y (- *hud-height* (* time-in 24 scale))))
+    (dim-backdrop alpha)
+    (dolist (entry *credits*)
+      (destructuring-bind (kind &optional text) entry
+        (let ((size (case kind (:title (* 3 scale)) (t scale)))
+              (step (case kind (:title (* 30 scale)) (:head (* 16 scale)) (:gap (* 24 scale)) (t (* 12 scale)))))
+          (when (and text (< (- (* 30 scale)) y *hud-height*))
+            (centered-text y size text
+                           (case kind (:title +white+) (:head +teal+) (t +dim+))
+                           (* alpha (min 1.0 (/ (max 0.0 (- *hud-height* y)) (* 40 scale))))))
+          (incf y step))))
+    (centered-text (- *hud-height* (* 12 scale)) scale "ENTER  CONTINUE" +amber+
+                   (* alpha (+ 0.5 (* 0.5 (sin (* 3 time-in))))))))
+
 (defun draw-pause-screen ()
   (let ((scale (hud-scale)))
     (rect 0 0 *hud-width* *hud-height* '(0 0 0) 0.55)

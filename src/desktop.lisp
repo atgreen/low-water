@@ -309,7 +309,7 @@ warden while still facing it, or NIL when the shot is already open."
 
 (defun menu-mode-p (session)
   "Modes drawn over the title scene rather than gameplay."
-  (member (session-mode session) '(:title :missions :briefing)))
+  (member (session-mode session) '(:title :missions :briefing :credits)))
 
 (defparameter +title-sector+ 0)
 
@@ -430,6 +430,7 @@ warden while still facing it, or NIL when the shot is already open."
                                         time (session-mode-time session)
                                         (session-banner session)
                                         (min 1.0 (session-banner-time session))))
+        (:credits (draw-credits (session-mode-time session)))
         (:briefing (draw-briefing (session-mission session)
                                   (progress-difficulty (session-progress session))
                                   (session-mode-time session)))
@@ -494,6 +495,12 @@ warden while still facing it, or NIL when the shot is already open."
                       (progn (queue-effects mixer (list :ui-select))
                              (enter-briefing session cursor))
                       (queue-effects mixer (list :dry-fire)))))))
+        (:credits
+         (when (and (> (session-mode-time session) 1.0)
+                    (or (pressed +input-enter+) (pressed +input-escape+) (pressed +input-click+)))
+           (queue-effects mixer (list :ui-select))
+           (setf (session-cursor session) 0)
+           (enter-missions session)))
         (:briefing
          (cond ((pressed +input-escape+) (queue-effects mixer (list :ui-move)) (enter-missions session))
                ((and (> (session-mode-time session) 0.3)
@@ -522,16 +529,24 @@ warden while still facing it, or NIL when the shot is already open."
             (when (and (> (session-outcome-time session) 2.0)
                        (or (pressed +input-enter+) (pressed +input-click+)))
               (let ((next (1+ (session-mission session))))
-                (if (mission-unlocked-p (session-progress session) next)
-                    (enter-briefing session next)
-                    (progn (setf (session-cursor session) (session-mission session))
-                           (enter-missions session)))))))
+                (cond
+                  ((= next (length *missions*))
+                   ;; The campaign is won: roll the ending.
+                   (setf (session-mode session) :credits (session-mode-time session) 0.0
+                         (session-title-game session) (make-title-game))
+                   (lw-capture-mouse 0))
+                  ((mission-unlocked-p (session-progress session) next)
+                   (enter-briefing session next))
+                  (t
+                   (setf (session-cursor session) (session-mission session))
+                   (enter-missions session)))))))
          (when (and (eq (session-mode session) :play) (pressed +input-restart+))
            (start-mission session)))))))
 
 (defun music-cue (session)
   (case (session-mode session)
     ((:title :missions :briefing) :title)
+    (:credits :victory)
     (:paused :paused)
     (t (case (game-status (session-game session))
          (:won :victory) (:lost :defeat) (t :mission)))))
@@ -800,7 +815,7 @@ warden while still facing it, or NIL when the shot is already open."
 (defun gallery-shot (session directory label setup &key (frames 12) (mode :play))
   "Stage a scene with SETUP, settle it for FRAMES, then save DIRECTORY/LABEL.ppm."
   (setf (session-mode session) mode (session-fade session) 0.0
-        (session-mode-time session) (if (eq mode :briefing) 12.0 3.0))
+        (session-mode-time session) (case mode (:briefing 12.0) (:credits 9.0) (t 3.0)))
   (funcall setup)
   (dotimes (i frames)
     (incf (session-clock session) (/ 1.0 30))
@@ -839,6 +854,7 @@ warden while still facing it, or NIL when the shot is already open."
     (gallery-shot session directory "00b-missions" (lambda ()) :mode :missions :frames 6)
     (gallery-shot session directory "00c-briefing" (lambda () (setf (session-mission session) 0))
                   :mode :briefing :frames 6)
+    (gallery-shot session directory "00d-credits" (lambda ()) :mode :credits :frames 6)
     (flet ((shot (label game &rest options)
              (apply #'gallery-shot session directory label
                     (lambda () (setf (session-game session) game)) options)))
