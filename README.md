@@ -1,8 +1,8 @@
 # Low Water
 
-An original single-player first-person shooter written in Common Lisp. A storm surge has shorted the control core of a coastal flood barrier, and its maintenance machines, still running their flood-emergency routine, now seal and defend every space against you, the last technician on shift. The campaign has four missions on the way to the core: Intake Station, Tidal Locks, Storm Deck and Control Core. Intake Station is playable now; the others show as "in preparation" on the campaign screen.
+An original single-player first-person shooter written in Common Lisp. A storm surge has shorted the control core of a coastal flood barrier, and its maintenance machines, still running their flood-emergency routine, now seal and defend every space against you, the last technician on shift. The campaign runs through four missions and 21 sectors on the way to the core: Intake Station, Tidal Locks, Storm Deck and Control Core, ending in a fight with the core's maintenance rig.
 
-The game is rendered with lit, procedurally textured geometry, HDR bloom, fog and storm lightning. Its orchestral score was composed in [Gloopy](https://github.com/atgreen/gloopy) with public-domain samples.
+The game is rendered with lit, procedurally textured geometry, HDR bloom, fog, storm lightning and Gerstner-wave water surfaces. Its orchestral score was composed in [Gloopy](https://github.com/atgreen/gloopy) with public-domain samples.
 
 ## Run the Linux build
 
@@ -46,19 +46,42 @@ The game opens on the title screen. Press **Enter** or click to begin.
 | Ctrl or C (hold) | Crouch |
 | Space | Jump |
 | E | Use a nearby panel |
-| 1, 2, 3 or mouse wheel | Sidearm, burst carbine, scattergun |
+| 1, 2, 3, 4 or mouse wheel | Sidearm, burst carbine, scattergun, harpoon gun (once recovered) |
 | R | Reload, or retry from the checkpoint after a loss |
 | Escape | Pause (Escape resumes, Backspace restarts the mission, Q returns to the campaign screen) |
 | Up, Down, Left, Right, Enter | Choose a mission and the difficulty on the campaign screen |
 | F11 | Toggle fullscreen |
 
-The HUD shows your sector, objective, integrity and ammunition, and shows a prompt when a control is within reach. Use **E** at the amber floodgate control to drain the intake, then cross to the bulkhead control. Follow the pulsing amber floor markers through the filter hall and screen racks. You recover the scattergun on entering the screen racks. In the surge gallery, reset the west and east breakers in order, then use the isolator and vent the relief manifold to reach evacuation control. At the final relay, clear the first machines, reload during the surge purge while the deck floods, then defend against the reserve machines before opening the channel. Checkpoints are set when you enter a sector and when you open its route. Integrity recovers slowly after a few seconds out of combat. The results screen rates your time, accuracy and losses.
+The HUD shows your sector, objective, integrity, water and ammunition, and shows a prompt when a control is within reach. Each sector has a main control (the floodgate, a bypass, a lock control) that opens its gate, and ends at a pressure hatch in the far wall; the machines hold that hatch shut until every one is destroyed, and the objective counts them down. Use its console to walk through to the next sector. Checkpoints are set when you enter a sector and when you open its route; a retry always restores at least 70 integrity. Integrity recovers slowly after a few seconds out of combat. Crew log terminals in each sector tell what happened on the shift, with a hint or two. The results screen rates your time, accuracy, losses and salvage caches found.
 
-Crawlers chirp as they approach, then crouch with a warning hiss, their sensor flaring red, and leap. Sidestep or jump the leap and the crawler skids past, exposed for a moment. A round through its forward sensor bar does double damage and breaks the pounce. Sentinels whine as they charge and paint you with a red targeting laser. The laser stops tracking just before the shot, so a quick sidestep dodges it; breaking line of sight works too. Their optic heads take double damage. Skitters are small, fast machines that weave in, bite and scuttle back out; some lie dormant in the pools and surface once the bed drains. Amber chevrons around the crosshair point toward nearby crawlers and skitters, red chevrons mark a machine about to strike, and red markers show the direction of any damage you take.
+### Water
 
-The sidearm never runs dry, but the carbine and scattergun draw on limited reserves, shown after the slash on the ammunition panel. Destroyed machines drop salvage: amber ammunition packs and green repair cells. Walk over them to collect. When a weapon runs out it falls back to the sidearm. Each sector ends at a pressure hatch in the far wall; use its console to walk through to the next sector.
+The storm surge is overtopping the barrier, so water rises over the deck in every sector, and each surge, marked by lightning and thunder, adds a rush. The water gauge above your integrity shows the depth and whether it is rising, surging or being pumped. Deep water slows you and stops you sprinting; once it is over your head your integrity drains until you drown, so climb, and don't crouch in deep water. Depth counts from where you stand, so walkways and stairs buy time. A sector's main control runs the pumps; once open, it can run them again every 40 seconds. Rounds splash where they enter the water and leave bubble trails underneath.
 
-The storm surge is overtopping the barrier, so water rises over the deck in every sector, a little faster in each one, and each surge, marked by lightning and thunder, adds a rush. The water gauge above your integrity shows the depth and whether it is rising, surging or being pumped. Deep water slows you and stops you sprinting, and once the water is over your head your integrity drains until you drown, so don't crouch in deep water. Each sector's main control runs the pumps and drains the deck, and each breaker in the surge gallery buys a little time. In the finale, the surge purge floods the control deck to the waist for the last fight. Rounds splash where they enter the water and leave bubble trails underneath.
+### Missions
+
+1. **Intake Station.** Drain the flooded intake and reach the evacuation relay. Reset the surge gallery's breakers west then east. The finale floods the control deck to the waist before the reserve machines arrive.
+2. **Tidal Locks.** Lock chambers flood and drain at a valve: flood one to float up to a walkway out of reach when dry, or to drown the machines inside. Its gate seals while it holds water.
+3. **Storm Deck.** Out on the barrier crest under open sky. Waves break across the deck every half minute after a horn: shelter in the lee of a breakwater, parapet or wall, or get up on a walkway, or be thrown several metres.
+4. **Control Core.** The pumps are dead and the halls flood fast; climb to the walkways and stay there. The last chamber holds the maintenance rig.
+
+### Machines
+
+- **Crawlers** chirp as they approach, then crouch with a warning hiss, their sensor flaring red, and leap. Sidestep or jump the leap and the crawler skids past, exposed for a moment. A round through its forward sensor bar does double damage and breaks the pounce.
+- **Sentinels** whine as they charge and paint you with a red targeting laser. The laser stops tracking just before the shot, so a quick sidestep dodges it; breaking line of sight works too. Their optic heads take double damage.
+- **Skitters** are small, fast machines that weave in, bite and scuttle back out; some lie dormant in pools and surface once the bed drains.
+- **Wardens** (from Tidal Locks) advance behind a curved shield that turns frontal fire. They turn slowly: get behind them to hit the core in their back. Close in they rear up and slam the floor; back off, then hit them while they vent with the shield down.
+- **Eels** live only where the water is deeper than about 0.45 m: in flooded locks, and anywhere once the surge runs deep. They hunt anyone wading or swimming, rear out of the water to bite and dive away. Draining their water or standing on a walkway puts you out of reach, and they never hold a hatch.
+- **Drones** (from Storm Deck) hover over parapets and circle you, flaring a red sight half a second before each bolt. Two hits bring one down.
+- **The maintenance rig** guards the core. Only its three glowing coolant cores can be hurt. It turns slowly to keep its front cores on you, so circle for the last one. Jump its knee-high cutting beam or stand on the walkway ring; it launches skitters once a core is gone and sweeps two beams once two are.
+
+Amber chevrons around the crosshair point toward nearby crawlers and skitters, red chevrons mark a machine about to strike, teal markers point to the last machines in a sector, and red markers show the direction of any damage you take.
+
+### Weapons, salvage and upgrades
+
+The sidearm never runs dry; the carbine, scattergun and harpoon gun draw on limited reserves, shown after the slash on the ammunition panel. When a weapon runs out it falls back to the sidearm. Destroyed machines drop salvage: amber ammunition packs and green repair cells. You recover the scattergun in the Intake Station's screen racks and the harpoon gun in the Tidal Locks' eel cistern; both carry into later missions. The harpoon gun fires one heavy bolt that runs through its first target into a second, and hits eels twice as hard.
+
+Each mission hides two salvage caches off the route: crates with a glowing teal band that give a full resupply. Finding both in a mission earns a permanent upgrade, kept with your progress for every mission: an extended carbine magazine (Intake Station), a scattergun choke (Tidal Locks), quick reloads (Storm Deck) and armour plating (Control Core).
 
 ### Score and sound
 
@@ -76,18 +99,20 @@ make score    # fetch the samples (about 1.3 GB, pinned), then render; GLOOPY_RO
 
 ## Campaign, progress and difficulty
 
-Press Enter on the title screen to open the campaign screen. Pick an unlocked mission to read its briefing, then press Enter to deploy. Finishing a mission unlocks the next and records your best time. The results screen leads straight into the next briefing.
+Press Enter on the title screen to open the campaign screen. Pick an unlocked mission to read its briefing, then press Enter to deploy. Finishing a mission unlocks the next and records your best time and caches found. The results screen leads straight into the next briefing, and the last mission ends with an epilogue and credits.
 
-The difficulty row sets how fast the surge rises and how much damage you take. Relaxed slows the surge to 70% and cuts damage to 60%; Hard raises them to 125% and 135%. Progress, best times and the difficulty are saved to `$XDG_DATA_HOME/low-water/progress.lisp` (normally `~/.local/share/low-water/progress.lisp`). Delete that file to start the campaign afresh. Automated runs (`--smoke`, `--screenshots`, `--gallery`) never read or write it.
+The difficulty row sets how fast the surge rises and how much damage you take. Relaxed slows the surge to 70% and cuts damage to 60%; Hard raises them to 125% and 135%. Progress, best times, caches, upgrades and the difficulty are saved to `$XDG_DATA_HOME/low-water/progress.lisp` (normally `~/.local/share/low-water/progress.lisp`). Delete that file to start the campaign afresh. Automated runs (`--smoke`, `--screenshots`, `--gallery`) never read or write it.
 
 ## Verification
 
 ```sh
 make check
-make smoke
+make smoke              # every mission in turn
+make smoke MISSION=2    # one mission
+make balance            # headless autopilot and human-like playtests, all missions
 ```
 
-`make check` runs headlessly and checks collision, wall-blocked shots, the gate, combat, both mission outcomes, bar-aligned audio changes, and left/right warning placement. `make smoke` uses SDL's offscreen video and dummy audio drivers with Mesa software rendering. It checks pixels from the first frame, drives the entire intake route through normal game updates, and requires victory, both warning types, both machine types defeated in the opening, and an active combat stem. `make balance` runs the smoke autopilot and six imperfect, human-like playthroughs headlessly, and reports deaths, lowest integrity and peak water per sector for difficulty tuning. `make gallery` renders the title, each sector, combat, and the results, defeat and damage screens to `build/gallery/` as PPM images for art review. `--screenshots DIR` captures frames during the full smoke route instead. For the extracted executable, the smoke equivalent is:
+`make check` runs headlessly and checks collision, wall-blocked shots, the gate, combat and weak points, every machine's behaviour, the flood, pumps and drowning, walkways and stairs, lock chambers, waves, the campaign's saving and difficulty, the arsenal and upgrades, bar-aligned audio changes, and left/right warning placement. `make smoke` uses SDL's offscreen video and dummy audio drivers with Mesa software rendering. For each mission it checks pixels from the first frame, drives the whole route through normal game updates with an autopilot (which aims at weak points, flanks wardens and the rig, works valves, jumps beams and follows stair-aware paths), and requires victory with every machine destroyed. `--mission N` picks the mission for `--smoke` and `--screenshots`. `make balance` runs the smoke autopilot and six imperfect, human-like playthroughs headlessly, and reports deaths, lowest integrity and peak water per sector for difficulty tuning. `make gallery` renders the title, campaign, briefing and credits screens, sectors from every mission, each machine and mechanic, and the results, defeat and damage screens to `build/gallery/` as PPM images for art review. `--screenshots DIR` captures frames during the full smoke route instead. For the extracted executable, the smoke equivalent is:
 
 ```sh
 SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 ./low-water --smoke
