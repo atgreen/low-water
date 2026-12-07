@@ -22,6 +22,8 @@
 - [ ] Play all four missions on each difficulty with a human, including checkpoints, replay, the rig fight and the ending. The human-like bot found the Storm Deck hardest (median about ten losses), partly because it never shelters from waves.
 - [ ] Review the art on real hardware: water surfaces, eels, the storm sky and the rig at 1080p.
 
+- [x] Package the campaign build at `23711ab`. `build/low-water-linux-x86_64.tar.gz` is 123 MB (sha256 `d3181b3015134caec55fef242fecdee5089d2d259471b10ccc338cc51ab5ddb3`). Unpacked in a clean directory, the packaged executable drove the Control Core mission, rig fight included, to victory offscreen.
+
 ## Release audio
 
 - [ ] Review score, warning cues, sound effects, subtitles, visual cues, and audio controls on stereo headphones and speakers. Record credits and redistribution rights for every shipped asset.

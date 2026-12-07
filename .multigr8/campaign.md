@@ -36,7 +36,7 @@ screens between missions and in-world signs and terminals, with no cutscenes.
 - [x] 8. Mission 4 Control Core: maps, total flood, boss, ending and credits. *Done:* dead pumps and fast floods, `Y` exits on walkways, server-rack dressing, five sectors. The maintenance rig has three cores, slow turning, a knee-high sweeping beam (two in phase 3) and skitter launches. Ending epilogue and credits. Smoke passes all four missions. Also Gerstner water surfaces and longer wave pushes.
 - [x] 9. Weapon and upgrade carry-over, and optional secrets per mission. *Done:* the harpoon gun (recovered in the eel cistern, carried on; pierces, double damage to eels), two salvage caches per mission, and a permanent upgrade per mission for finding them all (carbine magazine, scattergun choke, quick reload, plating). Smoke passes all four missions.
 - [x] 10. Music and sound: a Gloopy score variation per mission, and effects for every new event. *Done (audio agent):* Gloopy scores for Tidal Locks (D Dorian), Storm Deck (G minor) and Control Core (C Phrygian) with a boss layer and an ending piece; ambience for themes 5–7; effects for every new event including the rig hum, beam whine and beam cut. Not yet heard by a person.
-- [ ] 11. Final pass: README, RELEASE.md and docs, gallery review, package build.
+- [x] 11. Final pass: README, RELEASE.md and docs, gallery review, package build. *Done:* the README and release checklist cover the campaign. The gallery review (59 shots) led to billowing storm clouds and smoother ellipsoids. `make package` at `23711ab` built a 123 MB archive (sha256 d3181b30…5ddb3), which passed the Control Core smoke test unpacked in a clean directory.
 
 ## Blocked or waiting on the user
 
