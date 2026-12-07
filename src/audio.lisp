@@ -862,6 +862,13 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
                     :strike-gain 0.6 :rev 0.6)
   (render-tone tr (sec 3.6) (sec 1.0) 70 30 :sweep 0.06 :decay 0.35 :gain 0.6 :rev 0.3))
 
+(defsound sfx-beam-cut (v :seconds 0.6 :peak 0.62)
+  ;; The rig's cutting beam striking the runner: a searing hiss and an electric zap.
+  (render-noise tr 0 (sec 0.45) :mode :hp :f0 3500 :f1 1800 :attack 0.003 :decay 0.12 :gain 0.7)
+  (render-tone tr 0 (sec 0.18) 2800 700 :sweep 0.025 :fm-ratio 3.1 :fm-index 3 :fm-decay 0.04 :decay 0.06 :gain 0.55)
+  (render-noise tr 0 (sec 0.3) :mode :hp :f0 4500 :crackle 500 :crackle-only t :decay 0.08 :gain 0.6)
+  (render-tone tr 0 (sec 0.12) 140 70 :sweep 0.02 :decay 0.04 :gain 0.4))
+
 ;;; ------------------------------------------------------------------
 ;;; Effect table
 
@@ -922,7 +929,8 @@ With PASSES 2 the input is treated as a loop and the second pass is kept."
       (def :wave-hit #'sfx-wave-hit 2 :priority 2 :gain 1.0 :pitch 0.04)
       (def :harpoon-shot #'sfx-harpoon 3 :priority 2 :gain 0.95 :pitch 0.03)
       (def :core-burst #'sfx-core-burst 2 :priority 2 :gain 1.0 :pitch 0.04)
-      (def :rig-down #'sfx-rig-down 1 :priority 3 :gain 1.0 :pitch 0.0 :jitter 0.0))
+      (def :rig-down #'sfx-rig-down 1 :priority 3 :gain 1.0 :pitch 0.0 :jitter 0.0)
+      (def :beam-cut #'sfx-beam-cut 3 :priority 3 :gain 1.0 :pitch 0.04 :jitter 0.08))
     table))
 
 (defparameter *effects* (build-effects))
