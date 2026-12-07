@@ -33,6 +33,12 @@
 (defconstant +flood-water+ 29)
 (defconstant +lightning+ 30)
 (defconstant +dark-red+ 31)
+(defconstant +tidal-concrete+ 32)
+(defconstant +verdigris+ 33)
+(defconstant +algae+ 34)
+(defconstant +warden-armour+ 35)
+(defconstant +eel-skin+ 36)
+(defconstant +sea-green+ 37)
 
 (defun hash01 (&rest numbers)
   "A stable pseudo-random value in [0, 1) for a set of world coordinates."
@@ -283,6 +289,12 @@
                    (add-flash fx x y z (if (eq (first args) :scatter) 8.0 6.0) 3.4 2.2 1.0 0.06)
                    (spray fx :spark (if (eq (first args) :scatter) 6 2) x y z
                           :speed 2.5 :up 0.6 :dx (sin yaw) :dz (- (cos yaw)) :span 0.12 :size 0.02)))
+        (:short (destructuring-bind (x z) args
+                  (spray fx :spark 10 x 0.6 z :speed 2.0 :up 2.5 :span 0.4 :size 0.025)
+                  (add-flash fx x 0.8 z 3.0 1.0 1.6 2.4 0.12)))
+        (:valve (destructuring-bind (x z) args
+                  (spray fx :droplet 16 x 1.0 z :speed 1.4 :up 2.4 :span 0.6 :size 0.03
+                                                :material +rain-glow+)))
         (:shot-splash
          (destructuring-bind (x y z) args
            (spray fx :droplet 9 x (+ y 0.02) z :speed 0.9 :up 2.6 :span 0.45 :size 0.025
@@ -462,11 +474,11 @@
            0.0 (* 3.0 on))
       (when moving (push (list x beacon-y z 6.0 (* 2.2 on) (* 1.3 on) 0.3) (car dynamic))))))
 
-(defun draw-console (x z material glow &key (height 1.0))
-  (box x (/ height 2) z 0.5 height 0.42 +gunmetal+)
-  (box x (+ height 0.05) z 0.56 0.1 0.48 +black-steel+)
-  (box x (+ height 0.12) z 0.42 0.04 0.3 material 0.0 glow)
-  (box x 0.03 z 0.8 0.06 0.7 +hazard+))
+(defun draw-console (x z material glow &key (height 1.0) (base 0.0))
+  (box x (+ base (/ height 2)) z 0.5 height 0.42 +gunmetal+)
+  (box x (+ base height 0.05) z 0.56 0.1 0.48 +black-steel+)
+  (box x (+ base height 0.12) z 0.42 0.04 0.3 material 0.0 glow)
+  (box x (+ base 0.03) z 0.8 0.06 0.7 +hazard+))
 
 (defun draw-controls (game sector time dynamic)
   (let ((pulse (+ 1.6 (* 0.8 (sin (* time 4))))))
@@ -476,7 +488,8 @@
         (draw-console x z (cond ((not done) +amber-light+)
                                 ((plusp (game-pump-cooldown game)) +red-light+)
                                 (t +green-light+))
-                      (if (and done (zerop (game-pump-cooldown game))) pulse 1.5))
+                      (if (and done (zerop (game-pump-cooldown game))) pulse 1.5)
+                      :base (ground-height game x z))
         (push (list x 1.4 z 3.2 (if done 0.3 1.6) (if done 1.4 0.9) (if done 0.9 0.25))
               (car dynamic))))
     (loop for (x z) in (sector-breakers sector) for i from 0
@@ -488,6 +501,20 @@
              (box (+ x 0.18) 1.3 (- z 0.24) 0.12 0.12 0.05
                   (if reset +green-light+ +red-light+) 0.0 (if next pulse 1.6))
              (when next (push (list x 1.4 z 2.6 1.6 0.3 0.15) (car dynamic))))
+    (let ((valve (sector-valve sector)))
+      (when valve
+        (destructuring-bind (x z) valve
+          (let* ((filling (game-lock-filling game))
+                 (y (ground-height game x z))
+                 (spin (* (if filling 1.0 -1.0) 2.0 (game-lock-level game))))
+            ;; A bronze valve wheel on a pedestal, lit sea-green while it floods.
+            (box x (+ y 0.5) z 0.5 1.0 0.5 +blue-paint+)
+            (box x (+ y 1.05) z 0.9 0.08 0.9 +verdigris+ spin)
+            (box x (+ y 1.05) z 0.12 0.1 0.95 +verdigris+ spin)
+            (box x (+ y 1.05) z 0.95 0.1 0.12 +verdigris+ spin)
+            (box x (+ y 1.2) z 0.2 0.12 0.2 (if filling +sea-green+ +amber-light+) 0.0 pulse)
+            (push (list x (+ y 1.6) z 3.0 (if filling 0.3 1.4) (if filling 1.6 0.9) (if filling 1.3 0.25))
+                  (car dynamic))))))
     (let* ((locked (hatch-locked-p game))
            (ready (and (game-gate-open game) (not locked)))
            (material (cond (ready +green-light+) (locked +red-light+) (t +amber-light+)))
@@ -684,6 +711,14 @@ OPEN runs from 0 (sealed) to 1 (leaf slid fully aside)."
         (box (world-box-x pool) (/ (- top 0.2) 2) (world-box-z pool)
              (world-box-width pool) (+ top 0.2) (world-box-depth pool)
              (if (eq (game-finale-phase game) :purge) +flood-water+ +water+)))))
+  ;; Lock chamber water, with a streak of foam where the valve pours in.
+  (let ((level (game-lock-level game)))
+    (when (> level 0.004)
+      (let ((opacity (min 1.0 (/ level 0.3))))
+        (dolist (lock (sector-locks sector))
+          (box (world-box-x lock) (* 0.5 level) (world-box-z lock)
+               (world-box-width lock) level (world-box-depth lock)
+               +flood-water+ 0.0 (- (max 0.04 opacity)))))))
   ;; Surge water over the whole deck.
   (let ((flood (game-flood game)) (floor (sector-floor sector)))
     (when (> flood 0.002)

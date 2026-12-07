@@ -140,10 +140,13 @@
             (route-playback-points playback) (if open (sector-exit-route sector)
                                                  (sector-panel-route sector))))
     (loop while (and (rest (route-playback-points playback))
-                     (destructuring-bind (x z) (first (route-playback-points playback))
-                       (near-panel-p game x z 0.12)))
+                     (destructuring-bind (x z &optional action) (first (route-playback-points playback))
+                       (and (not (eq action :use)) (near-panel-p game x z 0.12))))
           do (pop (route-playback-points playback)))
-    (let* ((target (smoke-visible-target game))
+    (let* ((waypoint (first (route-playback-points playback)))
+           (use-here (and waypoint (eq (third waypoint) :use)
+                          (near-panel-p game (first waypoint) (second waypoint) 0.7)))
+           (target (smoke-visible-target game))
            (pump (and (> (game-flood game) 0.9) open (zerop (game-pump-cooldown game))
                       (not (eq (game-finale-phase game) :purge))))
            (straggler (and (not target) open (null (rest (route-playback-points playback)))
@@ -154,7 +157,8 @@
                         (straggler (path-step game (machine-x straggler) (machine-z straggler)))
                         (t (first (route-playback-points playback))))))
       (assert point () "No smoke route for sector ~A." (sector-label sector))
-      (destructuring-bind (x z) point
+      (destructuring-bind (x z &optional action) point
+        (declare (ignore action))
         (let* ((dx (- (if target (machine-x target) x) (game-x game)))
                (dz (- (if target (machine-z target) z) (game-z game)))
                (distance (sqrt (+ (* dx dx) (* dz dz))))
@@ -162,6 +166,7 @@
                (delta (- (mod (+ (- yaw (game-yaw game)) pi) (* 2 pi)) pi))
                (panel (available-panel game))
                (ready (or (eq panel :breaker) (and pump (eq panel :pumps))
+                          (and use-here (member panel '(:valve-fill :valve-drain)))
                           (and (null (rest (route-playback-points playback)))
                                (member panel '(:gate :evacuation))))))
           (multiple-value-bind (yaw-delta pitch-delta)
@@ -174,7 +179,10 @@
                      (/ yaw-delta 0.0025) (/ pitch-delta -0.0025)
                      target
                      (and ready (not target))
-                     :reload (zerop (loaded-rounds game)))))))))
+                     :reload (zerop (loaded-rounds game))))
+          ;; A control on the route has been worked: move on.
+          (when (and use-here ready (not target))
+            (pop (route-playback-points playback))))))))
 
 ;;; ------------------------------------------------------------ main loop
 

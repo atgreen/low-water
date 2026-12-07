@@ -77,6 +77,8 @@
       (:gate (values (subseq (sector-prompt sector) 3) t))
       (:breaker (values "RESET BREAKER" t))
       (:pumps (values "RUN THE PUMPS" t))
+      (:valve-fill (values "FLOOD THE LOCK" t))
+      (:valve-drain (values "DRAIN THE LOCK" t))
       (:hatch-sealed (let ((left (count-if #'plusp (game-machines game) :key #'machine-health)))
                        (values (format nil "HATCH HELD BY MACHINES  -  ~D LEFT" left) nil)))
       (:pumps-charging (values (format nil "PUMPS RECHARGING  ~D" (ceiling (game-pump-cooldown game))) nil))

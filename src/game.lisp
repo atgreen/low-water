@@ -13,7 +13,7 @@
   ;; Behaviour: MODE is NIL, :WINDUP, :POUNCE or :RECOVER. DELAY keeps an ambusher
   ;; dormant until the gate has been open that long. PHASE desynchronises weaving.
   (mode nil) (mode-time 0.0) (delay 0.0) (phase 0.0) (emerged nil) (alert nil)
-  (waypoint nil) (repath 0.0))
+  (waypoint nil) (repath 0.0) (drown 0.0))
 
 (defun machine-height (machine)
   (ecase (machine-kind machine) (:crawler 1.25) (:sentinel 2.0) (:skitter 0.56)))
@@ -27,7 +27,9 @@
   (theme 0) walls gate floor water markers fittings
   start panel exit machines
   panel-route exit-route
-  reserves breakers)
+  reserves breakers
+  ;; Lock chambers: boxes over the chamber floor, and the valve that floods them.
+  locks valve)
 
 (defun tile-point (column row)
   (list (* 3.0 column) (* -3.0 row)))
@@ -40,6 +42,10 @@
 (defun theme-wall-material (theme)
   (aref #(8 9 10 11 8 32 38 39) theme))
 
+(defun route-point (point)
+  (destructuring-bind (column row &optional action) point
+    (append (tile-point column row) (when action (list action)))))
+
 (defun sector-from-map (label objective approach prompt map panel-route exit-route
                         &key (theme 1))
   (let* ((columns (length (first map)))
@@ -47,7 +53,7 @@
          (floor (make-world-box :x (* 1.5 (1- columns)) :y -0.1 :z (* -1.5 (1- rows))
                                 :width (* 3.0 columns) :height 0.2 :depth (* 3.0 rows)
                                 :material 0))
-         walls gate start panel exit machines markers water fittings reserves breakers)
+         walls gate start panel exit machines markers water fittings reserves breakers locks valve)
     (loop for line in map for row from 0
           do (assert (= (length line) columns))
              (loop for tile across line for column from 0
@@ -88,8 +94,18 @@
                           (push (make-world-box :x x :y 2.96 :z z :width 2.1 :height 0.13
                                                 :depth 0.20 :material (if (= theme 2) 12 5))
                                 fittings)))
+                       (#\L (push (make-world-box :x x :y 0.0 :z z :width 3.0 :height 0.02 :depth 3.0
+                                                   :material 29)
+                                   locks))
+                       (#\V (setf valve point))
                        (#\S (setf start point))
                        (#\P (setf panel point))
+                       (#\Q
+                        ;; The main control, up on a 1.2 m walkway.
+                        (setf panel point)
+                        (push (make-world-box :x x :y 0.6 :z z :width 3.0 :height 1.2 :depth 3.0
+                                              :material +walkway-material+)
+                              walls))
                        (#\X (setf exit point))
                        (#\K (push point breakers))
                        (#\r (push (make-machine :x x :z z :health 4) reserves))
@@ -110,8 +126,10 @@
                  :theme theme :walls walls :gate gate :floor floor :water water :markers markers
                  :fittings fittings
                  :start start :panel panel :exit exit :machines (nreverse machines)
-                 :panel-route (mapcar (lambda (point) (apply #'tile-point point)) panel-route)
-                 :exit-route (mapcar (lambda (point) (apply #'tile-point point)) exit-route)
+                 :locks locks :valve valve
+                 ;; Route points are (column row) or (column row :use) to work a control there.
+                 :panel-route (mapcar #'route-point panel-route)
+                 :exit-route (mapcar #'route-point exit-route)
                  :reserves (nreverse reserves) :breakers (nreverse breakers))))
 
 (defparameter *walls*
@@ -304,7 +322,9 @@
   ;; rises all the time; pumps (the sector's main control and its breakers)
   ;; drain it for PUMPING seconds, and storm surges add SURGE-RISE in a rush.
   (flood 0.0) (pumping 0.0) (surge-time 24.0) (surge-rise 0.0) (pump-cooldown 0.0)
-  (flood-warned nil) (drowning 0.0) (loss-cause nil))
+  (flood-warned nil) (drowning 0.0) (loss-cause nil)
+  ;; Lock chamber water level in metres, and whether the valve is filling it.
+  (lock-level 0.0) lock-filling)
 
 (defun eye-height (game)
   (+ (game-feet game) (game-stance game)))
@@ -410,7 +430,7 @@
                 (game-pickups game) nil
                 (game-flood game) 0.0 (game-pumping game) 0.0 (game-surge-rise game) 0.0
                 (game-surge-time game) 20.0 (game-flood-warned game) nil (game-drowning game) 0.0
-                (game-pump-cooldown game) 0.0
+                (game-pump-cooldown game) 0.0 (game-lock-level game) 0.0 (game-lock-filling game) nil
                 (game-health game) (max 66 (game-health game)))
           (when (and (eql (game-sector-index game) (mission-scatter-sector (current-mission game)))
                      (not (game-has-scatter game)))
@@ -493,9 +513,11 @@ FEET can be walked onto."
   (values x z))
 
 (defun ground-height (game x z &optional (feet 100.0))
-  "Height of whatever the runner would stand on at X Z: the floor, or the top of
-a platform no higher than a step above FEET."
-  (let ((ground 0.0))
+  "Height of whatever the runner would stand on at X Z: the floor, the top of a
+platform no higher than a step above FEET, or the surface of a flooded lock."
+  (let ((ground (if (in-lock-p game x z)
+                    (max 0.0 (- (game-lock-level game) +float-depth+))
+                    0.0)))
     (dolist (wall (obstacles game) ground)
       (let ((top (box-top wall)))
         (when (and (< top 2.0) (<= top (+ feet +step-height+)) (> top ground)
@@ -827,7 +849,9 @@ block is an obstacle."
              (height (c) (or (gethash c heights)
                              (setf (gethash c heights)
                                    (destructuring-bind (cx cz) (center c)
-                                     (let ((h 0.0))
+                                     (let ((h (if (in-lock-p game cx cz)
+                                                  (max 0.0 (- (game-lock-level game) +float-depth+))
+                                                  0.0)))
                                        (dolist (wall walls h)
                                          (let ((top (box-top wall)))
                                            (when (and (< top 2.0) (> top h) (overlaps-p cx cz 0.05 wall))
@@ -1070,20 +1094,28 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
 (defun next-breaker (game)
   (nth (game-breakers-reset game) (sector-breakers (current-sector game))))
 
+(defun can-reach-p (game x z)
+  "Is a control at X Z within arm's reach, horizontally and in height?"
+  (and (near-panel-p game x z 1.6)
+       (< (abs (- (game-feet game) (ground-height game x z))) 0.6)))
+
 (defun available-panel (game)
   (when (and (eq (game-status game) :playing) (not (game-transit game)))
     (let* ((sector (current-sector game))
            (breaker (next-breaker game))
+           (valve (sector-valve sector))
            (point (if (game-gate-open game) (sector-exit sector) (sector-panel sector))))
       (cond
-        ((and breaker (near-panel-p game (first breaker) (second breaker) 1.6)) :breaker)
+        ((and breaker (can-reach-p game (first breaker) (second breaker))) :breaker)
+        ((and valve (can-reach-p game (first valve) (second valve)))
+         (if (game-lock-filling game) :valve-drain :valve-fill))
         ((and (game-gate-open game)
-              (near-panel-p game (first (sector-panel sector)) (second (sector-panel sector)) 1.6))
+              (can-reach-p game (first (sector-panel sector)) (second (sector-panel sector))))
          ;; Once open, the main control can re-run the pumps after they recharge.
          (cond ((eq (game-finale-phase game) :purge) :pumps-locked)
                ((plusp (game-pump-cooldown game)) :pumps-charging)
                (t :pumps)))
-        ((near-panel-p game (first point) (second point) 1.6)
+        ((can-reach-p game (first point) (second point))
          (cond ((not (game-gate-open game)) (if breaker :gate-locked :gate))
                ((finale-locked-p game) :sealed)
                ;; The machines hold every hatch lock until they are destroyed.
@@ -1099,12 +1131,24 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
      (aref (mission-flood-rates (current-mission game))
            (min (game-sector-index game) (1- (length (mission-flood-rates (current-mission game))))))))
 
+(defconstant +lock-full+ 1.25 "Lock chamber water level when flooded, in metres.")
+(defconstant +float-depth+ 0.45 "How deep a swimmer floats below the lock surface.")
+
+(defun in-lock-p (game x z)
+  (some (lambda (lock) (overlaps-p x z 0.0 lock)) (sector-locks (current-sector game))))
+
+(defun local-water (game x z)
+  "Height of standing water at X Z: the surge, or the lock chamber if higher."
+  (if (and (plusp (game-lock-level game)) (in-lock-p game x z))
+      (max (game-flood game) (game-lock-level game))
+      (game-flood game)))
+
 (defun head-under-p (game)
-  (> (game-flood game) (- (eye-height game) +drown-margin+)))
+  (> (local-water game (game-x game) (game-z game)) (- (eye-height game) +drown-margin+)))
 
 (defun water-depth (game)
-  "Depth of the surge water where the runner stands."
-  (max 0.0 (- (game-flood game) (game-feet game))))
+  "Depth of the water where the runner stands."
+  (max 0.0 (- (local-water game (game-x game) (game-z game)) (game-feet game))))
 
 (defun wade-factor (depth)
   "Deep water drags at the legs: full pace below the shins, half at chest depth."
@@ -1121,6 +1165,25 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
         (game-pump-cooldown game) (max (game-pump-cooldown game) +pump-recharge+)
         (game-flood-warned game) nil)
   (emit game :drain))
+
+(defun update-lock (game dt)
+  "Fill or drain the lock chamber, and drown machines caught in it."
+  (when (sector-locks (current-sector game))
+    (setf (game-lock-level game)
+          (approach-value (game-lock-level game) (if (game-lock-filling game) +lock-full+ 0.0)
+                          (* dt (if (game-lock-filling game) 0.22 0.3))))
+    (when (> (game-lock-level game) 0.7)
+      (dolist (machine (game-machines game))
+        (when (and (machine-active-p game machine)
+                   (in-lock-p game (machine-x machine) (machine-z machine))
+                   (or (not (eq (machine-kind machine) :sentinel))
+                       (> (game-lock-level game) 1.1)))
+          ;; Water in the works: machines in a flooded chamber short out.
+          (when (>= (incf (machine-drown machine) dt) 0.7)
+            (setf (machine-drown machine) 0.0 (machine-hit-time machine) 0.1)
+            (effect game :short (machine-x machine) (machine-z machine))
+            (when (<= (decf (machine-health machine)) 0)
+              (destroy-machine game machine))))))))
 
 (defun update-flood (game dt)
   "Raise the surge water, run the pumps, and drown a runner whose head is under."
@@ -1255,6 +1318,11 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
       (when (eq panel :pumps)
         (start-pumps game 7.0)
         (effect game :breaker))
+      (when (member panel '(:valve-fill :valve-drain))
+        (setf (game-lock-filling game) (eq panel :valve-fill))
+        (emit game (if (game-lock-filling game) :flood :drain))
+        (destructuring-bind (x z) (sector-valve (current-sector game))
+          (effect game :valve x z)))
       (when (eq panel :breaker)
         (let ((cooldown (game-pump-cooldown game)))
           (start-pumps game 3.0)
@@ -1276,7 +1344,9 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
       (update-weapon game dt (and fire (not (game-sprinting game))) weapon reload)
       (update-machines game dt)
       (collect-pickups game)
-      (when (eq (game-status game) :playing) (update-flood game dt))
+      (when (eq (game-status game) :playing)
+        (update-flood game dt)
+        (update-lock game dt))
       (when (eq (game-status game) :playing) (update-finale game dt))
       (update-world game dt)
       (when (and (eq panel :evacuation) (eq (game-status game) :playing))

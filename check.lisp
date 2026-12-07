@@ -334,6 +334,53 @@
         (assert (> (first step) 3.0)))))
   (format t "Walkway, stair and climbing checks passed.~%"))
 
+(defun check-locks ()
+  ;; A lock chamber beside a 1.2 m walkway carrying the main control.
+  (let* ((sector (sector-from-map "TEST" "TEST" "TEST" "TEST"
+                                  '("#########"
+                                    "#   X   #"
+                                    "#       #"
+                                    "####G####"
+                                    "#V LL333#"
+                                    "#S LL3Q3#"
+                                    "#########")
+                                  '((1 4 :use) (4 4) (6 4)) '((4 2) (4 1))))
+         (*missions* (vector (make-mission :name "TEST" :sectors (vector sector)))))
+    (let ((game (make-game :machines nil)))
+      (destructuring-bind (x z) (sector-start sector) (setf (game-x game) x (game-z game) z))
+      ;; The walkway is out of reach while the chamber is dry.
+      (setf (game-x game) 12.0 (game-z game) -13.0 (game-yaw game) (/ pi 2))
+      (dotimes (i 60) (step-game game (/ 1.0 60) 1 0 0 0 nil nil))
+      (assert (< (game-x game) 13.6))
+      (assert (zerop (game-feet game)))
+      ;; Work the valve: the chamber floods.
+      (setf (game-x game) 3.0 (game-z game) -12.0)
+      (step-game game 0.05 0 0 0 0 nil t)
+      (assert (game-lock-filling game))
+      (dotimes (i 140) (step-game game 0.05 0 0 0 0 nil nil))
+      (assert (> (game-lock-level game) 1.2))
+      ;; Swim out over the chamber and float up onto the walkway.
+      (setf (game-x game) 12.0 (game-z game) -14.6)
+      (dotimes (i 30) (step-game game (/ 1.0 60) 0 0 0 0 nil nil))
+      (assert (> (game-feet game) 0.7))
+      (assert (not (head-under-p game)))
+      (dotimes (i 110) (step-game game (/ 1.0 60) 1 0 0 0 nil nil))
+      (assert (> (game-x game) 16.5))
+      (assert (< 1.1 (game-feet game) 1.3))
+      (assert (eq :gate (available-panel game)))
+      ;; A crawler caught in the flooded chamber shorts out.
+      (let ((crawler (make-machine :x 12.0 :z -15.0 :health 4)))
+        (setf (game-machines game) (list crawler) (game-gate-open game) t (game-gate-time game) 5.0)
+        (dotimes (i 100) (step-game game 0.05 0 0 0 0 nil nil))
+        (assert (zerop (machine-health crawler))))
+      ;; Draining lowers the swimmer back to the floor of the chamber.
+      (setf (game-x game) 3.0 (game-z game) -12.0 (game-feet game) 0.0)
+      (step-game game 0.05 0 0 0 0 nil t)
+      (assert (not (game-lock-filling game)))
+      (dotimes (i 120) (step-game game 0.05 0 0 0 0 nil nil))
+      (assert (zerop (game-lock-level game)))))
+  (format t "Lock chamber, floating and drowning checks passed.~%"))
+
 (check-prototype)
 (check-finale)
 (check-surge-breakers)
@@ -341,3 +388,4 @@
 (check-flood)
 (check-campaign)
 (check-platforms)
+(check-locks)
