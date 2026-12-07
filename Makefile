@@ -1,4 +1,4 @@
-.PHONY: all deps binary play check smoke gallery package score clean windows-toolchain windows-native windows package-windows
+.PHONY: all deps binary play check smoke gallery balance package score clean windows-toolchain windows-native windows package-windows
 
 SBCL ?= sbcl
 OCICL ?= ocicl
@@ -46,6 +46,13 @@ $(BINARY_DIR)/README.md: README.md
 $(BINARY_DIR)/docs/multigr8.md: docs/multigr8.md
 	mkdir -p $(@D)
 	cp $< $@
+
+# Headless balance check: the smoke autopilot, then six imperfect "human-like"
+# playthroughs (reaction delay, aim error, slower movement) reporting deaths,
+# lowest integrity and peak flood per sector.
+balance: deps
+	$(SBCL) --noinform --non-interactive --load tools/sim.lisp
+	$(SBCL) --noinform --non-interactive --load tools/sim-human.lisp
 
 gallery: all | deps
 	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --gallery build/gallery

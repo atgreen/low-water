@@ -62,7 +62,10 @@
       (:reserve "CLEAR THE RESERVE MACHINES")
       (:ready "OPEN THE EVACUATION CHANNEL")
       (otherwise
-       (cond ((game-gate-open game) (sector-approach sector))
+       (cond ((and (game-gate-open game) (threats-remain-p game))
+              (format nil "CLEAR THE MACHINES  -  ~D LEFT"
+                      (count-if #'plusp (game-machines game) :key #'machine-health)))
+             ((game-gate-open game) (sector-approach sector))
              ((next-breaker game)
               (if (zerop (game-breakers-reset game))
                   "RESET THE WEST BREAKER" "RESET THE EAST BREAKER"))
@@ -73,6 +76,11 @@
     (case (available-panel game)
       (:gate (values (subseq (sector-prompt sector) 3) t))
       (:breaker (values "RESET BREAKER" t))
+      (:pumps (values "RUN THE PUMPS" t))
+      (:hatch-sealed (let ((left (count-if #'plusp (game-machines game) :key #'machine-health)))
+                       (values (format nil "HATCH HELD BY MACHINES  -  ~D LEFT" left) nil)))
+      (:pumps-charging (values (format nil "PUMPS RECHARGING  ~D" (ceiling (game-pump-cooldown game))) nil))
+      (:pumps-locked (values "PUMPS OVERRIDDEN BY THE PURGE" nil))
       (:gate-locked (values "RESET BOTH BREAKERS FIRST" nil))
       (:evacuation (values (if (last-sector-p game) "OPEN CHANNEL" "ENTER NEXT SECTOR") t))
       (:sealed (values (if (eq (game-finale-phase game) :purge)
@@ -119,6 +127,13 @@
 
 (defun draw-threat-cues (game)
   ;; PRD: pair essential warnings with an accessible visual cue.
+  (let ((left (remove-if-not #'plusp (game-machines game) :key #'machine-health)))
+    (when (and (game-gate-open game) left (<= (length left) 2))
+      ;; Point the way to the last machines holding the hatch.
+      (dolist (machine left)
+        (when (machine-active-p game machine)
+          (draw-direction-marker game (machine-x machine) (machine-z machine) +teal+
+                                 (+ 0.35 (* 0.2 (sin (* 3 (game-time game))))) 120)))))
   (dolist (machine (game-machines game))
     (when (and (machine-active-p game machine) (game-gate-open game))
       (let ((distance (sqrt (+ (expt (- (machine-x machine) (game-x game)) 2)
@@ -149,6 +164,10 @@ it is to the runner's head."
          (color (cond (pumping +teal+) ((or critical under) +red+) (t +water-blue+)))
          (pulse (if (and (or critical under) (not pumping))
                     (+ 0.55 (* 0.45 (sin (* 9 (game-time game))))) 1.0)))
+    (when (and critical (not pumping) (game-gate-open game) (zerop (game-pump-cooldown game))
+               (eq (game-status game) :playing) (not (eq (game-finale-phase game) :purge)))
+      (centered-text (+ (floor *hud-height* 5) (* 40 scale)) scale "FLOOD CRITICAL  -  RUN THE PUMPS"
+                     +red+ pulse))
     (panel (- x 10) (- bottom (* 13 scale)) (+ w 20) (+ (* 13 scale) 6))
     (text x (- bottom (* 11 scale)) scale (format nil "WATER ~,1FM" flood) +dim+ 0.9)
     (text (- (+ x w) (text-width state scale)) (- bottom (* 11 scale)) scale state color pulse)

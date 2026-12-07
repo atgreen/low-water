@@ -459,7 +459,11 @@
   (let ((pulse (+ 1.6 (* 0.8 (sin (* time 4))))))
     (destructuring-bind (x z) (sector-panel sector)
       (let ((done (game-gate-open game)))
-        (draw-console x z (if done +green-light+ +amber-light+) (if done 1.5 pulse))
+        ;; Once open it is a pump control: amber while it recharges, green when ready.
+        (draw-console x z (cond ((not done) +amber-light+)
+                                ((plusp (game-pump-cooldown game)) +red-light+)
+                                (t +green-light+))
+                      (if (and done (zerop (game-pump-cooldown game))) pulse 1.5))
         (push (list x 1.4 z 3.2 (if done 0.3 1.6) (if done 1.4 0.9) (if done 0.9 0.25))
               (car dynamic))))
     (loop for (x z) in (sector-breakers sector) for i from 0
@@ -471,7 +475,7 @@
              (box (+ x 0.18) 1.3 (- z 0.24) 0.12 0.12 0.05
                   (if reset +green-light+ +red-light+) 0.0 (if next pulse 1.6))
              (when next (push (list x 1.4 z 2.6 1.6 0.3 0.15) (car dynamic))))
-    (let* ((locked (finale-locked-p game))
+    (let* ((locked (hatch-locked-p game))
            (ready (and (game-gate-open game) (not locked)))
            (material (cond (ready +green-light+) (locked +red-light+) (t +amber-light+)))
            (glow (if ready pulse 1.2))

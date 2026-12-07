@@ -12,7 +12,8 @@
   (charge-x 0.0) (charge-z 0.0)
   ;; Behaviour: MODE is NIL, :WINDUP, :POUNCE or :RECOVER. DELAY keeps an ambusher
   ;; dormant until the gate has been open that long. PHASE desynchronises weaving.
-  (mode nil) (mode-time 0.0) (delay 0.0) (phase 0.0) (emerged nil) (alert nil))
+  (mode nil) (mode-time 0.0) (delay 0.0) (phase 0.0) (emerged nil) (alert nil)
+  (waypoint nil) (repath 0.0))
 
 (defun machine-height (machine)
   (ecase (machine-kind machine) (:crawler 1.25) (:sentinel 2.0) (:skitter 0.56)))
@@ -81,13 +82,13 @@
                        (#\q (push (make-machine :kind :skitter :x x :z z :health 1
                                                  :phase (* 1.3 (+ row column)))
                                    reserves))
-                       (#\c (push (make-machine :x x :z z :phase (* 0.9 (+ row column))) machines))
-                       (#\a (push (make-machine :x x :z z :delay 3.0 :phase (* 0.9 (+ row column)))
+                       (#\c (push (make-machine :x x :z z :health 4 :phase (* 0.9 (+ row column))) machines))
+                       (#\a (push (make-machine :x x :z z :health 4 :delay 3.0 :phase (* 0.9 (+ row column)))
                                    machines))
                        (#\d (push (make-machine :kind :skitter :x x :z z :health 1
                                                  :phase (* 1.3 (+ row column)))
                                    machines))
-                       (#\s (push (make-machine :kind :sentinel :x x :z z :health 5
+                       (#\s (push (make-machine :kind :sentinel :x x :z z :health 6
                                                  :attack-time 0.4) machines)))))
     (assert (and start panel gate exit))
     (make-sector :label label :objective objective :approach approach
@@ -130,7 +131,7 @@
     '("###########"
       "#    X    #"
       "# c BBB s #"
-      "#  w + w  #"
+      "#  w + ~  #"
       "# ~ B B ~ #"
       "#####G#####"
       "# P  +    #"
@@ -189,7 +190,7 @@
     "EVACUATION CONTROL" "POWER THE EVACUATION RELAY" "CLEAR THE CONTROL DECK" "POWER RELAY"
     '("#############"
       "#  r qXq r  #"
-      "# s w + w s #"
+      "# s ~ + ~ s #"
       "# B B + B B #"
       "# c   +   c #"
       "######G######"
@@ -225,7 +226,7 @@
   ;; The storm surge: FLOOD is the depth of water over the deck in metres. It
   ;; rises all the time; pumps (the sector's main control and its breakers)
   ;; drain it for PUMPING seconds, and storm surges add SURGE-RISE in a rush.
-  (flood 0.0) (pumping 0.0) (surge-time 24.0) (surge-rise 0.0)
+  (flood 0.0) (pumping 0.0) (surge-time 24.0) (surge-rise 0.0) (pump-cooldown 0.0)
   (flood-warned nil) (drowning 0.0) (loss-cause nil))
 
 (defun eye-height (game)
@@ -263,6 +264,9 @@
   (let ((snapshot (game-checkpoint game)))
     (if (and snapshot (eq (game-status game) :lost))
         (let ((retry (copy-game-state snapshot)))
+          ;; Never restart on the edge of death: a checkpoint saved at low
+          ;; integrity would otherwise trap the runner in a loop.
+          (setf (game-health retry) (max (game-health retry) 70))
           (setf (game-flood retry) (min (game-flood retry) 0.4)
                 (game-drowning retry) 0.0 (game-flood-warned retry) nil
                 (game-checkpoint retry) snapshot
@@ -309,6 +313,7 @@
                 (game-pickups game) nil
                 (game-flood game) 0.0 (game-pumping game) 0.0 (game-surge-rise game) 0.0
                 (game-surge-time game) 20.0 (game-flood-warned game) nil (game-drowning game) 0.0
+                (game-pump-cooldown game) 0.0
                 (game-health game) (max 66 (game-health game)))
           (when (and (= (game-sector-index game) +scatter-sector+) (not (game-has-scatter game)))
             (setf (game-has-scatter game) t
@@ -689,13 +694,65 @@ round found its weak point."
   "A sideways drift so machines spread out and flank rather than queue."
   (* amount (sin (+ (* 1.3 (game-time game)) (machine-phase machine)))))
 
+(defun path-toward (game x z tx tz &optional (radius 0.3))
+  "Next waypoint from X Z toward TX TZ, by breadth-first search over a 0.5 m grid
+of the sector floor, so a mover can find its way around walls."
+  (let* ((floor (sector-floor (current-sector game)))
+         (x0 (- (world-box-x floor) (/ (world-box-width floor) 2)))
+         (z0 (- (world-box-z floor) (/ (world-box-depth floor) 2)))
+         (cols (floor (world-box-width floor) 0.5)) (rows (floor (world-box-depth floor) 0.5))
+         (walls (obstacles game)))
+    (flet ((cell (x z) (cons (max 0 (min (1- cols) (floor (- x x0) 0.5)))
+                             (max 0 (min (1- rows) (floor (- z z0) 0.5)))))
+           (center (c) (list (+ x0 (* 0.5 (car c)) 0.25) (+ z0 (* 0.5 (cdr c)) 0.25))))
+      (flet ((free (c) (destructuring-bind (cx cz) (center c)
+                         (notany (lambda (wall) (overlaps-p cx cz radius wall)) walls))))
+        (let* ((start (cell x z)) (goal (cell tx tz))
+               (previous (make-hash-table :test 'equal))
+               (queue (list start)) (tail queue))
+          (setf (gethash start previous) :start)
+          (loop while queue
+                do (let ((c (pop queue)))
+                     (when (null queue) (setf tail nil))
+                     (when (equal c goal) (return))
+                     (dolist (d '((1 . 0) (-1 . 0) (0 . 1) (0 . -1)))
+                       (let ((n (cons (+ (car c) (car d)) (+ (cdr c) (cdr d)))))
+                         (when (and (< -1 (car n) cols) (< -1 (cdr n) rows)
+                                    (not (gethash n previous)) (or (equal n goal) (free n)))
+                           (setf (gethash n previous) c)
+                           (let ((link (list n)))
+                             (if tail (setf (cdr tail) link tail link) (setf queue link tail link))))))))
+          (if (not (gethash goal previous))
+              (list tx tz)
+              (let ((path (loop for c = goal then (gethash c previous)
+                                until (eq c :start) collect c)))
+                (center (or (nth (max 0 (- (length path) 3)) path) goal)))))))))
+
+(defun chase-vector (game machine dx dz distance)
+  "Unit direction for a machine closing on the runner: straight when the way is
+clear, otherwise toward a waypoint around the walls (re-planned twice a second)."
+  (if (clear-line-p game (machine-x machine) 0.5 (machine-z machine) distance dx dz)
+      (values (/ dx distance) (/ dz distance))
+      (progn
+        (when (or (null (machine-waypoint machine)) (<= (machine-repath machine) 0.0)
+                  (< (+ (expt (- (first (machine-waypoint machine)) (machine-x machine)) 2)
+                        (expt (- (second (machine-waypoint machine)) (machine-z machine)) 2))
+                     0.04))
+          (setf (machine-waypoint machine)
+                (path-toward game (machine-x machine) (machine-z machine) (game-x game) (game-z game) 0.4)
+                (machine-repath machine) 0.5))
+        (let* ((wx (- (first (machine-waypoint machine)) (machine-x machine)))
+               (wz (- (second (machine-waypoint machine)) (machine-z machine)))
+               (w (max 0.01 (sqrt (+ (* wx wx) (* wz wz))))))
+          (values (/ wx w) (/ wz w))))))
+
 (defun update-crawler (game machine dt dx dz distance)
   (when (< distance 4.4) (setf (game-intensity game) 2))
   (when (and (< distance 8.0) (<= (machine-warning-time machine) 0)
              (not (event-p game :sentinel-warning)))
     (emit-warning game machine :warning)
     (setf (machine-warning-time machine) 6.0))
-  (when (< distance 7.0) (setf (machine-alert machine) t))
+  (when (< distance 9.0) (setf (machine-alert machine) t))
   (when (machine-alert machine)
     (decf (machine-mode-time machine) dt)
     (ecase (machine-mode machine)
@@ -740,12 +797,12 @@ round found its weak point."
           (effect game :windup (machine-x machine) (machine-z machine)))
          ((> distance 0.95)
           (when (<= (machine-attack-time machine) 0.6)
+            (multiple-value-bind (ux uz) (chase-vector game machine dx dz distance)
             (let* ((side (if (> distance 2.0) (weave game machine 0.7) 0.0))
-                   (ux (/ dx distance)) (uz (/ dz distance))
                    (vx (- ux (* side uz))) (vz (+ uz (* side ux)))
                    (norm (sqrt (+ (* vx vx) (* vz vz)))))
-              (walk-machine game machine (* (/ vx norm) dt 1.5) (* (/ vz norm) dt 1.5) 1.5 0.4
-                            :crawler-step 0.33))))
+              (walk-machine game machine (* (/ vx norm) dt 1.9) (* (/ vz norm) dt 1.9) 1.9 0.4
+                            :crawler-step 0.33)))))
          ((<= (machine-attack-time machine) 0)
           (setf (machine-attack-time machine) 0.85)
           (effect game :lunge (machine-x machine) (machine-z machine))
@@ -757,7 +814,7 @@ round found its weak point."
   (when (machine-alert machine)
     (decf (machine-mode-time machine) dt)
     (face-toward machine dx dz)
-    (let ((ux (/ dx distance)) (uz (/ dz distance)))
+    (multiple-value-bind (ux uz) (chase-vector game machine dx dz distance)
       (cond
         ((eq (machine-mode machine) :recover)
          ;; Hit and run: it scuttles back out after a bite.
@@ -774,10 +831,10 @@ round found its weak point."
          (setf (machine-attack-time machine) 1.1
                (machine-mode machine) :recover (machine-mode-time machine) 0.45)
          (effect game :lunge (machine-x machine) (machine-z machine))
-         (damage-player game 7 (machine-x machine) (machine-z machine)))))))
+         (damage-player game 9 (machine-x machine) (machine-z machine)))))))
 
 (defun sentinel-can-see-p (game machine dx dz distance)
-  (and (> distance 0.01) (< distance 8.0) (or (plusp (game-sector-index game)) (< (game-z game) -5.0))
+  (and (> distance 0.01) (< distance 12.5) (or (plusp (game-sector-index game)) (< (game-z game) -5.0))
        (clear-line-p game (machine-x machine) 1.45 (machine-z machine) distance dx dz)))
 
 (defun update-sentinel (game machine dx dz distance)
@@ -791,7 +848,7 @@ round found its weak point."
     (when (<= (machine-attack-time machine) 0)
       (cond ((machine-charging machine)
              (setf (machine-charging machine) nil
-                   (machine-attack-time machine) 1.35)
+                   (machine-attack-time machine) 1.15)
              (emit game :sentinel-fire (machine-x machine) (machine-z machine))
              (effect game :beam (machine-x machine) (machine-z machine)
                      (machine-charge-x machine) (machine-charge-z machine) visible)
@@ -810,6 +867,11 @@ round found its weak point."
     (setf (machine-hit-time machine) (max 0.0 (- (machine-hit-time machine) dt)))
     (unless (plusp (machine-health machine))
       (incf (machine-dead-time machine) dt)))
+  (when (and (game-gate-open game)
+             (<= (count-if (lambda (machine) (plusp (machine-health machine))) (game-machines game)) 2))
+    ;; The last stragglers come looking for the runner.
+    (dolist (machine (game-machines game))
+      (when (machine-active-p game machine) (setf (machine-alert machine) t))))
   (when (game-gate-open game)
     (dolist (machine (game-machines game))
       (when (and (eq (game-status game) :playing) (machine-active-p game machine))
@@ -821,6 +883,7 @@ round found its weak point."
             (effect game :emerge (machine-x machine) (machine-z machine))))
         (decf (machine-attack-time machine) dt)
         (decf (machine-warning-time machine) dt)
+        (decf (machine-repath machine) dt)
         (let* ((dx (- (game-x game) (machine-x machine)))
                (dz (- (game-z game) (machine-z machine)))
                (distance (max 0.01 (sqrt (+ (* dx dx) (* dz dz))))))
@@ -830,6 +893,10 @@ round found its weak point."
             (:crawler (update-crawler game machine dt dx dz distance))
             (:skitter (update-skitter game machine dt dx dz distance))
             (:sentinel (update-sentinel game machine dx dz distance))))))))
+
+(defun hatch-locked-p (game)
+  "Is the sector's exit hatch still held shut, by the finale or by machines?"
+  (or (finale-locked-p game) (threats-remain-p game)))
 
 (defun finale-locked-p (game)
   (and (sector-reserves (current-sector game))
@@ -878,9 +945,17 @@ round found its weak point."
            (point (if (game-gate-open game) (sector-exit sector) (sector-panel sector))))
       (cond
         ((and breaker (near-panel-p game (first breaker) (second breaker) 1.6)) :breaker)
+        ((and (game-gate-open game)
+              (near-panel-p game (first (sector-panel sector)) (second (sector-panel sector)) 1.6))
+         ;; Once open, the main control can re-run the pumps after they recharge.
+         (cond ((eq (game-finale-phase game) :purge) :pumps-locked)
+               ((plusp (game-pump-cooldown game)) :pumps-charging)
+               (t :pumps)))
         ((near-panel-p game (first point) (second point) 1.6)
          (cond ((not (game-gate-open game)) (if breaker :gate-locked :gate))
                ((finale-locked-p game) :sealed)
+               ;; The machines hold every hatch lock until they are destroyed.
+               ((threats-remain-p game) :hatch-sealed)
                (t :evacuation)))))))
 
 (defconstant +drown-margin+ 0.05
@@ -888,7 +963,7 @@ round found its weak point."
 
 (defun flood-rate (game)
   "Metres per second the surge raises the deck water in the current sector."
-  (aref #(0.010 0.012 0.014 0.016 0.018 0.020) (game-sector-index game)))
+  (aref #(0.010 0.011 0.012 0.013 0.014 0.016) (game-sector-index game)))
 
 (defun head-under-p (game)
   (> (game-flood game) (- (eye-height game) +drown-margin+)))
@@ -897,14 +972,19 @@ round found its weak point."
   "Deep water drags at the legs: full pace below the shins, half at chest depth."
   (- 1.0 (* 0.5 (min 1.0 (max 0.0 (/ (- (game-flood game) 0.15) 1.0))))))
 
+(defconstant +pump-recharge+ 40.0
+  "Seconds before a sector's main control can run the pumps again.")
+
 (defun start-pumps (game seconds)
   (setf (game-pumping game) (max (game-pumping game) seconds)
+        (game-pump-cooldown game) (max (game-pump-cooldown game) +pump-recharge+)
         (game-flood-warned game) nil)
   (emit game :drain))
 
 (defun update-flood (game dt)
   "Raise the surge water, run the pumps, and drown a runner whose head is under."
   (let ((finale-surge (eq (game-finale-phase game) :purge)))
+    (setf (game-pump-cooldown game) (max 0.0 (- (game-pump-cooldown game) dt)))
     (cond
       ((plusp (game-pumping game))
        (setf (game-pumping game) (max 0.0 (- (game-pumping game) dt))
@@ -1024,8 +1104,13 @@ round found its weak point."
                          (effect game :splash x z))
                   (emit game :footstep)))))))
     (let ((panel (when interact (available-panel game))))
+      (when (eq panel :pumps)
+        (start-pumps game 7.0)
+        (effect game :breaker))
       (when (eq panel :breaker)
-        (start-pumps game 3.0)
+        (let ((cooldown (game-pump-cooldown game)))
+          (start-pumps game 3.0)
+          (setf (game-pump-cooldown game) cooldown))
         (incf (game-breakers-reset game))
         (set-checkpoint game)
         (emit game :breaker)

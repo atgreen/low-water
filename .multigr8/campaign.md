@@ -1,0 +1,43 @@
+# Low Water campaign plan
+
+Four missions, 5–6 sectors each, each with its own colour theme and Gloopy score variation.
+A /loop works through the steps below one verified step per iteration. Tick each step off
+with a one-line note.
+
+## Story
+
+You are the barrier's last on-shift maintenance technician. The storm surge shorted the
+station's control core, and its maintenance machines still run their flood-emergency
+routine: seal and defend every space, which now includes keeping you out. Each mission
+brings you closer to the core; the last one shuts it down. Told through short briefing
+screens between missions and in-world signs and terminals, with no cutscenes.
+
+## Missions
+
+1. **Intake Station:** the existing six sectors (crawlers, sentinels, skitters; rising flood and pumps).
+2. **Tidal Locks:** lock chambers and valve galleries.
+   - New enemy: shielded wardens, hit from behind or on the exposed core.
+   - Water twist: lock chambers you fill and empty to reach raised walkways or drown machines.
+   - Water snakes: smooth, slithery eels in water deeper than about 0.4 m.
+3. **Storm Deck:** the barrier crest, open to the sky.
+   - New enemy: flying drones.
+   - Water twist: waves sweep the deck, so you time crossings between them.
+4. **Control Core:** flooded server halls with total flooding you climb away from, and a boss (the core's maintenance rig).
+
+## Steps
+
+- [x] 1. Balance mission 1 with the headless sim and a less perfect autopilot. *Done:* `make balance`. The hatch stays locked until a sector's machines are dead, the pumps can be re-run every 40 s, machines path around walls, stragglers hunt you, retries restore 70 integrity, and tougher machines put the imperfect bot through 2–5 deaths with real tension in the middle sectors.
+- [ ] 2. Campaign framework: missions, mission select, saves and best times, briefings, difficulty, story text.
+- [ ] 3. Mission 2 part A: maps, theme, lock-chamber fill and drain.
+- [ ] 4. Mission 2 part B: warden enemy.
+- [ ] 5. Mission 2 part C: water snakes, plus any renderer primitive they need.
+- [ ] 6. Mission 2 part D: polish, gallery review, smoke coverage.
+- [ ] 7. Mission 3 Storm Deck: maps, open sky, drones, sweeping waves.
+- [ ] 8. Mission 4 Control Core: maps, total flood, boss, ending and credits.
+- [ ] 9. Weapon and upgrade carry-over, and optional secrets per mission.
+- [ ] 10. Music and sound: a Gloopy score variation per mission, and effects for every new event.
+- [ ] 11. Final pass: README, RELEASE.md and docs, gallery review, package build.
+
+## Blocked or waiting on the user
+
+(none)

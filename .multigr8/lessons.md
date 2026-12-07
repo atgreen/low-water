@@ -7,3 +7,10 @@
 - Music is composed in Gloopy (`music/`) with the VSCO 2 CE (CC0) orchestral samples, fetched outside the repo by `tools/fetch-orchestra.sh` and rendered with `make score` (~6 minutes), and the WAVs in `assets/music/` are baked into the executable. Never hand-synthesize the score in Lisp.
 - Map sectors run toward +z (start row at the bottom, exit at row 1); spawn with yaw = pi. Sector 0 runs toward -z.
 - When several agents share the working tree, commit with pathspecs only, and test your own files against HEAD in a temporary `git worktree` if someone else's file is mid-edit.
+
+## Balancing
+- `make balance` runs two headless autopilots in seconds to a few minutes, with no rendering. The perfect smoke autopilot only proves the game can be finished; difficulty needs the imperfect bot in `tools/sim-human.lisp`. That bot has a reaction delay, aim error and lag, a field-of-view penalty and only occasional dodges, and it uses `path-toward` to get around walls.
+- Bot bugs look like balance problems. Check a `STUCK` dump or a trace (`(defparameter cl-user::*debug* t)`) before retuning the game.
+- Sentinel range is the most sensitive difficulty setting: 11 m was trivial and 14 m was brutal. 12.5 m works.
+- Never let `sort` loose on a list that `remove-if-not` might share with game state; copy it first.
+
