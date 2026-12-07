@@ -325,10 +325,12 @@ it is to the runner's head."
          (title "LOW WATER")
          (x (floor (- *hud-width* (text-width title scale)) 2)))
     (glow-text x top scale title '(.86 .95 1.0) alpha)
-    ;; A waterline cuts across the lower half of the letters.
-    (let ((line-top (+ top (* 5 scale) (round (* scale 0.5 (sin (* time 0.8)))))))
-      (lw-hud-gradient (float (- x (* 2 scale)) 1.0) (float (- *hud-height* line-top (* 2 scale)) 1.0)
-                       (float (+ (text-width title scale) (* 4 scale)) 1.0) (float (* 2 scale) 1.0)
+    ;; A waterline cuts across the lower half of the letters. The water's bed
+    ;; stays at the foot of the letters; only its surface rises and falls.
+    (let* ((line-top (+ top (* 5 scale) (round (* scale 0.5 (sin (* time 0.8))))))
+           (bed (+ top (* 7 scale))))
+      (lw-hud-gradient (float (- x (* 2 scale)) 1.0) (float (- *hud-height* bed) 1.0)
+                       (float (+ (text-width title scale) (* 4 scale)) 1.0) (float (- bed line-top) 1.0)
                        .05 .35 .40 (float (* .55 alpha) 1.0) .25 .95 .85 (float (* .0 alpha) 1.0))
       (rect (- x (* 2 scale)) line-top (+ (text-width title scale) (* 4 scale)) (max 1 (floor scale 4))
             +teal+ (* 0.8 alpha)))
