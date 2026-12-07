@@ -434,9 +434,9 @@
     "SPRAY LINE" "OPEN THE SPRAY GATE" "HOLD THE SPRAY LINE" "OPEN THE SPRAY GATE"
     '("#############"
       "%     X     %"
-      "% s       s %"
+      "% s         %"
       "%  B  +  B  %"
-      "% f   +   f %"
+      "% f   +   d %"
       "%  B  +  B  %"
       "######G######"
       "%     +  P  %"
@@ -449,7 +449,7 @@
    (sector-from-map
     "CORE SHAFT" "ARM THE SHAFT HOIST" "HOLD THE SHAFT HEAD" "ARM THE SHAFT HOIST"
     '("#############"
-      "%  r qXq r  %"
+      "%    qXq    %"
       "% s   +   f %"
       "% B   +   B %"
       "% W   +   c %"
@@ -502,7 +502,7 @@
                 "TIME YOUR CROSSINGS BETWEEN THE WAVES.  DO NOT GET CAUGHT IN THE OPEN."
                 "REACH THE CORE ACCESS SHAFT AT THE FAR PIER.")
     :goal "REACH THE CORE ACCESS SHAFT" :outcome "SHAFT REACHED"
-    :sectors *storm-route* :flood-rates #(0.009 0.010 0.011 0.012 0.013)
+    :sectors *storm-route* :flood-rates #(0.008 0.009 0.010 0.010 0.011)
     :epilogue "THE STORM IS BEHIND YOU.  THE CORE IS BELOW.")
    (make-mission
     :name "CONTROL CORE" :code "M4"
@@ -1324,12 +1324,12 @@ sight for half a second, then fire a quick bolt, and keep moving."
       (case (machine-mode machine)
         (:windup
          (when (<= (machine-mode-time machine) 0)
-           (setf (machine-mode machine) nil (machine-attack-time machine) 1.7)
+           (setf (machine-mode machine) nil (machine-attack-time machine) 2.5)
            (emit game :drone-fire (machine-x machine) (machine-z machine))
            (effect game :bolt (machine-x machine) (machine-lift machine) (machine-z machine)
                    (game-x game) (- eye 0.2) (game-z game))
            (when visible
-             (damage-player game 8 (machine-x machine) (machine-z machine)))))
+             (damage-player game 6 (machine-x machine) (machine-z machine)))))
         (t
          ;; Circle the runner at 5-7 m, drifting in and out, flying over low walls.
          (let* ((range (+ 6.0 (sin (+ (* 0.7 (game-time game)) (machine-phase machine)))))
@@ -1342,8 +1342,8 @@ sight for half a second, then fire a quick bolt, and keep moving."
                (move-actor game (machine-x machine) (machine-z machine)
                            (* 3.0 dt (/ vx norm)) (* 3.0 dt (/ vz norm)) 0.35 2.0)
              (setf (machine-x machine) x (machine-z machine) z)))
-         (when (and visible (< distance 12.0) (<= (machine-attack-time machine) 0))
-           (setf (machine-mode machine) :windup (machine-mode-time machine) 0.5
+         (when (and visible (< distance 10.0) (<= (machine-attack-time machine) 0))
+           (setf (machine-mode machine) :windup (machine-mode-time machine) 0.65
                  (machine-charge-x machine) (game-x game) (machine-charge-z machine) (game-z game))
            (emit-warning game machine :sentinel-warning)))))))
 
@@ -1641,7 +1641,7 @@ water sweeping along x that throws down anyone caught in the open."
                     (<= (min old new) (game-x game) (max old new)))
            (setf (game-wave-struck game) t)
            (unless (sheltered-p game (game-x game) (game-z game) dir)
-             (damage-player game 18 (- (game-x game) dir) (game-z game))
+             (damage-player game 14 (- (game-x game) dir) (game-z game))
              (multiple-value-bind (x z)
                  (move-actor game (game-x game) (game-z game) (* dir 2.4) 0.0 0.25 (game-feet game))
                (setf (game-x game) x (game-z game) z))
@@ -1650,7 +1650,7 @@ water sweeping along x that throws down anyone caught in the open."
              (effect game :wave-hit (game-x game) (game-z game))))
          (when (or (> new (+ x1 2.0)) (< new (- x0 2.0)))
            (setf (game-wave-front game) nil
-                 (game-wave-time game) (+ 22.0 (random 8.0 (game-random game)))))))
+                 (game-wave-time game) (+ 28.0 (random 8.0 (game-random game)))))))
       (t
        (let ((before (game-wave-time game)))
          (decf (game-wave-time game) dt)

@@ -511,7 +511,7 @@
                (dotimes (i 300) (step-game game (/ 1.0 60) 0 0 0 0 nil nil))
                (- 100 (game-health game)))))
       ;; Caught in the open, a wave hurts.
-      (assert (>= (wave-damage 20.0 -6.0) 18))
+      (assert (>= (wave-damage 20.0 -6.0) 14))
       ;; In the lee of a breakwater (down-wave of it) the runner is spared.
       (assert (zerop (wave-damage 13.6 -9.0)))
       ;; ...but on the side facing the wave it is no shelter at all.
