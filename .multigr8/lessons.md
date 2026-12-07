@@ -13,4 +13,7 @@
 - Bot bugs look like balance problems. Check a `STUCK` dump or a trace (`(defparameter cl-user::*debug* t)`) before retuning the game.
 - Sentinel range is the most sensitive difficulty setting: 11 m was trivial and 14 m was brutal. 12.5 m works.
 - Never let `sort` loose on a list that `remove-if-not` might share with game state; copy it first.
+- Run `tools/sim.lisp` and check that it printed `RESULT WON` before committing. It loads the desktop system, so it catches redefinitions that `make check` (core system only) cannot. Example: a `wall-top` in game.lisp was silently replaced by scene.lisp's version. Never chain `git commit` after a command whose failure you do not test.
+- `make smoke` runs each mission as a separate SBCL process that compiles the source when it starts. Editing `src/` while it runs makes later missions test half-written code. Stay off the source until the run finishes, or write new work to files that aren't loaded yet.
+- Any new machine kind must be added to every `ecase` on `machine-kind` and `machine-mode`. A warden reached the crawler-only `:recover` mode through `damage-machine`.
 
