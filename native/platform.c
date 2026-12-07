@@ -93,9 +93,37 @@ static const char *scene_vertex_source =
     "layout(location=0) in vec3 iCenter; layout(location=1) in vec3 iSize;\n"
     "layout(location=2) in vec3 iParams;\n"
     "uniform vec3 eye, rightAxis, upAxis, lookAxis; uniform float aspect, focal;\n"
-    "uniform int viewModel, shape;\n"
+    "uniform int viewModel, shape; uniform float time; uniform vec4 breaker;\n"
     "out vec3 vWorld, vNormal, vLocal; flat out vec3 vSize; flat out int vMat;\n"
-    "flat out float vGlow; out float vDepth;\n"
+    "flat out float vGlow; out float vDepth; out float vFoam;\n"
+    /* Water surfaces: a grid displaced by four summed Gerstner waves (swell AMP),
+       optionally carrying a breaking wave across x (BREAKER: front, dir, height, on). */
+    "const int GRID = 96;\n"
+    "void water(vec2 p, float amp, bool breaking, out vec3 d, out vec3 n, out float foam) {\n"
+    "  vec2 dirs[4] = vec2[4](vec2(.958,.287), vec2(-.371,.928), vec2(.8,-.6), vec2(-.981,-.196));\n"
+    "  float lens[4] = float[4](7.0, 4.3, 2.9, 1.7); float amps[4] = float[4](1.0, .55, .35, .2);\n"
+    "  d = vec3(0.0); vec3 g = vec3(0.0); foam = 0.0;\n"
+    "  for (int i = 0; i < 4; ++i) {\n"
+    "    float k = 6.2831853 / lens[i], c = sqrt(9.8 / k), A = amp * amps[i];\n"
+    "    float Q = A > 0.0 ? min(.9, .45 / (k * A * 4.0)) : 0.0;\n"
+    "    float f = k * (dot(dirs[i], p) - c * time), cf = cos(f), sf = sin(f);\n"
+    "    d += vec3(Q*A*dirs[i].x*cf, A*sf, Q*A*dirs[i].y*cf);\n"
+    "    g += vec3(dirs[i].x*k*A*cf, Q*k*A*sf, dirs[i].y*k*A*cf);\n"
+    "  }\n"
+    "  if (amp > 0.0) foam = smoothstep(.55, 1.0, d.y / (amp * 1.9));\n"
+    "  float slope = 0.0;\n"
+    "  if (breaking && breaker.w > .5) {\n"
+    "    float H = breaker.z * (1.0 + .18*sin(.55*p.y + 1.3*time) + .1*sin(1.7*p.y - 2.1*time));\n"
+    "    float u = (p.x - breaker.x) * breaker.y;\n" /* distance ahead of the crest */
+    "    float s = u > 0.0 ? .55 : 2.6;\n" /* steep face ahead, long back slope behind */
+    "    float h = H * exp(-(u*u) / (s*s));\n"
+    "    d.y += h;\n"
+    "    d.x += breaker.y * .45 * H * exp(-((u + .35)*(u + .35)) / .45);\n" /* the crest leans over its face */
+    "    slope = -2.0 * u / (s*s) * h * breaker.y;\n"
+    "    foam = max(foam, smoothstep(.86, .99, h / max(H, .01)) * .8 + smoothstep(.05, .35, u) * smoothstep(.9, .45, u) * .9);\n"
+    "  }\n"
+    "  n = normalize(vec3(-g.x - slope, 1.0 - g.y, -g.z));\n"
+    "}\n"
     "const vec3 p[8] = vec3[8](vec3(-1,-1,-1),vec3(1,-1,-1),vec3(1,1,-1),vec3(-1,1,-1),"
     "vec3(-1,-1,1),vec3(1,-1,1),vec3(1,1,1),vec3(-1,1,1));\n"
     "const int corners[36] = int[36](0,2,1,0,3,2,4,5,6,4,6,7,0,4,7,0,7,3,1,2,6,1,6,5,"
@@ -114,11 +142,21 @@ static const char *scene_vertex_source =
     "    vec3 u = vec3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph));\n"
     "    local = u * iSize * .5;\n"
     "    n0 = normalize(u / max(iSize, vec3(1e-4)));\n"
+    "  } else if (shape == 2) {\n"
+    "    int quad = gl_VertexID / 6, k = gl_VertexID - quad * 6;\n"
+    "    ivec2 o[6] = ivec2[6](ivec2(0,0), ivec2(1,0), ivec2(1,1), ivec2(0,0), ivec2(1,1), ivec2(0,1));\n"
+    "    vec2 uv = (vec2(quad - (quad / GRID) * GRID, quad / GRID) + vec2(o[k])) / float(GRID);\n"
+    "    vec2 q = iCenter.xz + (uv - .5) * iSize.xz;\n"
+    "    vec3 d, nn; float foam;\n"
+    "    water(q, iSize.y, iParams.x > .5, d, nn, foam);\n"
+    "    local = vec3(q.x + d.x, iCenter.y + d.y, q.y + d.z) - iCenter;\n"
+    "    n0 = nn; vFoam = foam;\n"
     "  } else {\n"
     "    local = p[corners[gl_VertexID]] * iSize * .5;\n"
     "    n0 = normals[gl_VertexID / 6];\n"
     "  }\n"
-    "  float c = cos(iParams.x), s = sin(iParams.x);\n"
+    "  if (shape != 2) vFoam = 0.0;\n"
+    "  float c = shape == 2 ? 1.0 : cos(iParams.x), s = shape == 2 ? 0.0 : sin(iParams.x);\n"
     "  vec3 r = vec3(c*local.x - s*local.z, local.y, s*local.x + c*local.z);\n"
     "  vec3 n = vec3(c*n0.x - s*n0.z, n0.y, s*n0.x + c*n0.z);\n"
     "  vec3 world = iCenter + r;\n"
@@ -139,7 +177,7 @@ static const char *scene_vertex_source =
 static const char *scene_fragment_source =
     "#version 330 core\n"
     "in vec3 vWorld, vNormal, vLocal; flat in vec3 vSize; flat in int vMat;\n"
-    "flat in float vGlow; in float vDepth; out vec4 pixel;\n"
+    "flat in float vGlow; in float vDepth; in float vFoam; out vec4 pixel;\n"
     "uniform vec3 eye, lookAxis, rightAxisV; uniform float time, flash, fogDensity, waterLevel, tideLevel;\n"
     "uniform float torch; uniform int viewModel;\n"
     "uniform vec3 fogColor, ambientSky, ambientGround;\n"
@@ -207,13 +245,16 @@ static const char *scene_fragment_source =
     "    float t = time;\n"
     "    vec2 ripple = vec2(sin(w.x*3.1 + t*1.7 + sin(w.y*1.3 + t)), sin(w.y*2.7 - t*1.3 + sin(w.x*1.7)))\n"
     "      + .6*vec2(noise(w*2.0 + t*.6) - .5, noise(w*2.0 - t*.5 + 9.0) - .5);\n"
-    "    N = normalize(vec3(ripple.x*.06, 1.0, ripple.y*.06));\n"
+    "    N = normalize(N + vec3(ripple.x*.06, 0.0, ripple.y*.06));\n" /* ripple the real surface */
     "    float fres = .04 + .96*pow(1.0 - max(dot(N, V), 0.0), 5.0);\n"
     "    albedo = lin(base) * (.8 + .4*noise(w*.8 + t*.15));\n"
     "    float foam = smoothstep(.58, .78, noise(w*1.7 + vec2(t*.35, -t*.2)) * .6 + noise(w*5.0 - t*.5) * .4);\n"
     "    albedo += vec3(.10, .13, .13) * foam * step(.5, N.y);\n"
+    "    float crest = clamp(vFoam, 0.0, 1.0) * (.75 + .5*noise(w*3.0 + t*1.5));\n"
+    "    albedo = mix(albedo, vec3(.62, .68, .68), clamp(crest, 0.0, 1.0));\n"
     "    gloss = 220.0; specular = 2.2; alpha = mix(.72, .96, fres);\n"
-    "    if (vGlow < 0.0) alpha *= -vGlow;\n" /* negative glow: opacity of a thin sheet */
+    "    if (vGlow < 0.0) alpha *= -vGlow;\n"
+    "    alpha = max(alpha, .95 * clamp(crest, 0.0, 1.0));\n" /* negative glow: opacity of a thin sheet */
     "    albedo = mix(albedo, fogColor*.9, fres*.6);\n"
     "  } else if (kind == 8) {\n" /* corroded pipe */
     "    float rust = smoothstep(.45, .7, fbm(uv*3.0 + N.xy*4.0));\n"
@@ -397,6 +438,9 @@ typedef struct { float cx, cy, cz, w, h, d, yaw, material, glow; } Instance;
 enum { MAX_INSTANCES = 8192 };
 static Instance rounded[MAX_INSTANCES / 4];
 static size_t rounded_count;
+static Instance surfaces[32];
+static size_t surface_count;
+static float breaker_state[4];
 static Instance opaque[MAX_INSTANCES], translucent[MAX_INSTANCES / 4],
     additive[MAX_INSTANCES / 2], weapon[512];
 static size_t opaque_count, translucent_count, additive_count, weapon_count;
@@ -412,7 +456,7 @@ static int fbo_width, fbo_height;
 static float render_scale = 1.0f;
 
 static struct {
-    GLint eye, right, up, look, aspect, focal, view_model, shape, time, flash, fog_density;
+    GLint eye, right, up, look, aspect, focal, view_model, shape, breaker, time, flash, fog_density;
     GLint water_level, tide_level, torch, fog_color, ambient_sky, ambient_ground;
     GLint light_pos, light_color, light_count, albedos, kinds, right_v;
 } su;
@@ -541,7 +585,7 @@ static int setup_renderer(void) {
 
 #define U(field, name) su.field = glGetUniformLocation(scene_program, name)
     U(eye, "eye"); U(right, "rightAxis"); U(up, "upAxis"); U(look, "lookAxis");
-    U(aspect, "aspect"); U(focal, "focal"); U(view_model, "viewModel"); U(shape, "shape"); U(time, "time");
+    U(aspect, "aspect"); U(focal, "focal"); U(view_model, "viewModel"); U(shape, "shape"); U(breaker, "breaker"); U(time, "time");
     U(flash, "flash"); U(fog_density, "fogDensity"); U(water_level, "waterLevel");
     U(tide_level, "tideLevel"); U(torch, "torch"); U(fog_color, "fogColor");
     U(ambient_sky, "ambientSky"); U(ambient_ground, "ambientGround");
@@ -792,7 +836,8 @@ void lw_begin(float x, float y, float z, float yaw, float pitch, float zoom, int
     scene_water = water_level;
     scene_torch = torch;
     light_count = 0;
-    opaque_count = translucent_count = additive_count = weapon_count = rounded_count = 0;
+    opaque_count = translucent_count = additive_count = weapon_count = rounded_count = surface_count = 0;
+    breaker_state[3] = 0.0f;
     weapon_mode = 0;
 }
 
@@ -830,6 +875,21 @@ void lw_ellipsoid(float x, float y, float z, float w, float h, float d, float ya
     if (material < 0 || material >= 40) material = 0;
     Instance instance = {x, y, z, w, h, d, yaw, (float)material, glow};
     if (rounded_count < sizeof rounded / sizeof rounded[0]) rounded[rounded_count++] = instance;
+}
+
+/* A water surface: an AMP-high Gerstner swell over a W x D patch centred at X Y
+   Z. BREAKING carries the breaking wave set by lw_set_breaker. OPACITY scales
+   the water's alpha, as negative glow does for boxes. */
+void lw_water(float x, float y, float z, float w, float amp, float d, int breaking, int material,
+              float opacity) {
+    if (material < 0 || material >= 40) material = 0;
+    Instance instance = {x, y, z, w, amp, d, breaking ? 1.0f : 0.0f, (float)material, -opacity};
+    if (surface_count < sizeof surfaces / sizeof surfaces[0]) surfaces[surface_count++] = instance;
+}
+
+void lw_set_breaker(float front, float direction, float height, int active) {
+    breaker_state[0] = front; breaker_state[1] = direction;
+    breaker_state[2] = height; breaker_state[3] = active ? 1.0f : 0.0f;
 }
 
 void lw_begin_weapon(void) { weapon_mode = 1; }
@@ -909,6 +969,14 @@ void lw_end_scene(float damage, float fade, float exposure, float desaturate) {
     glDepthMask(GL_FALSE);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     draw_instances(translucent, translucent_count);
+    if (surface_count) {
+        glUniform4fv(su.breaker, 1, breaker_state);
+        glUniform1i(su.shape, 2);
+        glDisable(GL_CULL_FACE); /* water is seen from above and, underwater, from below */
+        draw_shapes(surfaces, surface_count, 96 * 96 * 6);
+        glEnable(GL_CULL_FACE);
+        glUniform1i(su.shape, 0);
+    }
     glBlendFunc(GL_ONE, GL_ONE);
     glDisable(GL_CULL_FACE);
     draw_instances(additive, additive_count);

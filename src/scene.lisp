@@ -986,18 +986,18 @@ back breaks the surface."
     (when (> level 0.004)
       (let ((opacity (min 1.0 (/ level 0.3))))
         (dolist (lock (sector-locks sector))
-          (box (world-box-x lock) (* 0.5 level) (world-box-z lock)
-               (world-box-width lock) level (world-box-depth lock)
-               +flood-water+ 0.0 (- (max 0.04 opacity)))))))
+          (water-surface (world-box-x lock) level (world-box-z lock)
+                         (world-box-width lock) (world-box-depth lock)
+                         :swell 0.03 :opacity (max 0.04 opacity))))))
   ;; Surge water over the whole deck.
   (let ((flood (game-flood game)) (floor (sector-floor sector)))
     (when (> flood 0.002)
       ;; A thin film is nearly clear and thickens to full murk by knee depth, so
       ;; the water fades in as it rises and fades out as the pumps drain it.
       (let ((opacity (min 1.0 (/ flood 0.3))))
-        (box (world-box-x floor) (* 0.5 flood) (world-box-z floor)
-             (- (world-box-width floor) 0.1) flood (- (world-box-depth floor) 0.1)
-             +flood-water+ 0.0 (- (max 0.04 opacity)))))))
+        (water-surface (world-box-x floor) flood (world-box-z floor)
+                       (- (world-box-width floor) 0.1) (- (world-box-depth floor) 0.1)
+                       :swell (min 0.06 (* 0.08 flood)) :opacity (max 0.04 opacity))))))
 
 (defun draw-markers (sector time)
   (dolist (marker (sector-markers sector))
@@ -1066,7 +1066,7 @@ parapets, distant barrier pylons, and lightning striking out at sea."
          (cx (world-box-x floor)) (cz (world-box-z floor))
          (flash (fx-flash fx)))
     ;; The sea, well below the deck, its swell rolling.
-    (box cx (+ -3.2 (* 0.25 (sin (* 0.6 time)))) cz 420.0 0.4 420.0 +flood-water+)
+    (water-surface cx -3.2 cz 320.0 320.0 :swell 0.55)
     ;; Cloud deck: broken layers that glow from within when lightning fires.
     (loop for i from 0 below 18
           for a = (* i 0.349)
@@ -1099,26 +1099,17 @@ parapets, distant barrier pylons, and lightning striking out at sea."
                  (setf x nx y ny z nz))))))
 
 (defun draw-wave (game time)
-  "A wave breaking across the deck: a wall of green water with a white crest,
-and a sheet of wash spreading out behind it."
+  "A wave breaking across the deck: a Gerstner-water surface lying just under
+the deck that the breaking crest lifts as it travels, with a steep leaning face,
+a long back slope and foam where it peaks."
+  (declare (ignore time))
   (let ((front (game-wave-front game)))
     (when front
-      (let* ((sector (current-sector game))
-             (floor (sector-floor sector))
-             (z (world-box-z floor)) (depth (world-box-depth floor))
-             (dir (game-wave-dir game))
-             (body (- front (* dir 1.1))))
-        (declare (ignore body))
-        ;; A stepped profile: tall leading wall, then the slope falling away behind.
-        (loop for (back height) in '((0.6 2.0) (1.8 1.5) (3.2 1.0) (4.8 0.5))
-              do (box (- front (* dir back)) (* 0.5 height) z 1.4 height depth +flood-water+ 0.0 -1.0))
-        ;; White water on the face and a churning crest.
-        (box (+ front (* dir 0.05)) 1.45 z 0.1 1.0 depth +rain-glow+ 0.0
-             (+ 0.08 (* 0.04 (sin (* 17 time)))))
-        (box (- front (* dir 0.3)) 2.02 z 0.9 0.22 depth +rain-glow+ 0.0
-             (+ 0.45 (* 0.15 (sin (* 23 time)))))
-        ;; The wash trailing behind, thinning out.
-        (box (- front (* dir 7.5)) 0.12 z 5.0 0.24 depth +flood-water+ 0.0 -0.45)))))
+      (let* ((floor (sector-floor (current-sector game))))
+        (lw-set-breaker (float front 1.0) (float (game-wave-dir game) 1.0) 1.9 1)
+        (water-surface (world-box-x floor) -0.04 (world-box-z floor)
+                       (world-box-width floor) (world-box-depth floor)
+                       :swell 0.0 :breaking t)))))
 
 (defun draw-block-floor (sector)
   (let ((floor (sector-floor sector)))

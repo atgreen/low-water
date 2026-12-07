@@ -30,6 +30,12 @@
   (x sb-alien:float) (y sb-alien:float) (z sb-alien:float)
   (width sb-alien:float) (height sb-alien:float) (depth sb-alien:float)
   (yaw sb-alien:float) (material sb-alien:int) (glow sb-alien:float))
+(sb-alien:define-alien-routine lw-water sb-alien:void
+  (x sb-alien:float) (y sb-alien:float) (z sb-alien:float)
+  (width sb-alien:float) (amplitude sb-alien:float) (depth sb-alien:float)
+  (breaking sb-alien:int) (material sb-alien:int) (opacity sb-alien:float))
+(sb-alien:define-alien-routine lw-set-breaker sb-alien:void
+  (front sb-alien:float) (direction sb-alien:float) (height sb-alien:float) (active sb-alien:int))
 (sb-alien:define-alien-routine lw-begin-weapon sb-alien:void)
 (sb-alien:define-alien-routine lw-end-weapon sb-alien:void)
 (sb-alien:define-alien-routine lw-end-scene sb-alien:void
@@ -97,4 +103,9 @@
   "A smooth ellipsoid, placed like BOX."
   (lw-ellipsoid (float x 1.0) (float y 1.0) (float z 1.0) (float w 1.0) (float h 1.0) (float d 1.0)
                 (float yaw 1.0) material (float glow 1.0)))
+
+(defun water-surface (x y z w d &key (swell 0.02) (opacity 1.0) breaking (material 29))
+  "A rippling water surface over a W x D patch centred at X Y Z."
+  (lw-water (float x 1.0) (float y 1.0) (float z 1.0) (float w 1.0) (float swell 1.0) (float d 1.0)
+            (if breaking 1 0) material (float opacity 1.0)))
 
