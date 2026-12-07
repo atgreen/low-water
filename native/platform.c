@@ -200,6 +200,7 @@ static const char *scene_fragment_source =
     "    float foam = smoothstep(.58, .78, noise(w*1.7 + vec2(t*.35, -t*.2)) * .6 + noise(w*5.0 - t*.5) * .4);\n"
     "    albedo += vec3(.10, .13, .13) * foam * step(.5, N.y);\n"
     "    gloss = 220.0; specular = 2.2; alpha = mix(.72, .96, fres);\n"
+    "    if (vGlow < 0.0) alpha *= -vGlow;\n" /* negative glow: opacity of a thin sheet */
     "    albedo = mix(albedo, fogColor*.9, fres*.6);\n"
     "  } else if (kind == 8) {\n" /* corroded pipe */
     "    float rust = smoothstep(.45, .7, fbm(uv*3.0 + N.xy*4.0));\n"

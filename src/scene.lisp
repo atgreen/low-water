@@ -669,10 +669,13 @@ OPEN runs from 0 (sealed) to 1 (leaf slid fully aside)."
              (if (eq (game-finale-phase game) :purge) +flood-water+ +water+)))))
   ;; Surge water over the whole deck.
   (let ((flood (game-flood game)) (floor (sector-floor sector)))
-    (when (> flood 0.01)
-      (box (world-box-x floor) (* 0.5 flood) (world-box-z floor)
-           (- (world-box-width floor) 0.1) flood (- (world-box-depth floor) 0.1)
-           +flood-water+))))
+    (when (> flood 0.002)
+      ;; A thin film is nearly clear and thickens to full murk by knee depth, so
+      ;; the water fades in as it rises and fades out as the pumps drain it.
+      (let ((opacity (min 1.0 (/ flood 0.3))))
+        (box (world-box-x floor) (* 0.5 flood) (world-box-z floor)
+             (- (world-box-width floor) 0.1) flood (- (world-box-depth floor) 0.1)
+             +flood-water+ 0.0 (- (max 0.04 opacity)))))))
 
 (defun draw-markers (sector time)
   (dolist (marker (sector-markers sector))

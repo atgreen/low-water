@@ -307,7 +307,7 @@
                 (game-water-level game) 1.0 (game-gate-time game) 0.0
                 (game-damage-time game) 0.0 (game-sector-time game) 0.0
                 (game-pickups game) nil
-                (game-flood game) 0.08 (game-pumping game) 0.0 (game-surge-rise game) 0.0
+                (game-flood game) 0.0 (game-pumping game) 0.0 (game-surge-rise game) 0.0
                 (game-surge-time game) 20.0 (game-flood-warned game) nil (game-drowning game) 0.0
                 (game-health game) (max 66 (game-health game)))
           (when (and (= (game-sector-index game) +scatter-sector+) (not (game-has-scatter game)))
@@ -888,7 +888,7 @@ round found its weak point."
 
 (defun flood-rate (game)
   "Metres per second the surge raises the deck water in the current sector."
-  (aref #(0.006 0.0075 0.0085 0.0095 0.0105 0.0115) (game-sector-index game)))
+  (aref #(0.010 0.012 0.014 0.016 0.018 0.020) (game-sector-index game)))
 
 (defun head-under-p (game)
   (> (game-flood game) (- (eye-height game) +drown-margin+)))
