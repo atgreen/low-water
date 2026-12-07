@@ -18,7 +18,7 @@
   (trail nil) (lift 0.0))
 
 (defun machine-height (machine)
-  (ecase (machine-kind machine) (:crawler 1.25) (:sentinel 2.0) (:skitter 0.56) (:warden 1.9) (:eel 0.4)))
+  (ecase (machine-kind machine) (:crawler 1.25) (:sentinel 2.0) (:skitter 0.56) (:warden 1.9) (:eel 0.4) (:drone 0.5)))
 
 (defun intake-machines ()
   (list (make-machine)
@@ -142,6 +142,9 @@
                        (#\q (push (make-machine :kind :skitter :x x :z z :health 1
                                                  :phase (* 1.3 (+ row column)))
                                    reserves))
+                       (#\f (push (make-machine :kind :drone :x x :z z :health 2 :lift 2.4
+                                                 :phase (* 2.3 (+ row column)))
+                                   machines))
                        (#\e (push (make-machine :kind :eel :x x :z z :health 3
                                                  :phase (* 1.9 (+ row column)))
                                    machines))
@@ -383,7 +386,7 @@
     "CREST ACCESS" "OPEN THE CREST BULKHEAD" "CROSS THE CREST" "OPEN THE BULKHEAD"
     '("#############"
       "%     X     %"
-      "%  c     s  %"
+      "%  c  f  s  %"
       "%   B   B   %"
       "%     +     %"
       "######G######"
@@ -400,7 +403,7 @@
       "%      X      %"
       "%  B   s   B  %"
       "%  B       B  %"
-      "%    c   c    %"
+      "%    f   c    %"
       "%  B   +   B  %"
       "#######G#######"
       "%   +     P   %"
@@ -416,7 +419,7 @@
     '("#############"
       "%  X        %"
       "%33333   s  %"
-      "%3  c    B  %"
+      "%3  f    B  %"
       "%2     +    %"
       "%1  W  +  c %"
       "######G######"
@@ -433,7 +436,7 @@
       "%     X     %"
       "% s       s %"
       "%  B  +  B  %"
-      "% d   +   d %"
+      "% f   +   f %"
       "%  B  +  B  %"
       "######G######"
       "%     +  P  %"
@@ -447,7 +450,7 @@
     "CORE SHAFT" "ARM THE SHAFT HOIST" "HOLD THE SHAFT HEAD" "ARM THE SHAFT HOIST"
     '("#############"
       "%  r qXq r  %"
-      "% s   +   d %"
+      "% s   +   f %"
       "% B   +   B %"
       "% W   +   c %"
       "######G######"
@@ -788,9 +791,10 @@ platform no higher than a step above FEET, or the surface of a flooded lock."
     (multiple-value-bind (width depth)
         (ecase (machine-kind machine) (:crawler (values 0.85 0.85)) (:sentinel (values 0.72 0.64))
                                       (:warden (values 1.1 1.1)) (:eel (values 0.55 0.55))
+                                      (:drone (values 0.75 0.75))
                                       (:skitter (values 0.6 0.6)))
       (make-world-box :x (machine-x machine)
-                      :y (if (eq (machine-kind machine) :eel) (machine-lift machine) (* 0.5 height))
+                      :y (if (member (machine-kind machine) '(:eel :drone)) (machine-lift machine) (* 0.5 height))
                       :z (machine-z machine)
                       :width width :height height :depth depth :material 4))))
 
@@ -828,6 +832,7 @@ sensor bar faces its prey; the sentinel's whole optic head is exposed."
     (:sentinel (> y 1.3))
     (:skitter nil)
     (:eel nil)
+    (:drone nil)
     ;; The warden's core sits in its back; it is open from the front only while venting.
     (:warden (or (eq (machine-mode machine) :vent) (not (warden-front-p machine x z))))
     (:crawler
@@ -862,7 +867,8 @@ sensor bar faces its prey; the sentinel's whole optic head is exposed."
                  (:crawler (if (< roll 0.3) :repair :ammo))
                  (:skitter (cond ((< roll 0.25) :repair) ((< roll 0.6) :ammo)))
                  (:warden (if (< roll 0.5) :repair :ammo))
-                 (:eel (when (< roll 0.4) :repair)))))
+                 (:eel (when (< roll 0.4) :repair))
+                 (:drone (when (< roll 0.4) :ammo)))))
     (when kind
       (push (list kind (machine-x machine) (machine-z machine)) (game-pickups game)))))
 
@@ -1297,6 +1303,46 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
       (when (> (length (machine-trail machine)) 18)
         (setf (machine-trail machine) (subseq (machine-trail machine) 0 18))))))
 
+(defun update-drone (game machine dt dx dz distance)
+  "Inspection drones hover over the deck, circling at range; they flare a red
+sight for half a second, then fire a quick bolt, and keep moving."
+  (when (< distance 14.0) (setf (machine-alert machine) t))
+  (when (machine-alert machine)
+    (when (< distance 6.0) (setf (game-intensity game) (max (game-intensity game) 2)))
+    (decf (machine-mode-time machine) dt)
+    (let* ((ux (/ dx distance)) (uz (/ dz distance))
+           (bob (+ 2.4 (* 0.25 (sin (+ (* 2.1 (game-time game)) (machine-phase machine))))))
+           (eye (eye-height game))
+           (visible (clear-line-p game (machine-x machine) (machine-lift machine) (machine-z machine)
+                                  distance dx dz)))
+      (setf (machine-lift machine) (approach-value (machine-lift machine) bob (* dt 1.5)))
+      (face-toward machine dx dz)
+      (case (machine-mode machine)
+        (:windup
+         (when (<= (machine-mode-time machine) 0)
+           (setf (machine-mode machine) nil (machine-attack-time machine) 1.7)
+           (emit game :drone-fire (machine-x machine) (machine-z machine))
+           (effect game :bolt (machine-x machine) (machine-lift machine) (machine-z machine)
+                   (game-x game) (- eye 0.2) (game-z game))
+           (when visible
+             (damage-player game 8 (machine-x machine) (machine-z machine)))))
+        (t
+         ;; Circle the runner at 5-7 m, drifting in and out, flying over low walls.
+         (let* ((range (+ 6.0 (sin (+ (* 0.7 (game-time game)) (machine-phase machine)))))
+                (radial (if (> distance range) 1.0 -0.8))
+                (side (if (plusp (sin (+ (* 0.4 (game-time game)) (machine-phase machine)))) 1.0 -1.0))
+                (vx (+ (* radial ux) (* side (- uz))))
+                (vz (+ (* radial uz) (* side ux)))
+                (norm (max 0.01 (sqrt (+ (* vx vx) (* vz vz))))))
+           (multiple-value-bind (x z)
+               (move-actor game (machine-x machine) (machine-z machine)
+                           (* 3.0 dt (/ vx norm)) (* 3.0 dt (/ vz norm)) 0.35 2.0)
+             (setf (machine-x machine) x (machine-z machine) z)))
+         (when (and visible (< distance 12.0) (<= (machine-attack-time machine) 0))
+           (setf (machine-mode machine) :windup (machine-mode-time machine) 0.5
+                 (machine-charge-x machine) (game-x game) (machine-charge-z machine) (game-z game))
+           (emit-warning game machine :sentinel-warning)))))))
+
 (defun update-eel (game machine dt dx dz distance)
   (let* ((surface (local-water game (machine-x machine) (machine-z machine)))
          (swimmer (> (water-depth game) 0.25))
@@ -1432,6 +1478,7 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
             (:skitter (update-skitter game machine dt dx dz distance))
             (:warden (update-warden game machine dt dx dz distance))
             (:eel (update-eel game machine dt dx dz distance))
+            (:drone (update-drone game machine dt dx dz distance))
             (:sentinel (update-sentinel game machine dx dz distance))))))))
 
 (defun hatch-locked-p (game)
@@ -1565,7 +1612,7 @@ clear, otherwise toward a waypoint around the walls (re-planned twice a second).
       (dolist (machine (game-machines game))
         (when (and (machine-active-p game machine)
                    (in-lock-p game (machine-x machine) (machine-z machine))
-                   (not (eq (machine-kind machine) :eel))
+                   (not (member (machine-kind machine) '(:eel :drone)))
                    (or (not (eq (machine-kind machine) :sentinel))
                        (> (game-lock-level game) 1.1)))
           ;; Water in the works: machines in a flooded chamber short out.

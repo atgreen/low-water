@@ -97,7 +97,7 @@
 
 (defun smoke-aim-height (machine)
   (ecase (machine-kind machine) (:crawler 0.86) (:sentinel 1.6) (:skitter 0.3) (:warden 1.1)
-    (:eel (machine-lift machine))))
+    ((:eel :drone) (machine-lift machine))))
 
 (defun smoke-shot-open-p (game target)
   "Would a round reach TARGET, rather than glancing off a warden's shield?"

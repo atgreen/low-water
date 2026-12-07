@@ -452,6 +452,46 @@
       (assert (not (machine-active-p game eel)))))
   (format t "Eel habitat, hunting, reach and hatch checks passed.~%"))
 
+(defun check-drones ()
+  (let* ((sector (sector-from-map "TEST" "TEST" "TEST" "TEST"
+                                  '("#########"
+                                    "%   X   %"
+                                    "%       %"
+                                    "%  %%%  %"
+                                    "%   f   %"
+                                    "####G####"
+                                    "% P S   %"
+                                    "#########")
+                                  '((2 6)) '((4 1)) :theme 6))
+         (*missions* (vector (make-mission :name "TEST" :sectors (vector sector))))
+         (game (make-game :machines (mapcar #'copy-machine (sector-machines sector))
+                          :gate-open t :gate-time 5.0 :x 12.0 :z -6.0))
+         (drone (first (game-machines game))))
+    (assert (eq :drone (machine-kind drone)))
+    (assert (open-sky-p sector))
+    ;; It hovers, circles the runner and fires; the bolts hurt.
+    (dotimes (i 600) (step-game game (/ 1.0 60) 0 0 0 0 nil nil))
+    (assert (< (game-health game) 100))
+    (assert (> (machine-lift drone) 1.9))
+    ;; It flies over the low parapets that block a runner.
+    (setf (machine-x drone) 12.0 (machine-z drone) -12.0)
+    (multiple-value-bind (x z) (move-actor game 12.0 -12.0 0.0 1.8 0.35 2.0)
+      (declare (ignore x))
+      (assert (> z -10.5)))
+    (multiple-value-bind (x z) (move-actor game 12.0 -7.0 0.0 -2.0 0.25 0.0)
+      (declare (ignore x))
+      (assert (> z -7.4)))
+    ;; Rounds aimed at its hover height bring it down.
+    (setf (game-x game) 12.0 (game-z game) -6.0 (machine-x drone) 12.0 (machine-z drone) -10.0
+          (machine-mode drone) nil (game-yaw game) 0.0)
+    (dotimes (i 30)
+      (setf (game-pitch game) (atan (- (machine-lift drone) (eye-height game))
+                                    (- (game-z game) (machine-z drone)))
+            (machine-x drone) 12.0 (machine-z drone) -10.0)
+      (step-game game (/ 1.0 60) 0 0 0 0 t nil))
+    (assert (zerop (machine-health drone))))
+  (format t "Drone hover, fire, flight and shoot-down checks passed.~%"))
+
 (check-prototype)
 (check-finale)
 (check-surge-breakers)
@@ -462,3 +502,4 @@
 (check-locks)
 (check-wardens)
 (check-eels)
+(check-drones)

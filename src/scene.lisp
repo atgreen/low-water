@@ -240,7 +240,7 @@
   (particles (make-array 0 :adjustable t :fill-pointer t))
   (lights nil) (rng (sb-ext:seed-random-state 77))
   (storm-time 6.0) (flash 0.0) (thunder-delay -1.0) (drip-time 0.0)
-  (time 0.0) (beams nil))
+  (time 0.0) (beams nil) (bolts nil))
 
 (defun fx-random (fx range)
   (random range (fx-rng fx)))
@@ -273,6 +273,9 @@
   (dolist (effect (game-effects game))
     (destructuring-bind (kind &rest args) effect
       (case kind
+        (:bolt (destructuring-bind (x y z tx ty tz) args
+                 (push (list x y z tx ty tz 0.12) (fx-bolts fx))
+                 (add-flash fx x y z 3.0 3.0 0.4 0.2 0.08)))
         (:shield (destructuring-bind (x y z dx dz) args
                    (spray fx :spark 9 x y z :speed 3.5 :up 1.8 :dx (* -0.8 dx) :dz (* -0.8 dz)
                                             :span 0.25 :size 0.02)
@@ -315,13 +318,14 @@
                                                              :material +rain-glow+)
                                (spray fx :debris 6 x 0.6 z :speed 1.5 :up 2.0 :span 1.2 :size 0.06
                                                            :material +eel-skin+))
-                    (let ((y (case machine-kind (:sentinel 1.5) (:skitter 0.3) (t 0.7))))
+                    (let ((y (case machine-kind (:sentinel 1.5) (:skitter 0.3) (:drone 2.2) (t 0.7))))
                       (spray fx :spark 28 x y z :speed 5.0 :up 4.5 :span 0.8 :size 0.03)
                       (spray fx :debris 14 x y z :speed 4.0 :up 4.5 :span 2.2 :size 0.12
                                                  :material (case machine-kind
                                                              (:sentinel +enamel+)
                                                              (:skitter +yellow-paint+)
                                                              (:warden +warden-armour+)
+                                                             (:drone +enamel+)
                                                              (t +red-paint+)))
                       (add-flash fx x y z 8.0 3.2 1.7 0.6 0.4)))))
         (:muzzle (let* ((yaw (game-yaw game)) (pitch (game-pitch game))
@@ -406,6 +410,8 @@
         (delete-if (lambda (light) (<= (decf (flash-light-life light) dt) 0)) (fx-lights fx)))
   (setf (fx-beams fx)
         (delete-if (lambda (beam) (<= (decf (fifth beam) dt) 0)) (fx-beams fx)))
+  (setf (fx-bolts fx)
+        (delete-if (lambda (bolt) (<= (decf (seventh bolt) dt) 0)) (fx-bolts fx)))
   ;; Lightning through the storm vents, followed by thunder.
   (setf (fx-flash fx) (max 0.0 (- (fx-flash fx) (* dt 3.5))))
   (when (<= (decf (fx-storm-time fx) dt) 0)
@@ -822,6 +828,33 @@ back breaks the surface."
                            (+ 0.12 (* 0.05 j)) 0.012 0.1 +rain-glow+ (+ yaw (* side 0.5))
                            (* 0.35 (- 1.0 (* 0.2 j))))))))))
 
+(defun draw-drone (machine time)
+  (let* ((alive (plusp (machine-health machine)))
+         (dead (machine-dead-time machine))
+         (x (machine-x machine)) (z (machine-z machine)) (yaw (machine-yaw machine))
+         (y (if alive (machine-lift machine) (max 0.15 (- (machine-lift machine) (* 4.5 dead dead)))))
+         (glow (* 9.0 (machine-hit-time machine)))
+         (charging (and alive (eq (machine-mode machine) :windup)))
+         (tilt (if alive (* 0.15 (sin (+ (* 1.3 time) (machine-phase machine)))) 0.6)))
+    ;; Rounded hull, an underslung sensor pod and a red eye that flares to fire.
+    (blob x y z 0.5 0.22 0.55 (if alive +enamel+ +wreck+) yaw glow)
+    (blob x (+ y 0.08) z 0.3 0.12 0.3 +gunmetal+ yaw)
+    (multiple-value-bind (ex ez) (rotate-offset yaw 0.0 -0.27)
+      (blob (+ x ex) (- y 0.02) (+ z ez) 0.14 0.12 0.1 (if alive +red-light+ +black-steel+) yaw
+            (cond ((not alive) 0.0) (charging (+ 9.0 (* 5.0 (sin (* time 50))))) (t 2.2))))
+    (box x (- y 0.13) z 0.12 0.04 0.12 (if alive +white-light+ +black-steel+) yaw (if alive 1.2 0.0))
+    ;; Four arms with spinning rotor discs.
+    (loop for (ax az) in '((0.38 0.38) (-0.38 0.38) (0.38 -0.38) (-0.38 -0.38))
+          for i from 0
+          do (multiple-value-bind (ox oz) (rotate-offset yaw ax az)
+               (let ((ry (+ y 0.04 (* tilt (if (plusp az) 0.12 -0.12)))))
+                 (box (+ x (* 0.5 ox)) (+ y 0.03) (+ z (* 0.5 oz)) 0.05 0.04 0.3 +black-steel+
+                      (+ yaw (atan ax az)))
+                 (blob (+ x ox) ry (+ z oz) 0.12 0.08 0.12 +gunmetal+ yaw)
+                 (when alive
+                   (blob (+ x ox) (+ ry 0.06) (+ z oz) 0.42 0.012 0.42 +steel+
+                         (+ (* 40.0 time) i) 0.0)))))))
+
 (defun draw-pickups (game time dynamic)
   (dolist (pickup (game-pickups game))
     (destructuring-bind (kind x z) pickup
@@ -877,6 +910,20 @@ back breaks the surface."
           (box (+ x (* 0.5 dx)) (* 0.5 (+ head-y sy)) (+ z (* 0.5 dz))
                (+ 0.012 (* 0.02 charge)) 0.012 len +red-glow+ (atan dx (- dz))
                (+ 0.6 (* 2.5 charge) (* 1.5 charge (if (plusp (sin (* time 40))) 1 0)))))))))
+
+(defun draw-bolts (fx)
+  (dolist (bolt (fx-bolts fx))
+    (destructuring-bind (x y z tx ty tz life) bolt
+      (let* ((dx (- tx x)) (dy (- ty y)) (dz (- tz z))
+             (flat (max 0.01 (sqrt (+ (* dx dx) (* dz dz)))))
+             (len (sqrt (+ (* flat flat) (* dy dy))))
+             (k (/ life 0.12)))
+        ;; A short bright dash travelling from the drone toward its mark.
+        (loop for seg from 0 below 6
+              for a = (/ seg 6.0) for b = (/ (+ seg 0.7) 6.0)
+              do (let ((m (* 0.5 (+ a b))))
+                   (box (+ x (* m dx)) (+ y (* m dy)) (+ z (* m dz))
+                        (* 0.05 k) (* 0.05 k) (* (- b a) len) +red-glow+ (atan dx (- dz)) (* 10.0 k))))))))
 
 (defun draw-beams (fx game)
   (dolist (beam (fx-beams fx))
@@ -948,7 +995,8 @@ back breaks the surface."
           (:crawler (draw-crawler machine time))
           (:skitter (draw-skitter machine time))
           (:warden (draw-warden machine time))
-          (:eel (draw-eel machine time game))))
+          (:eel (draw-eel machine time game))
+          (:drone (draw-drone machine time))))
       (when (and (machine-active-p game machine) (not (member (machine-kind machine) '(:skitter :eel))))
         (let ((charging (or (machine-charging machine) (eq (machine-mode machine) :windup))))
           (push (list (machine-x machine) (if (eq (machine-kind machine) :sentinel) 1.6 0.9)
@@ -963,6 +1011,7 @@ back breaks the surface."
         (destructuring-bind (x z) (sector-exit sector)
           (push (list x 2.6 (+ z 2.0) 9.0 (* 3.0 sweep) (* 0.25 sweep) (* 0.15 sweep)) (car dynamic)))))
     (draw-beams fx game)
+    (draw-bolts fx)
     (draw-particles fx)
     (car dynamic)))
 
