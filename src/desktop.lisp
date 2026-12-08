@@ -300,10 +300,25 @@ warden while still facing it, or NIL when the shot is already open."
 (defparameter *unlock-code* '(:up :down :up :down :left :left :right :right)
   "The tide coming in and going out: unlocks every mission on the campaign screen.")
 
+(defparameter *credits-code* '(:left :right :left :right :up :up :down :down)
+  "Rolls the end credits from the campaign screen.")
+
+(defun roll-credits (session)
+  "Show the ending and credits over the title scene."
+  (setf (session-mode session) :credits (session-mode-time session) 0.0
+        (session-title-game session) (make-title-game))
+  (lw-capture-mouse 0))
+
 (defun note-menu-key (session key mixer)
-  "Remember KEY; when the last presses spell the unlock code, open every mission."
+  "Remember KEY; when the last presses spell the unlock code, open every mission,
+and when they spell the credits code, roll the credits."
   (let ((keys (cons key (session-keys session))))
     (setf (session-keys session) (subseq keys 0 (min (length keys) (length *unlock-code*))))
+    (when (equal (reverse (session-keys session)) *credits-code*)
+      (setf (session-keys session) nil)
+      (queue-effects mixer (list :ui-select))
+      (roll-credits session)
+      (return-from note-menu-key))
     (when (equal (reverse (session-keys session)) *unlock-code*)
       (setf (session-keys session) nil
             (progress-unlocked (session-progress session)) (length *missions*)
@@ -585,9 +600,7 @@ seconds, so a capture of one period loops seamlessly.")
                 (cond
                   ((= next (length *missions*))
                    ;; The campaign is won: roll the ending.
-                   (setf (session-mode session) :credits (session-mode-time session) 0.0
-                         (session-title-game session) (make-title-game))
-                   (lw-capture-mouse 0))
+                   (roll-credits session))
                   ((mission-unlocked-p (session-progress session) next)
                    (enter-briefing session next))
                   (t
