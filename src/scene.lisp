@@ -107,12 +107,13 @@
               (on-face 0.04 0.55 length 0.5 0.06 +algae+))
             (when (= (sector-theme sector) 7)
               ;; The core: banks of server cabinets with rows of status lights, cable trays above.
-              (on-face 0.24 1.1 (* 0.92 length) 2.2 0.46 +core-panel+)
-              (on-face 0.48 1.1 (* 0.86 length) 2.0 0.02 +black-steel+)
+              ;; Shallow enough (0.2 m) that the player's 0.25 m radius keeps them outside.
+              (on-face 0.09 1.1 (* 0.92 length) 2.2 0.18 +core-panel+)
+              (on-face 0.19 1.1 (* 0.86 length) 2.0 0.02 +black-steel+)
               (dotimes (row 6)
                 (dotimes (led 4)
                   (let ((roll (hash01 cx cz row led)))
-                    (on-face 0.5 (+ 0.45 (* 0.28 row)) 0.06 0.03 0.01
+                    (on-face 0.205 (+ 0.45 (* 0.28 row)) 0.06 0.03 0.01
                              (cond ((< roll 0.55) +green-light+) ((< roll 0.8) +sea-green+)
                                    ((< roll 0.93) +amber-light+) (t +red-light+))
                              (+ 0.8 (* 1.6 roll))
