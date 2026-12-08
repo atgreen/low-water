@@ -13,17 +13,19 @@
 (defun open-platform ()
   "Load SDL3; OpenGL itself is reached through SDL once a context exists."
   ;; On Windows, prefer the SDL3.dll shipped beside the executable.
-  (sb-alien:load-shared-object
-   #+win32 (let ((local (merge-pathnames "SDL3.dll" sb-ext:*runtime-pathname*)))
-             (if (probe-file local) (namestring local) "SDL3.dll"))
-   #-win32 "libSDL3.so.0"))
+  (cffi:load-foreign-library
+   #+windows (let ((local (merge-pathnames "SDL3.dll" #+sbcl sb-ext:*runtime-pathname*
+                                                      #-sbcl (uiop:argv0))))
+               (if (probe-file local) (namestring local) "SDL3.dll"))
+   #+darwin "libSDL3.0.dylib"
+   #-(or windows darwin) "libSDL3.so.0"))
 
 ;;; ------------------------------------------------------------- state
 
-(defvar *window* (sb-sys:int-sap 0))
-(defvar *gl-context* (sb-sys:int-sap 0))
-(defvar *audio-stream* (sb-sys:int-sap 0))
-(defvar *scratch* (sb-sys:int-sap 0) "Foreign scratch memory for out-parameters and events.")
+(defvar *window* (cffi:null-pointer))
+(defvar *gl-context* (cffi:null-pointer))
+(defvar *audio-stream* (cffi:null-pointer))
+(defvar *scratch* (cffi:null-pointer) "Foreign scratch memory for out-parameters and events.")
 (declaim (type fixnum *window-width* *window-height* *fbo-width* *fbo-height*)
          (type single-float *mouse-x* *mouse-y* *render-scale*))
 (defvar *window-width* 0)
@@ -37,16 +39,28 @@
 (defvar *fbo-height* 0)
 (defvar *last-scene-ok* t)
 
-(defun null-sap-p (sap) (zerop (sb-sys:sap-int sap)))
+(defun null-sap-p (pointer) (cffi:null-pointer-p pointer))
+
+(defvar *uniform-scratch* (cffi:null-pointer) "Foreign copy of a uniform array for one GL call.")
+
+(defun floats (vector)
+  "VECTOR's single floats copied to foreign memory, valid until the next FLOATS or INTS."
+  (declare (type (simple-array single-float (*)) vector))
+  (dotimes (i (length vector) *uniform-scratch*)
+    (setf (cffi:mem-aref *uniform-scratch* :float i) (aref vector i))))
+
+(defun ints (vector)
+  "VECTOR's integers copied to foreign memory, valid until the next FLOATS or INTS."
+  (dotimes (i (length vector) *uniform-scratch*)
+    (setf (cffi:mem-aref *uniform-scratch* :int32 i) (aref vector i))))
 
 ;;; ---------------------------------------------------------- batches
 
 (defconstant +instance-floats+ 9 "center xyz, size whd, yaw, material, glow")
 
-(defstruct (batch (:constructor make-batch (capacity
-                                            &aux (data (make-array (* capacity +instance-floats+)
-                                                                   :element-type 'single-float)))))
-  (data (make-array 0 :element-type 'single-float) :type (simple-array single-float (*)))
+(defstruct (batch (:constructor make-batch (capacity)))
+  "Instances in foreign memory, allocated by ALLOCATE-BUFFERS when the platform opens."
+  (data (cffi:null-pointer) :type cffi:foreign-pointer)
   (count 0 :type fixnum)
   (capacity 0 :type fixnum))
 
@@ -59,6 +73,12 @@
 (declaim (type batch *opaque* *translucent* *additive* *weapon* *rounded* *surfaces*))
 (defvar *weapon-mode* nil)
 
+(defconstant +hud-floats+ 6 "x y r g b a")
+(defconstant +hud-capacity+ 16384)
+(declaim (type cffi:foreign-pointer *hud-vertices*) (type fixnum *hud-count*))
+(defvar *hud-vertices* (cffi:null-pointer) "Foreign vertex memory, from ALLOCATE-BUFFERS.")
+(defvar *hud-count* 0)
+
 (declaim (inline batch-add))
 (defun batch-add (batch x y z w h d yaw material glow)
   (declare (type batch batch) (type single-float x y z w h d yaw material glow)
@@ -66,9 +86,8 @@
   (let ((n (batch-count batch)))
     (when (< n (batch-capacity batch))
       (let ((data (batch-data batch)) (i (* n +instance-floats+)))
-        (setf (aref data i) x (aref data (+ i 1)) y (aref data (+ i 2)) z
-              (aref data (+ i 3)) w (aref data (+ i 4)) h (aref data (+ i 5)) d
-              (aref data (+ i 6)) yaw (aref data (+ i 7)) material (aref data (+ i 8)) glow)
+        (macrolet ((put (offset value) `(setf (cffi:mem-aref data :float (+ i ,offset)) ,value)))
+          (put 0 x) (put 1 y) (put 2 z) (put 3 w) (put 4 h) (put 5 d) (put 6 yaw) (put 7 material) (put 8 glow))
         (setf (batch-count batch) (1+ n))))))
 
 ;;; ------------------------------------------------------------- GL objects
@@ -101,31 +120,28 @@
 (defmacro with-out-int ((var) &body body)
   "Run BODY with VAR naming a foreign int out-parameter; returns its value."
   `(let ((,var *scratch*))
-     (setf (sb-sys:signed-sap-ref-32 ,var 0) 0)
+     (setf (cffi:mem-ref ,var :int32 0) 0)
      ,@body
-     (sb-sys:signed-sap-ref-32 ,var 0)))
+     (cffi:mem-ref ,var :int32 0)))
 
 (defun gen-one (generator)
   (with-out-int (p) (funcall generator 1 p)))
 
 (defun delete-one (deleter id)
-  (setf (sb-sys:sap-ref-32 *scratch* 0) id)
+  (setf (cffi:mem-ref *scratch* :uint32 0) id)
   (funcall deleter 1 *scratch*))
 
 (defun info-log (getter object)
-  (let ((log (sb-sys:sap+ *scratch* 64)))
-    (funcall getter object 2048 (sb-sys:int-sap 0) log)
-    (sb-alien::c-string-to-string log (sb-alien::default-c-string-external-format) 'character)))
+  (let ((log (cffi:inc-pointer *scratch* 64)))
+    (funcall getter object 2048 (cffi:null-pointer) log)
+    (cffi:foreign-string-to-lisp log)))
 
 (defun compile-shader (stage source)
-  (let ((shader (gl-create-shader stage))
-        (text (sb-alien:make-alien-string source)))
-    (unwind-protect
-         (progn
-           (setf (sb-sys:sap-ref-sap *scratch* 16) (sb-alien:alien-sap text))
-           (gl-shader-source shader 1 (sb-sys:sap+ *scratch* 16) (sb-sys:int-sap 0))
-           (gl-compile-shader shader))
-      (sb-alien:free-alien text))
+  (let ((shader (gl-create-shader stage)))
+    (cffi:with-foreign-string (text source)
+      (setf (cffi:mem-ref *scratch* :pointer 16) text)
+      (gl-shader-source shader 1 (cffi:inc-pointer *scratch* 16) (cffi:null-pointer))
+      (gl-compile-shader shader))
     (if (plusp (with-out-int (p) (gl-get-shader-iv shader +gl-compile-status+ p)))
         shader
         (progn (format *error-output* "Low Water shader: ~A~%" (info-log #'gl-get-shader-info-log shader))
@@ -153,7 +169,7 @@
 (defun make-texture (w h internal format type)
   (let ((texture (gen-one #'gl-gen-textures)))
     (gl-bind-texture +gl-texture-2d+ texture)
-    (gl-tex-image-2d +gl-texture-2d+ 0 internal w h 0 format type (sb-sys:int-sap 0))
+    (gl-tex-image-2d +gl-texture-2d+ 0 internal w h 0 format type (cffi:null-pointer))
     (gl-tex-parameter-i +gl-texture-2d+ +gl-texture-min-filter+ +gl-linear+)
     (gl-tex-parameter-i +gl-texture-2d+ +gl-texture-mag-filter+ +gl-linear+)
     (gl-tex-parameter-i +gl-texture-2d+ +gl-texture-wrap-s+ +gl-clamp-to-edge+)
@@ -217,17 +233,16 @@
                             *fxaa-program* *hud-program*))
     (return-from setup-renderer nil))
   (gl-use-program *scene-program*)
-  (sb-sys:with-pinned-objects (+material-albedos+ +material-kinds+)
-    (gl-uniform-3fv (uniform *scene-program* "albedos") 40 (sb-sys:vector-sap +material-albedos+))
-    (gl-uniform-1iv (uniform *scene-program* "kinds") 40 (sb-sys:vector-sap +material-kinds+)))
+  (gl-uniform-3fv (uniform *scene-program* "albedos") 40 (floats +material-albedos+))
+  (gl-uniform-1iv (uniform *scene-program* "kinds") 40 (ints +material-kinds+))
   (setf *cube-vao* (gen-one #'gl-gen-vertex-arrays))
   (gl-bind-vertex-array *cube-vao*)
   (setf *instance-vbo* (gen-one #'gl-gen-buffers))
   (gl-bind-buffer +gl-array-buffer+ *instance-vbo*)
   (let ((stride (* 4 +instance-floats+)))
-    (gl-vertex-attrib-pointer 0 3 +gl-float+ +gl-false+ stride (sb-sys:int-sap 0))
-    (gl-vertex-attrib-pointer 1 3 +gl-float+ +gl-false+ stride (sb-sys:int-sap 12))
-    (gl-vertex-attrib-pointer 2 3 +gl-float+ +gl-false+ stride (sb-sys:int-sap 24)))
+    (gl-vertex-attrib-pointer 0 3 +gl-float+ +gl-false+ stride (cffi:null-pointer))
+    (gl-vertex-attrib-pointer 1 3 +gl-float+ +gl-false+ stride (cffi:make-pointer 12))
+    (gl-vertex-attrib-pointer 2 3 +gl-float+ +gl-false+ stride (cffi:make-pointer 24)))
   (dotimes (i 3)
     (gl-enable-vertex-attrib-array i)
     (gl-vertex-attrib-divisor i 1))
@@ -236,14 +251,22 @@
   (gl-bind-vertex-array *hud-vao*)
   (setf *hud-vbo* (gen-one #'gl-gen-buffers))
   (gl-bind-buffer +gl-array-buffer+ *hud-vbo*)
-  (gl-vertex-attrib-pointer 0 2 +gl-float+ +gl-false+ 24 (sb-sys:int-sap 0))
-  (gl-vertex-attrib-pointer 1 4 +gl-float+ +gl-false+ 24 (sb-sys:int-sap 8))
+  (gl-vertex-attrib-pointer 0 2 +gl-float+ +gl-false+ 24 (cffi:null-pointer))
+  (gl-vertex-attrib-pointer 1 4 +gl-float+ +gl-false+ 24 (cffi:make-pointer 8))
   (gl-enable-vertex-attrib-array 0)
   (gl-enable-vertex-attrib-array 1)
   (gl-bind-vertex-array 0)
   (= (gl-get-error) +gl-no-error+))
 
 ;;; ----------------------------------------------------- window and input
+
+(defun allocate-buffers ()
+  "Foreign memory is allocated at run time so a saved executable never holds stale pointers."
+  (setf *scratch* (cffi:foreign-alloc :uint8 :count 4096)
+        *uniform-scratch* (cffi:foreign-alloc :float :count 256)
+        *hud-vertices* (cffi:foreign-alloc :float :count (* +hud-capacity+ +hud-floats+)))
+  (dolist (batch (list *opaque* *translucent* *additive* *weapon* *rounded* *surfaces*))
+    (setf (batch-data batch) (cffi:foreign-alloc :float :count (* (batch-capacity batch) +instance-floats+)))))
 
 (defun lw-close ()
   (unless (null-sap-p *audio-stream*) (sdl-destroy-audio-stream *audio-stream*))
@@ -259,7 +282,7 @@
       (gl-delete-program program))
     (sdl-gl-destroy-context *gl-context*))
   (unless (null-sap-p *window*) (sdl-destroy-window *window*))
-  (setf *audio-stream* (sb-sys:int-sap 0) *gl-context* (sb-sys:int-sap 0) *window* (sb-sys:int-sap 0))
+  (setf *audio-stream* (cffi:null-pointer) *gl-context* (cffi:null-pointer) *window* (cffi:null-pointer))
   (sdl-quit))
 
 (defun lw-open (smoke requested-interval)
@@ -267,7 +290,7 @@
 2 with a swap interval, or 0 on failure."
   (setf *smoke-mode* (plusp smoke))
   (when (null-sap-p *scratch*)
-    (setf *scratch* (sb-alien:alien-sap (sb-alien:make-alien (sb-alien:unsigned 8) 4096))))
+    (allocate-buffers))
   (flet ((fail ()
            (format *error-output* "Low Water platform initialization failed: ~A~%" (sdl-get-error))
            (lw-close)
@@ -289,17 +312,17 @@
       (fail))
     (let* ((interval (if (sdl-gl-set-swap-interval requested-interval) requested-interval 0))
            (observed (with-out-int (p) (unless (sdl-gl-get-swap-interval p)
-                                         (setf (sb-sys:signed-sap-ref-32 p 0) interval)))))
+                                         (setf (cffi:mem-ref p :int32 0) interval)))))
       (when (/= observed requested-interval)
         (format *error-output* "Low Water: requested swap interval ~D, active interval ~D~%"
                 requested-interval observed))
       (when (sdl-init-subsystem +sdl-init-audio+)
-        (let ((spec (sb-sys:sap+ *scratch* 32)))
-          (setf (sb-sys:sap-ref-32 spec 0) +sdl-audio-f32+
-                (sb-sys:signed-sap-ref-32 spec 4) 2
-                (sb-sys:signed-sap-ref-32 spec 8) 48000)
+        (let ((spec (cffi:inc-pointer *scratch* 32)))
+          (setf (cffi:mem-ref spec :uint32 0) +sdl-audio-f32+
+                (cffi:mem-ref spec :int32 4) 2
+                (cffi:mem-ref spec :int32 8) 48000)
           (setf *audio-stream* (sdl-open-audio-device-stream +sdl-audio-device-default-playback+ spec
-                                                             (sb-sys:int-sap 0) (sb-sys:int-sap 0)))))
+                                                             (cffi:null-pointer) (cffi:null-pointer)))))
       (when (null-sap-p *audio-stream*)
         (format *error-output* "Low Water audio unavailable: ~A~%" (sdl-get-error))
         (when *smoke-mode* (fail)))
@@ -310,11 +333,11 @@
 
 (defun lw-print-graphics-info ()
   (let ((mode (sdl-get-current-display-mode (sdl-get-display-for-window *window*))))
-    (sdl-get-window-size-in-pixels *window* *scratch* (sb-sys:sap+ *scratch* 4))
+    (sdl-get-window-size-in-pixels *window* *scratch* (cffi:inc-pointer *scratch* 4))
     (format t "SDL video driver: ~A, window: ~Dx~D" (sdl-get-current-video-driver)
-            (sb-sys:signed-sap-ref-32 *scratch* 0) (sb-sys:signed-sap-ref-32 *scratch* 4))
+            (cffi:mem-ref *scratch* :int32 0) (cffi:mem-ref *scratch* :int32 4))
     (unless (null-sap-p mode)
-      (let ((rate (sb-sys:sap-ref-single mode +display-mode-refresh-rate+)))
+      (let ((rate (cffi:mem-ref mode :float +display-mode-refresh-rate+)))
         (when (plusp rate) (format t ", desktop: ~,2F Hz" rate))))
     (format t "~%OpenGL: ~A, renderer: ~A~%" (gl-get-string +gl-version+) (gl-get-string +gl-renderer+))
     (finish-output)))
@@ -336,23 +359,23 @@
 
 (defun lw-poll ()
   "Drain SDL's events into the input bits decoded by src/desktop.lisp."
-  (let ((input 0) (event (sb-sys:sap+ *scratch* 1024)))
+  (let ((input 0) (event (cffi:inc-pointer *scratch* 1024)))
     (declare (type fixnum input))
     (setf *mouse-x* 0f0 *mouse-y* 0f0 *window-events* 0)
     (loop while (sdl-poll-event event)
-          do (let ((type (sb-sys:sap-ref-32 event 0)))
+          do (let ((type (cffi:mem-ref event :uint32 0)))
                (setf *window-events* (logior *window-events* (window-event-bit type)))
                (cond
                  ((= type +sdl-event-quit+) (setf input (logior input (ash 1 7))))
                  ((= type +sdl-event-window-focus-lost+) (setf input (logior input (ash 1 22))))
                  ((= type +sdl-event-mouse-motion+)
-                  (incf *mouse-x* (sb-sys:sap-ref-single event +motion-xrel+))
-                  (incf *mouse-y* (sb-sys:sap-ref-single event +motion-yrel+)))
+                  (incf *mouse-x* (cffi:mem-ref event :float +motion-xrel+))
+                  (incf *mouse-y* (cffi:mem-ref event :float +motion-yrel+)))
                  ((= type +sdl-event-mouse-button-down+)
-                  (when (= (sb-sys:sap-ref-8 event +button-button+) +button-left+)
+                  (when (= (cffi:mem-ref event :uint8 +button-button+) +button-left+)
                     (setf input (logior input (ash 1 4) (ash 1 18)))))
-                 ((and (= type +sdl-event-key-down+) (zerop (sb-sys:sap-ref-8 event +key-repeat+)))
-                  (let ((bit (case (sb-sys:sap-ref-32 event +key-scancode+)
+                 ((and (= type +sdl-event-key-down+) (zerop (cffi:mem-ref event :uint8 +key-repeat+)))
+                  (let ((bit (case (cffi:mem-ref event :uint32 +key-scancode+)
                                (#.+scancode-e+ 5) (#.+scancode-r+ 6) (#.+scancode-1+ 8) (#.+scancode-2+ 9)
                                (#.+scancode-backspace+ 10) (#.+scancode-space+ 13)
                                (#.+scancode-escape+ 15) (#.+scancode-3+ 16) (#.+scancode-4+ 27)
@@ -366,11 +389,11 @@
                                 nil))))
                     (when bit (setf input (logior input (ash 1 bit))))))
                  ((= type +sdl-event-mouse-wheel+)
-                  (let ((y (sb-sys:sap-ref-single event +wheel-y+)))
+                  (let ((y (cffi:mem-ref event :float +wheel-y+)))
                     (unless (zerop y)
                       (setf input (logior input (ash 1 (if (plusp y) 23 24))))))))))
-    (let ((keys (sdl-get-keyboard-state (sb-sys:int-sap 0))))
-      (flet ((down (code) (/= 0 (sb-sys:sap-ref-8 keys code))))
+    (let ((keys (sdl-get-keyboard-state (cffi:null-pointer))))
+      (flet ((down (code) (/= 0 (cffi:mem-ref keys :uint8 code))))
         (when (down +scancode-w+) (setf input (logior input 1)))
         (when (down +scancode-s+) (setf input (logior input 2)))
         (when (down +scancode-d+) (setf input (logior input 4)))
@@ -378,7 +401,7 @@
         (when (or (down +scancode-lshift+) (down +scancode-rshift+)) (setf input (logior input (ash 1 11))))
         (when (or (down +scancode-lctrl+) (down +scancode-rctrl+) (down +scancode-c+))
           (setf input (logior input (ash 1 12))))))
-    (let ((buttons (sdl-get-mouse-state (sb-sys:int-sap 0) (sb-sys:int-sap 0))))
+    (let ((buttons (sdl-get-mouse-state (cffi:null-pointer) (cffi:null-pointer))))
       (when (logtest buttons +button-lmask+) (setf input (logior input (ash 1 4))))
       (when (logtest buttons +button-rmask+) (setf input (logior input (ash 1 14)))))
     input))
@@ -420,9 +443,9 @@
     (dotimes (i 3 v) (setf (aref v i) (float (aref theme (+ start i)) 1f0)))))
 
 (defun lw-begin (x y z yaw pitch zoom theme time flash water-level torch)
-  (sdl-get-window-size-in-pixels *window* *scratch* (sb-sys:sap+ *scratch* 4))
-  (setf *window-width* (sb-sys:signed-sap-ref-32 *scratch* 0)
-        *window-height* (sb-sys:signed-sap-ref-32 *scratch* 4))
+  (sdl-get-window-size-in-pixels *window* *scratch* (cffi:inc-pointer *scratch* 4))
+  (setf *window-width* (cffi:mem-ref *scratch* :int32 0)
+        *window-height* (cffi:mem-ref *scratch* :int32 4))
   (let* ((yaw (float yaw 1f0)) (pitch (float pitch 1f0))
          (sy (sin yaw)) (cy (cos yaw)) (sp (sin pitch)) (cp (cos pitch)))
     (setf (aref *cam* 0) (float x 1f0) (aref *cam* 1) (float y 1f0) (aref *cam* 2) (float z 1f0)
@@ -481,8 +504,7 @@
   (declare (type batch batch) (type fixnum vertices))
   (let ((n (batch-count batch)) (data (batch-data batch)))
     (when (plusp n)
-      (sb-sys:with-pinned-objects (data)
-        (gl-buffer-data +gl-array-buffer+ (* n +instance-floats+ 4) (sb-sys:vector-sap data) +gl-stream-draw+))
+      (gl-buffer-data +gl-array-buffer+ (* n +instance-floats+ 4) data +gl-stream-draw+)
       (gl-draw-arrays-instanced +gl-triangles+ 0 vertices n))))
 
 (defun fullscreen-pass (program fbo w h)
@@ -497,8 +519,6 @@
   (gl-bind-texture +gl-texture-2d+ texture)
   (gl-uniform-1i (uniform program name) unit))
 
-(defmacro with-vectors ((&rest vectors) &body body)
-  `(sb-sys:with-pinned-objects ,vectors ,@body))
 
 (defun lw-end-scene (damage fade exposure desaturate)
   "Draw the submitted scene and post-process it into the window."
@@ -517,13 +537,12 @@
     (gl-front-face +gl-ccw+)
     (gl-disable +gl-blend+)
     (gl-use-program p)
-    (with-vectors (*cam* *cam-right* *cam-up* *cam-look* fog sky ground *lights-pos* *lights-color*
-                   *breaker-state*)
-      (gl-uniform-3fv (uniform p "eye") 1 (sb-sys:vector-sap *cam*))
-      (gl-uniform-3fv (uniform p "rightAxis") 1 (sb-sys:vector-sap *cam-right*))
-      (gl-uniform-3fv (uniform p "upAxis") 1 (sb-sys:vector-sap *cam-up*))
-      (gl-uniform-3fv (uniform p "lookAxis") 1 (sb-sys:vector-sap *cam-look*))
-      (gl-uniform-3fv (uniform p "rightAxisV") 1 (sb-sys:vector-sap *cam-right*))
+    (progn
+      (gl-uniform-3fv (uniform p "eye") 1 (floats *cam*))
+      (gl-uniform-3fv (uniform p "rightAxis") 1 (floats *cam-right*))
+      (gl-uniform-3fv (uniform p "upAxis") 1 (floats *cam-up*))
+      (gl-uniform-3fv (uniform p "lookAxis") 1 (floats *cam-look*))
+      (gl-uniform-3fv (uniform p "rightAxisV") 1 (floats *cam-right*))
       (gl-uniform-1f (uniform p "aspect") *cam-aspect*)
       (gl-uniform-1f (uniform p "focal") *cam-focal*)
       (gl-uniform-1i (uniform p "viewModel") 0)
@@ -533,11 +552,11 @@
       (gl-uniform-1f (uniform p "waterLevel") *scene-water*)
       (gl-uniform-1f (uniform p "tideLevel") (float (aref theme 10) 1f0))
       (gl-uniform-1f (uniform p "torch") *scene-torch*)
-      (gl-uniform-3fv (uniform p "fogColor") 1 (sb-sys:vector-sap fog))
-      (gl-uniform-3fv (uniform p "ambientSky") 1 (sb-sys:vector-sap sky))
-      (gl-uniform-3fv (uniform p "ambientGround") 1 (sb-sys:vector-sap ground))
-      (gl-uniform-4fv (uniform p "lightPos") 16 (sb-sys:vector-sap *lights-pos*))
-      (gl-uniform-3fv (uniform p "lightColor") 16 (sb-sys:vector-sap *lights-color*))
+      (gl-uniform-3fv (uniform p "fogColor") 1 (floats fog))
+      (gl-uniform-3fv (uniform p "ambientSky") 1 (floats sky))
+      (gl-uniform-3fv (uniform p "ambientGround") 1 (floats ground))
+      (gl-uniform-4fv (uniform p "lightPos") 16 (floats *lights-pos*))
+      (gl-uniform-3fv (uniform p "lightColor") 16 (floats *lights-color*))
       (gl-uniform-1i (uniform p "lightCount") *light-count*)
       (gl-bind-vertex-array *cube-vao*)
       (gl-bind-buffer +gl-array-buffer+ *instance-vbo*)
@@ -551,7 +570,7 @@
       (gl-blend-func +gl-src-alpha+ +gl-one-minus-src-alpha+)
       (draw-batch *translucent* 36)
       (when (plusp (batch-count *surfaces*))
-        (gl-uniform-4fv (uniform p "breaker") 1 (sb-sys:vector-sap *breaker-state*))
+        (gl-uniform-4fv (uniform p "breaker") 1 (floats *breaker-state*))
         (gl-uniform-1i (uniform p "shape") 2)
         ;; Water is seen from above and, underwater, from below.
         (gl-disable +gl-cull-face+)
@@ -610,17 +629,10 @@
 
 ;;; ------------------------------------------------------------------ HUD
 
-(defconstant +hud-floats+ 6 "x y r g b a")
-(defconstant +hud-capacity+ 16384)
-(declaim (type (simple-array single-float (*)) *hud-vertices*) (type fixnum *hud-count*))
-(defvar *hud-vertices* (make-array (* +hud-capacity+ +hud-floats+) :element-type 'single-float))
-(defvar *hud-count* 0)
 
 (defun hud-flush ()
   (when (plusp *hud-count*)
-    (sb-sys:with-pinned-objects (*hud-vertices*)
-      (gl-buffer-data +gl-array-buffer+ (* *hud-count* +hud-floats+ 4) (sb-sys:vector-sap *hud-vertices*)
-                      +gl-stream-draw+))
+    (gl-buffer-data +gl-array-buffer+ (* *hud-count* +hud-floats+ 4) *hud-vertices* +gl-stream-draw+)
     (gl-draw-arrays +gl-triangles+ 0 *hud-count*)
     (setf *hud-count* 0)))
 
@@ -644,8 +656,8 @@
 (defun hud-vertex (x y r g b a)
   (declare (type single-float x y r g b a) (optimize speed (safety 0)))
   (let ((v *hud-vertices*) (i (* *hud-count* +hud-floats+)))
-    (setf (aref v i) x (aref v (+ i 1)) y (aref v (+ i 2)) r (aref v (+ i 3)) g
-          (aref v (+ i 4)) b (aref v (+ i 5)) a)
+    (macrolet ((put (offset value) `(setf (cffi:mem-aref v :float (+ i ,offset)) ,value)))
+      (put 0 x) (put 1 y) (put 2 r) (put 3 g) (put 4 b) (put 5 a))
     (incf *hud-count*)))
 
 (defun lw-hud-gradient (x y w h r0 g0 b0 a0 r1 g1 b1 a1)
@@ -688,12 +700,12 @@
 
 (defun lw-read-pixel (x y)
   (gl-bind-framebuffer +gl-framebuffer+ 0)
-  (setf (sb-sys:sap-ref-32 *scratch* 0) 0)
+  (setf (cffi:mem-ref *scratch* :uint32 0) 0)
   (gl-read-pixels x y 1 1 +gl-rgba+ +gl-unsigned-byte+ *scratch*)
   (if (/= (gl-get-error) +gl-no-error+)
       -1
-      (logior (ash (sb-sys:sap-ref-8 *scratch* 0) 16) (ash (sb-sys:sap-ref-8 *scratch* 1) 8)
-              (sb-sys:sap-ref-8 *scratch* 2))))
+      (logior (ash (cffi:mem-ref *scratch* :uint8 0) 16) (ash (cffi:mem-ref *scratch* :uint8 1) 8)
+              (cffi:mem-ref *scratch* :uint8 2))))
 
 (defun lw-scene-ok () (if *last-scene-ok* 1 0))
 
@@ -705,8 +717,9 @@
           (row (* w 3)))
       (gl-bind-framebuffer +gl-framebuffer+ 0)
       (gl-pixel-store-i +gl-pack-alignment+ 1)
-      (sb-sys:with-pinned-objects (pixels)
-        (gl-read-pixels 0 0 w h +gl-rgb+ +gl-unsigned-byte+ (sb-sys:vector-sap pixels)))
+      (cffi:with-foreign-pointer (buffer (* w h 3))
+        (gl-read-pixels 0 0 w h +gl-rgb+ +gl-unsigned-byte+ buffer)
+        (dotimes (i (* w h 3)) (setf (aref pixels i) (cffi:mem-aref buffer :uint8 i))))
       (with-open-file (out path :direction :output :element-type '(unsigned-byte 8) :if-exists :supersede)
         (write-sequence (map '(vector (unsigned-byte 8)) #'char-code (format nil "P6~%~D ~D~%255~%" w h)) out)
         (loop for y from (1- h) downto 0
@@ -719,8 +732,20 @@
 (defun lw-delay-ns (delay) (sdl-delay-precise delay))
 (defun lw-audio-queued ()
   (if (null-sap-p *audio-stream*) -1 (sdl-get-audio-stream-queued *audio-stream*)))
-(defun lw-audio-push (pcm bytes)
+(defvar *pcm-buffer* (cffi:null-pointer) "Foreign copy of the audio thread's samples.")
+(defvar *pcm-capacity* 0)
+
+(defun lw-audio-push (samples bytes)
+  "Queue BYTES of the single-float vector SAMPLES on the audio stream. Called
+only from the audio thread, which owns *PCM-BUFFER*."
+  (declare (type (simple-array single-float (*)) samples) (type fixnum bytes))
+  (when (> bytes *pcm-capacity*)
+    (unless (null-sap-p *pcm-buffer*) (cffi:foreign-free *pcm-buffer*))
+    (setf *pcm-buffer* (cffi:foreign-alloc :uint8 :count bytes) *pcm-capacity* bytes))
+  (let ((pcm *pcm-buffer*))
+    (dotimes (i (floor bytes 4))
+      (setf (cffi:mem-aref pcm :float i) (aref samples i))))
   (if (and (not (null-sap-p *audio-stream*))
-           (sdl-put-audio-stream-data *audio-stream* pcm bytes)
+           (sdl-put-audio-stream-data *audio-stream* *pcm-buffer* bytes)
            (sdl-resume-audio-stream-device *audio-stream*))
       1 0))

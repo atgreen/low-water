@@ -35,7 +35,7 @@ make binary
 
 `make binary` builds the executable. Run `make play` to launch directly from source or `make package` to create `build/low-water-linux-x86_64.tar.gz`.
 
-The Lisp build and test targets run `make deps` to install the versions pinned in `ocicl.csv`. The manifest is empty because Low Water currently has no third-party Lisp systems. Commit future changes to `ocicl.csv` and keep the downloaded `ocicl/` directory local.
+The Lisp build and test targets run `make deps` to install the versions pinned in `ocicl.csv`. Low Water uses CFFI for SDL3 and OpenGL, bordeaux-threads for the audio thread, and float-features. Commit future changes to `ocicl.csv` and keep the downloaded `ocicl/` directory local.
 
 For the rootless Fedora build and audio workflow, see [Developing in multigr8](docs/multigr8.md).
 

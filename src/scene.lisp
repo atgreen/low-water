@@ -274,7 +274,7 @@
 
 (defstruct fx
   (particles (make-array 0 :adjustable t :fill-pointer t))
-  (lights nil) (rng (sb-ext:seed-random-state 77))
+  (lights nil) (rng (seeded-random-state 77))
   (storm-time 6.0) (flash 0.0) (thunder-delay -1.0) (drip-time 0.0)
   (time 0.0) (beams nil) (bolts nil))
 

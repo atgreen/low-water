@@ -6,6 +6,13 @@
   (:export #:play))
 (in-package #:low-water)
 
+(defun seeded-random-state (seed)
+  "A random state that always yields the same sequence for SEED, where the
+implementation can seed one; elsewhere a fresh random state."
+  #+sbcl (sb-ext:seed-random-state seed)
+  #+(or ecl clasp) (make-random-state seed)
+  #-(or sbcl ecl clasp) (progn seed (make-random-state t)))
+
 (defstruct world-box x y z width height depth material)
 (defstruct machine
   (kind :crawler) (x 5.6) (z -8.1) (health 3)
@@ -661,7 +668,7 @@
   effects (time 0.0) (water-level 1.0) (gate-time 0.0) (shake 0.0)
   (damage-time 0.0) (damage-x 0.0) (damage-z 0.0) (calm-time 0.0)
   (stride 0.0) (bob 0.0) (notice nil) (notice-time 0.0) (sector-time 0.0)
-  (random (sb-ext:seed-random-state 4242))
+  (random (seeded-random-state 4242))
   ;; Reserve ammunition (the sidearm never runs dry), salvage on the floor as
   ;; (kind x z) lists, and weak-point feedback.
   (carbine-reserve 36) (scatter-reserve 0) pickups

@@ -31,15 +31,15 @@
     (dotimes (i (length buffer) out)
       (setf (aref out i) (max -32768 (min 32767 (round (* 32768.0 (aref buffer i)))))))))
 
-(declaim (sb-ext:muffle-conditions sb-ext:compiler-note))
+#+sbcl (declaim (sb-ext:muffle-conditions sb-ext:compiler-note))
 
 (defun make-buffer (n) (make-array n :element-type 'single-float :initial-element 0.0))
 (defun sec (seconds) (max 0 (round (* seconds +sample-rate+))))
 (defun midi-frequency (note) (float (* 440d0 (expt 2d0 (/ (- note 69) 12d0))) 1.0))
 
-(defvar *audio-random* (sb-ext:seed-random-state 1859))
+(defvar *audio-random* (seeded-random-state 1859))
 (defmacro with-seed ((seed) &body body)
-  `(let ((*audio-random* (sb-ext:seed-random-state ,seed))) ,@body))
+  `(let ((*audio-random* (seeded-random-state ,seed))) ,@body))
 (defun rnd (lo hi)
   (let ((lo (float lo 1.0)) (hi (float hi 1.0)))
     (if (>= lo hi) lo (+ lo (random (- hi lo) *audio-random*)))))
@@ -48,7 +48,7 @@
 ;;; ------------------------------------------------------------------
 ;;; DSP building blocks
 
-(sb-ext:defglobal **sine** (make-array 4097 :element-type 'single-float :initial-element 0.0))
+(#+sbcl sb-ext:defglobal #-sbcl defparameter **sine** (make-array 4097 :element-type 'single-float :initial-element 0.0))
 (declaim (type sample-buffer **sine**))
 (dotimes (i 4097) (setf (aref **sine** i) (float (sin (/ (* 2 pi i) 4096)) 1.0)))
 
@@ -1213,7 +1213,7 @@ boss stem that replaces the combat layer in sector BOSS-SECTOR."
 (defconstant +voices+ 24)
 
 (defstruct (mixer (:constructor make-mixer ()))
-  (lock (sb-thread:make-mutex :name "mixer"))
+  (lock (bt:make-lock "mixer"))
   (thread nil) (running nil)
   (stems *mission-stems* :type simple-vector)
   (set (svref *music-sets* 0)) (boss nil) (boss-on nil) (game nil)
@@ -1236,7 +1236,7 @@ boss stem that replaces the combat layer in sector BOSS-SECTOR."
   (uw-r1 0.0 :type single-float) (uw-r2 0.0 :type single-float)
   (thunder (* 14 +sample-rate+) :type fixnum)
   (voices (coerce (loop repeat +voices+ collect (make-voice)) 'simple-vector) :type simple-vector)
-  (random (sb-ext:seed-random-state 77))
+  (random (seeded-random-state 77))
   (music (make-buffer (* 2 +audio-block+)) :type sample-buffer)
   (bed (make-buffer (* 2 +audio-block+)) :type sample-buffer)
   (fx (make-buffer (* 2 +audio-block+)) :type sample-buffer))
@@ -1283,7 +1283,7 @@ boss stem that replaces the combat layer in sector BOSS-SECTOR."
 in the world. Unknown or malformed events are ignored. Safe to call while the
 audio thread mixes."
   (when events
-    (sb-thread:with-mutex ((mixer-lock mixer))
+    (bt:with-lock-held ((mixer-lock mixer))
       (%queue-effects mixer events))))
 
 (defun drone-near-p (mixer x z)
@@ -1634,7 +1634,7 @@ placed at the rig and loudest as a beam points at the listener."
   "Fill the interleaved stereo BUFFER with music, ambience and effects."
   (declare (type sample-buffer buffer))
   (let ((frames (floor (length buffer) 2)))
-    (sb-thread:with-mutex ((mixer-lock mixer))
+    (bt:with-lock-held ((mixer-lock mixer))
       (loop for offset from 0 below frames by +audio-block+
             do (mix-chunk mixer game buffer (* 2 offset) (min +audio-block+ (- frames offset)))))
     buffer))
@@ -1647,7 +1647,7 @@ placed at the rig and loudest as a beam points at the listener."
 (defun start-audio-thread (mixer game-function queued-function push-function &key (blocks 5) (period 0.003))
   "Mix on a background thread. GAME-FUNCTION returns the game to listen from;
 QUEUED-FUNCTION returns the bytes queued on the device (negative if unavailable);
-PUSH-FUNCTION takes a SAP and a byte count and returns true on success. The
+PUSH-FUNCTION takes the sample buffer and its size in bytes and returns true on success. The
 thread keeps about BLOCKS blocks of +AUDIO-BLOCK+ frames queued."
   (stop-audio-thread mixer)
   (let* ((buffer (make-buffer (* 2 +audio-block+)))
@@ -1655,16 +1655,15 @@ thread keeps about BLOCKS blocks of +AUDIO-BLOCK+ frames queued."
          (target (* bytes blocks)))
     (setf (mixer-running mixer) t
           (mixer-thread mixer)
-          (sb-thread:make-thread
+          (bt:make-thread
            (lambda ()
              (loop while (mixer-running mixer)
                    do (handler-case
                           (loop for queued = (funcall queued-function)
                                 while (and (mixer-running mixer) (<= 0 queued) (< queued target))
                                 do (mix-block mixer (funcall game-function) buffer)
-                                   (sb-sys:with-pinned-objects (buffer)
-                                     (let ((ok (funcall push-function (sb-sys:vector-sap buffer) bytes)))
-                                       (when (or (null ok) (eql ok 0)) (return)))))
+                                   (let ((ok (funcall push-function buffer bytes)))
+                                     (when (or (null ok) (eql ok 0)) (return))))
                         (error (condition)
                           (warn "Audio thread: ~A" condition)
                           (sleep 0.05)))
@@ -1676,6 +1675,6 @@ thread keeps about BLOCKS blocks of +AUDIO-BLOCK+ frames queued."
   "Stop and join the audio thread, if one is running."
   (let ((thread (mixer-thread mixer)))
     (setf (mixer-running mixer) nil (mixer-thread mixer) nil)
-    (when (and thread (sb-thread:thread-alive-p thread))
-      (sb-thread:join-thread thread :default nil))
+    (when (and thread (bt:thread-alive-p thread))
+      (ignore-errors (bt:join-thread thread)))
     mixer))
