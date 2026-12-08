@@ -377,7 +377,7 @@ it is to the runner's head."
                     ("LMB" "FIRE")          ("RMB" "AIM")
                     ("SHIFT" "SPRINT")      ("CTRL" "CROUCH")
                     ("SPACE" "JUMP")        ("E" "USE")
-                    ("R" "RELOAD")          ("1 2 3" "WEAPONS")
+                    ("R" "RELOAD")          ("1 - 4" "WEAPONS")
                     ("ESC" "PAUSE")         ("F11" "FULLSCREEN")))
            (col-w (* 6 scale 20)) (rows (ceiling (length lines) 2))
            (w (* 2 col-w)) (h (* rows 10 scale))

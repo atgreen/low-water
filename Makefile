@@ -1,4 +1,4 @@
-.PHONY: all deps binary play check smoke gallery balance package score clean windows-toolchain windows-native windows package-windows
+.PHONY: all deps binary play check smoke gallery title-gif balance package score clean windows-toolchain windows-native windows package-windows
 
 SBCL ?= sbcl
 OCICL ?= ocicl
@@ -65,6 +65,12 @@ balance: deps
 	$(SBCL) --noinform --non-interactive --load tools/sim.lisp --end-toplevel-options --mission 3
 	$(SBCL) --noinform --non-interactive --load tools/sim.lisp --end-toplevel-options --mission 4
 	$(SBCL) --noinform --non-interactive --load tools/sim-human.lisp
+
+# The README's title animation: one seamless loop of the title screen.
+title-gif: all | deps
+	rm -rf build/title-loop
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --title-loop build/title-loop
+	$(SBCL) --script tools/make-gif.lisp build/title-loop 98 12.5 docs/images/title.gif
 
 gallery: all | deps
 	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --gallery build/gallery

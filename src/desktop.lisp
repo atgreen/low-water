@@ -390,10 +390,19 @@ warden while still facing it, or NIL when the shot is already open."
       (:hit (incf (session-hits session)))
       (:machine-death (incf (session-kills session))))))
 
+(defvar *title-loop-period* nil
+  "When set, the title camera drifts on a closed path that repeats every this many
+seconds, so a capture of one period loops seamlessly.")
+
 (defun title-camera (time)
-  (values (+ 4.0 (* 0.6 (sin (* time 0.07)))) (+ 1.5 (* 0.08 (sin (* time 0.13))))
-          (+ -0.45 (* 0.15 (sin (* time 0.05))))
-          (* 0.12 (sin (* time 0.06))) (+ -0.12 (* 0.03 (sin (* time 0.09))))))
+  (if *title-loop-period*
+      (let ((a (/ (* 2 pi time) *title-loop-period*)))
+        (values (+ 4.0 (* 0.6 (sin a))) (+ 1.5 (* 0.08 (sin (+ a 1.3))))
+                (+ -0.45 (* 0.15 (sin (+ a 2.1))))
+                (* 0.12 (sin (+ a 0.7))) (+ -0.12 (* 0.03 (sin (+ a 2.9))))))
+      (values (+ 4.0 (* 0.6 (sin (* time 0.07)))) (+ 1.5 (* 0.08 (sin (* time 0.13))))
+              (+ -0.45 (* 0.15 (sin (* time 0.05))))
+              (* 0.12 (sin (* time 0.06))) (+ -0.12 (* 0.03 (sin (* time 0.09)))))))
 
 (defun render-frame (session check)
   (let* ((title (menu-mode-p session))
@@ -766,7 +775,13 @@ warden while still facing it, or NIL when the shot is already open."
     (apply #'play (rest sb-ext:*posix-argv*))))
 
 (defun play (&rest arguments)
-  (let* ((gallery (let ((tail (member "--gallery" arguments :test #'equal)))
+  (let* ((title-loop (let ((tail (member "--title-loop" arguments :test #'equal)))
+                       (when tail
+                         (prog1 (second tail)
+                           (setf arguments (remove (second tail)
+                                                   (remove "--title-loop" arguments :test #'equal)
+                                                   :test #'equal))))))
+         (gallery (let ((tail (member "--gallery" arguments :test #'equal)))
                     (when tail
                       (prog1 (second tail)
                         (setf arguments (remove (second tail) (remove "--gallery" arguments :test #'equal)
@@ -802,8 +817,8 @@ warden while still facing it, or NIL when the shot is already open."
                         (asdf:system-relative-pathname "low-water" #+win32 "build/windows/low-water-native.dll"
                                                                    #-win32 "build/low-water-native.so"))))
       (when screenshots (ensure-directories-exist (uiop:ensure-directory-pathname screenshots)))
-      (when gallery
-        (ensure-directories-exist (uiop:ensure-directory-pathname gallery))
+      (when (or gallery title-loop)
+        (ensure-directories-exist (uiop:ensure-directory-pathname (or gallery title-loop)))
         (setf smoke t))
       (unless (probe-file library) (error "Run make before launching Low Water."))
       (sb-alien:load-shared-object library)
@@ -815,9 +830,9 @@ warden while still facing it, or NIL when the shot is already open."
           (unwind-protect
                (progn
                  (when timing (lw-print-graphics-info))
-                 (if gallery
-                     (run-gallery gallery)
-                     (desktop-loop smoke timing (= platform 2) playtest screenshots)))
+                 (cond (title-loop (run-title-loop title-loop))
+                       (gallery (run-gallery gallery))
+                       (t (desktop-loop smoke timing (= platform 2) playtest screenshots))))
             (lw-close)))))))
 
 ;;; ---------------------------------------------------------------- gallery
@@ -853,6 +868,32 @@ warden while still facing it, or NIL when the shot is already open."
                                                    (:exit (sector-exit sector))))
       (setf (game-x game) x (game-z game) z (game-yaw game) yaw (game-pitch game) pitch))
     game))
+
+(defun run-title-loop (directory &key (fps 12.5) (overlap 0.5))
+  "Capture the title screen over exactly one loop of its animation (the logo's
+water and the blinking prompt share a 2pi/0.8 s period, and the camera is put
+on a closed path of the same period), plus OVERLAP seconds for tools/make-gif.lisp
+to cross-fade into the start. Lightning is held off so the loop has no jumps."
+  (let* ((period (/ (* 2 pi) 0.8))
+         (*title-loop-period* period)
+         (session (make-session))
+         (frames (round (* fps (+ period overlap))))
+         (dt (/ 1.0 fps)))
+    (setf (session-title-game session) (make-title-game)
+          (session-mode session) :title (session-mode-time session) 10.0 (session-fade session) 0.0)
+    (flet ((tick ()
+             (setf (fx-storm-time (session-fx session)) 1000.0 (fx-flash (session-fx session)) 0.0)
+             (update-fx (session-fx session) (session-title-game session) dt (list nil))))
+      ;; Settle the rain and drips before the first captured frame.
+      (dotimes (i (round (* 3 fps))) (tick))
+      (dotimes (i frames)
+        (setf (session-clock session) (float (* i dt) 1.0))
+        (tick)
+        (render-frame session nil)
+        (lw-present)
+        (lw-screenshot (format nil "~A/title-~3,'0D.ppm" directory i))))
+    (format t "Title loop: ~D frames at ~,1F fps (one loop is ~,3F s) written to ~A~%"
+            frames fps period directory)))
 
 (defun run-gallery (directory)
   (let ((session (make-session)))
