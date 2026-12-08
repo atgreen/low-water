@@ -1,3 +1,6 @@
+;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+
 (in-package #:low-water)
 
 ;;; Bindings to native/platform.c. Keep native calls behind this small surface.

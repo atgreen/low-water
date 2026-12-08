@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 .PHONY: all deps binary play play-lisp check smoke gallery title-gif balance package score clean windows-toolchain windows-native windows package-windows
 
 SBCL ?= sbcl
@@ -50,10 +53,14 @@ endif
 
 package: build/low-water-linux-x86_64.tar.gz
 
-build/low-water-linux-x86_64.tar.gz: $(BINARY_DIR)/low-water $(BINARY_DIR)/low-water-native.so $(BINARY_DIR)/README.md $(BINARY_DIR)/docs/multigr8.md
+build/low-water-linux-x86_64.tar.gz: $(BINARY_DIR)/low-water $(BINARY_DIR)/low-water-native.so $(BINARY_DIR)/README.md $(BINARY_DIR)/LICENSE $(BINARY_DIR)/docs/multigr8.md
 	tar -C build -czf $@ $(patsubst build/%,%,$^)
 
 $(BINARY_DIR)/README.md: README.md
+	mkdir -p $(@D)
+	cp $< $@
+
+$(BINARY_DIR)/LICENSE: LICENSE
 	mkdir -p $(@D)
 	cp $< $@
 
@@ -117,11 +124,15 @@ $(WINDOWS_DIR)/low-water.exe: tools/build-windows.lisp $(LISP_SOURCES) $(wildcar
 
 package-windows: build/low-water-windows-x86_64.zip
 
-build/low-water-windows-x86_64.zip: windows $(WINDOWS_DIR)/README.md
+build/low-water-windows-x86_64.zip: windows $(WINDOWS_DIR)/README.md $(WINDOWS_DIR)/LICENSE
 	rm -f $@
 	cd build && zip -qr $(notdir $@) $(notdir $(WINDOWS_DIR))
 
 $(WINDOWS_DIR)/README.md: README.md
+	mkdir -p $(@D)
+	cp $< $@
+
+$(WINDOWS_DIR)/LICENSE: LICENSE
 	mkdir -p $(@D)
 	cp $< $@
 

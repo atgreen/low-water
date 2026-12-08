@@ -1,3 +1,6 @@
+;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+
 (in-package #:low-water)
 
 ;;; Campaign progress: which missions are unlocked, best times, and the chosen

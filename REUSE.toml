@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Licensing for files that cannot carry a comment header: the rendered music
+# and images, the Gloopy score projects (Gloopy rewrites their files when it
+# saves), ocicl's lock file, and multigr8's working notes.
+version = 1
+
+[[annotations]]
+path = ["assets/**", "docs/images/**", "music/*/gloopy.toml", "music/*/clips/**",
+        "music/*/tracks/**", "music/*/mixer/**", "ocicl.csv", ".multigr8/**"]
+SPDX-FileCopyrightText = "2026 Anthony Green <green@moxielogic.com>"
+SPDX-License-Identifier = "GPL-3.0-or-later"

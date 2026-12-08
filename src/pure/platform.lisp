@@ -1,3 +1,6 @@
+;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+
 (in-package #:low-water)
 
 ;;;; The platform in Common Lisp: an SDL3 window, input and audio stream, and

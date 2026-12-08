@@ -1,3 +1,6 @@
+;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;;; Low Water audio: the Gloopy-rendered score, synthesized effects and
 ;;;; ambience, and the runtime mixer.
 ;;;;

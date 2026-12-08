@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Render the Gloopy score projects in music/ into the game's 48 kHz music assets.
 #
 #   tools/render-score.sh [project...]    (default: all of music/)

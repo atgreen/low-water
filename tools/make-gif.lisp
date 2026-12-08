@@ -1,3 +1,6 @@
+;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;; Turn a captured title loop (PPM frames from `low-water --title-loop DIR`)
 ;;; into a seamlessly looping animated GIF, with no image libraries.
 ;;;

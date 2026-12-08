@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Storm bed: rain hiss (60), rain on metal (61), wind (62), rumble (63), thunder (64).
 <group> loop_mode=one_shot pitch_keytrack=0
 <region> key=60 sample=*noise width=100 fil_type=bpf_2p cutoff=3800 resonance=0.7

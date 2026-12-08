@@ -1,3 +1,6 @@
+;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;;; Generated once from native/platform.c (the C platform stays as the reference).
 ;;;; Shader programs, materials, themes and the HUD font for the pure-Lisp platform.
 

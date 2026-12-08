@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com> -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 # Low Water
 
 ![The Low Water title screen: water laps at the foot of the logo over the flooded service lock while rain falls](docs/images/title.gif)
@@ -125,3 +128,14 @@ The offscreen smoke test renders at 960×540 and records timing for the opening 
 For a desktop pass, run `./low-water --timing` (or `sbcl --noinform --script launch.lisp --timing` from source). Check mouse capture and resizing, play the encounter through, and listen with stereo headphones. Turn toward and away from the machine to check that the warning moves between channels and remains distinct as the combat layer comes in. Quit with Escape to see frame timings. The game defaults to a 60 Hz software deadline. Run the same route with `./low-water --timing --vsync` to compare VSync. The existing `--no-vsync` flag explicitly selects the default. Software pacing may show tearing, and a compositor or graphics driver can still block a swap with VSync disabled. The report identifies the SDL video driver, OpenGL renderer, and any SDL window events recorded on or immediately adjacent to each of the three slowest frames. Physical audio, interactive focus and input, and GPU performance still need this desktop pass.
 
 For a human intake playtest, run `./low-water --playtest` and save the terminal output after quitting. It reports sector splits, active run time, deaths, and the outcome. Time on the death screen is excluded. The walkthrough can also emit splits with `--smoke --playtest` and labels those times as simulated.
+
+## License
+
+Low Water is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. See [LICENSE](LICENSE). Each source file carries an SPDX header;
+[REUSE.toml](REUSE.toml) covers the files that cannot (music renders, images and
+the Gloopy score projects).
+
+Copyright 2026 Anthony Green <green@moxielogic.com>

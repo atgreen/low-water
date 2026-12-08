@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Fetch the orchestral samples the score's SFZ instruments play: the Versilian
 # Community Sample Library (VSCO 2 CE, CC0), sparse-checked-out at a pinned commit
 # under ~/.local/share/low-water/samples, and link it as music/sfz/VSCO-2-CE.

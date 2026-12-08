@@ -1,3 +1,6 @@
+;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;;; Post-process Gloopy renders into the game's music assets.
 ;;;;
 ;;;;   sbcl --script tools/score-post.lisp <render-dir> <assets/music>

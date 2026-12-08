@@ -1,3 +1,6 @@
+;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+
 (in-package #:low-water)
 
 ;;; Shared by both platforms (src/native.lisp over the C library, and the

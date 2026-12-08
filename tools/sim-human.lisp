@@ -1,3 +1,6 @@
+;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;; Headless "human-ish" playthrough: reaction delay, aim error and lag, slower
 ;; navigation, occasional dodges. Retries from checkpoints like a player would.
 (load (merge-pathnames "../bootstrap.lisp" *load-truename*))

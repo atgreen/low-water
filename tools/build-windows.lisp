@@ -1,3 +1,6 @@
+;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+
 ;;;; Save the Windows executable. Run with Windows SBCL (natively or under Wine):
 ;;;;   sbcl --noinform --non-interactive --load tools/build-windows.lisp <out.exe>
 ;;;; The project has no third-party Lisp systems, so this loads ASDF directly

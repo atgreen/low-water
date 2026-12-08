@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com> -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 # Low Water development in multigr8
 
 The development sandbox has Fedora 44 x86-64, SBCL, ocicl, GCC, and GitHub CLI. It has a small memory and disk budget and no desktop display or sound device. Keep native dependencies under the project’s ignored `build/` directory. Keep DAW tools under your home directory. The game’s source checkout stays separate from both.

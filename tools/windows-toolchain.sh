@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Extract the Fedora MinGW-w64 cross compiler and SDL3 for Windows into
 # build/mingw-sysroot without root, like the Linux sysroot in docs/multigr8.md.
 set -eu
