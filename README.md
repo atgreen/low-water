@@ -1,5 +1,7 @@
 # Low Water
 
+![The Low Water title screen: the logo with water lapping at the foot of its letters, over the flooded service lock](docs/images/title.png)
+
 An original single-player first-person shooter written in Common Lisp. A storm surge has shorted the control core of a coastal flood barrier, and its maintenance machines, still running their flood-emergency routine, now seal and defend every space against you, the last technician on shift. The campaign runs through four missions and 21 sectors on the way to the core: Intake Station, Tidal Locks, Storm Deck and Control Core, ending in a fight with the core's maintenance rig.
 
 The game is rendered with lit, procedurally textured geometry, HDR bloom, fog, storm lightning and Gerstner-wave water surfaces. Its orchestral score was composed in [Gloopy](https://github.com/atgreen/gloopy) with public-domain samples.
