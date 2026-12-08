@@ -27,17 +27,9 @@ play: | deps
 check: | deps
 	$(SBCL) --noinform --script check.lisp
 
-# make smoke MISSION=2 drives a single mission; plain make smoke drives every
-# playable mission in turn.
+# make smoke drives every playable mission in turn; make smoke MISSION=2 drives one.
 smoke: | deps
-ifdef MISSION
-	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission $(MISSION)
-else
-	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission 1
-	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission 2
-	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission 3
-	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke --mission 4
-endif
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(SBCL) --noinform --script launch.lisp --smoke $(if $(MISSION),--mission $(MISSION))
 
 package: build/low-water-linux-x86_64.tar.gz
 

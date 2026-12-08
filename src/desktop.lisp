@@ -729,7 +729,9 @@ seconds, so a capture of one period loops seamlessly.")
                (let* ((updated (when timing (lw-ticks-ns)))
                       (mixed (progn
                                (queue-effects mixer events)
-                               (when (> (mixer-combat mixer) 0.5) (setf mixed-combat t))
+                               ;; The combat layer was selected on a bar line. (How far its fade-in gets
+                               ;; depends on how long the autopilot's fights last in real time.)
+                               (when (>= (mixer-bar-intensity mixer) 2) (setf mixed-combat t))
                                (when timing (lw-ticks-ns))))
                       (drawn (progn
                                (render-frame session (and smoke (= frame title-frames)))
@@ -804,7 +806,7 @@ seconds, so a capture of one period loops seamlessly.")
             (assert heard-sentinel-warning)
             (assert (plusp (mixer-cursor mixer)))
             (assert mixed-combat)
-            (format t "Offscreen framebuffer, ~A: all ~D sectors, ~D machines destroyed, and SDL dummy audio passed.~%"
+            (format t "Smoke route, ~A: all ~D sectors, ~D machines destroyed, and the audio checks passed.~%"
                     (mission-name (current-mission game)) (sector-count game) (session-kills session)))))
       (stop-audio-thread mixer))))
 
@@ -824,7 +826,8 @@ seconds, so a capture of one period loops seamlessly.")
   (apply #'play (rest (uiop:raw-command-line-arguments))))
 
 (defun play (&rest arguments)
-  (let* ((title-loop (let ((tail (member "--title-loop" arguments :test #'equal)))
+  (let* ((one-mission nil)
+         (title-loop (let ((tail (member "--title-loop" arguments :test #'equal)))
                        (when tail
                          (prog1 (second tail)
                            (setf arguments (remove (second tail)
@@ -843,6 +846,7 @@ seconds, so a capture of one period loops seamlessly.")
                                                                           :test #'equal)
                                                     :test #'equal :count 1)))))))
     (let ((tail (member "--mission" arguments :test #'equal)))
+      (setf one-mission (and tail t))
       (when tail
         (let ((number (and (second tail) (parse-integer (second tail) :junk-allowed t))))
           (unless (and number (mission-playable-p (1- number)))
@@ -877,6 +881,15 @@ seconds, so a capture of one period loops seamlessly.")
                  (when timing (lw-print-graphics-info))
                  (cond (title-loop (run-title-loop title-loop))
                        (gallery (run-gallery gallery))
+                       ((and smoke (not screenshots) (not one-mission))
+                        ;; --smoke without --mission drives every playable mission in turn.
+                        (let ((missions (loop for i below (length *missions*)
+                                              when (mission-playable-p i) collect i)))
+                          (dolist (i missions)
+                            (let ((*start-mission* i))
+                              (lw-set-render-scale 1.0)
+                              (desktop-loop smoke timing (= platform 2) playtest screenshots)))
+                          (format t "Smoke: all ~D missions passed.~%" (length missions))))
                        (t (desktop-loop smoke timing (= platform 2) playtest screenshots))))
             (lw-close)))))))
 
