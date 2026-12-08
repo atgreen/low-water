@@ -1,4 +1,4 @@
-.PHONY: all deps binary play check smoke gallery title-gif balance package score clean windows-toolchain windows-native windows package-windows
+.PHONY: all deps binary play play-lisp check smoke gallery title-gif balance package score clean windows-toolchain windows-native windows package-windows
 
 SBCL ?= sbcl
 OCICL ?= ocicl
@@ -27,6 +27,11 @@ $(BINARY_DIR)/low-water-native.so: build/low-water-native.so
 
 play: all | deps
 	$(SBCL) --noinform --script launch.lisp
+
+# The same game over the all-Lisp platform (src/pure/): no C library needed.
+# LOW_WATER_PLATFORM=lisp also works with smoke, gallery and title-gif.
+play-lisp: | deps
+	LOW_WATER_PLATFORM=lisp $(SBCL) --noinform --script launch.lisp
 
 check: | deps
 	$(SBCL) --noinform --script check.lisp
@@ -94,15 +99,9 @@ WINDOWS_SBCL ?=
 windows-toolchain:
 	tools/windows-toolchain.sh
 
-windows-native: $(WINDOWS_DIR)/low-water-native.dll $(WINDOWS_DIR)/SDL3.dll
-
-build/windows/low-water-native.dll: native/platform.c | windows-toolchain
-	mkdir -p $(@D)
-	PATH="$(abspath $(MINGW_ROOT))/usr/bin:$$PATH" $(MINGW_CC) --sysroot=$(MINGW_SYSROOT) -std=c11 -O2 -Wall -Wextra -Werror -shared -I$(MINGW_SYSROOT)/mingw/include $< -o $@ -L$(MINGW_SYSROOT)/mingw/lib -lSDL3 -lopengl32 -lm
-
-$(WINDOWS_DIR)/low-water-native.dll: build/windows/low-water-native.dll
-	mkdir -p $(@D)
-	cp $< $@
+# Windows runs over the all-Lisp platform (src/pure/), so SDL3.dll is the only
+# native library it ships; native/platform.c is not cross-compiled.
+windows-native: $(WINDOWS_DIR)/SDL3.dll
 
 $(WINDOWS_DIR)/SDL3.dll: | windows-toolchain
 	mkdir -p $(@D)
@@ -110,7 +109,7 @@ $(WINDOWS_DIR)/SDL3.dll: | windows-toolchain
 
 windows: windows-native $(WINDOWS_DIR)/low-water.exe
 
-$(WINDOWS_DIR)/low-water.exe: tools/build-windows.lisp $(LISP_SOURCES)
+$(WINDOWS_DIR)/low-water.exe: tools/build-windows.lisp $(LISP_SOURCES) $(wildcard src/pure/*.lisp)
 	@test -n "$(WINDOWS_SBCL)" || { echo "Set WINDOWS_SBCL to a Windows sbcl.exe (run under WINE=$(WINE))."; exit 1; }
 	mkdir -p $(@D)
 	$(WINE) "$(WINDOWS_SBCL)" --noinform --non-interactive --load tools/build-windows.lisp $@.tmp.exe
