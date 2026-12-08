@@ -9,8 +9,11 @@
   :serial t
   :components ((:file "src/game") (:file "src/progress") (:file "src/audio")))
 
+;; GL errors are checked once per frame (LW-SCENE-OK), not after every call.
+(pushnew :cl-opengl-no-check-error *features*)
+
 (asdf:defsystem "low-water/desktop"
-  :depends-on ("low-water" "cffi" "static-vectors" "float-features")
+  :depends-on ("low-water" "cffi" "static-vectors" "float-features" "cl-opengl")
   :serial t
   :components ((:file "src/platform/data") (:file "src/platform/ffi") (:file "src/platform/platform")
                (:file "src/input") (:file "src/scene") (:file "src/hud") (:file "src/desktop")))
