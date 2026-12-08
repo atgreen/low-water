@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-.PHONY: all deps binary play lisp-licenses check smoke gallery title-gif balance package score clean windows-toolchain windows-sdl windows package-windows
+.PHONY: all deps binary play credits check smoke gallery title-gif balance package score clean windows-toolchain windows-sdl windows package-windows
 
 SBCL ?= sbcl
 OCICL ?= ocicl
@@ -41,26 +41,27 @@ endif
 
 package: build/low-water-linux-x86_64.tar.gz
 
-build/low-water-linux-x86_64.tar.gz: $(BINARY_DIR)/low-water $(BINARY_DIR)/README.md $(BINARY_DIR)/LICENSE $(BINARY_DIR)/CREDITS.md $(BINARY_DIR)/THIRD-PARTY-NOTICES.md $(BINARY_DIR)/LISP-LICENSES.txt $(BINARY_DIR)/docs/multigr8.md
+build/low-water-linux-x86_64.tar.gz: $(BINARY_DIR)/low-water $(BINARY_DIR)/README.md $(BINARY_DIR)/LICENSE $(BINARY_DIR)/CREDITS.md $(BINARY_DIR)/docs/multigr8.md
 	tar -C build -czf $@ $(patsubst build/%,%,$^)
 
 $(BINARY_DIR)/README.md: README.md
 	mkdir -p $(@D)
 	cp $< $@
 
-# License texts of the pinned Common Lisp libraries, as ocicl collects them.
-lisp-licenses: build/LISP-LICENSES.txt
+# CREDITS.md with the license texts of the pinned Common Lisp libraries, as
+# ocicl collects them, appended: the one credits file shipped in each archive.
+credits: build/CREDITS.md
 
-build/LISP-LICENSES.txt: ocicl.csv | deps
+build/CREDITS.md: CREDITS.md ocicl.csv | deps
 	mkdir -p $(@D)
-	$(OCICL) collect-licenses > $@.tmp
+	{ cat CREDITS.md; printf '\n### Common Lisp libraries\n\n```\n'; $(OCICL) collect-licenses; printf '```\n'; } > $@.tmp
 	mv $@.tmp $@
 
-$(BINARY_DIR)/LISP-LICENSES.txt $(WINDOWS_DIR)/LISP-LICENSES.txt: build/LISP-LICENSES.txt
+$(BINARY_DIR)/CREDITS.md $(WINDOWS_DIR)/CREDITS.md: build/CREDITS.md
 	mkdir -p $(@D)
 	cp $< $@
 
-$(BINARY_DIR)/LICENSE $(BINARY_DIR)/CREDITS.md $(BINARY_DIR)/THIRD-PARTY-NOTICES.md: $(BINARY_DIR)/%: %
+$(BINARY_DIR)/LICENSE: LICENSE
 	mkdir -p $(@D)
 	cp $< $@
 
@@ -120,7 +121,7 @@ $(WINDOWS_DIR)/low-water.exe: tools/build-windows.lisp $(LISP_SOURCES)
 
 package-windows: build/low-water-windows-x86_64.zip
 
-build/low-water-windows-x86_64.zip: windows $(WINDOWS_DIR)/README.md $(WINDOWS_DIR)/LICENSE $(WINDOWS_DIR)/CREDITS.md $(WINDOWS_DIR)/THIRD-PARTY-NOTICES.md $(WINDOWS_DIR)/LISP-LICENSES.txt
+build/low-water-windows-x86_64.zip: windows $(WINDOWS_DIR)/README.md $(WINDOWS_DIR)/LICENSE $(WINDOWS_DIR)/CREDITS.md
 	rm -f $@
 	cd build && zip -qr $(notdir $@) $(notdir $(WINDOWS_DIR))
 
@@ -128,7 +129,7 @@ $(WINDOWS_DIR)/README.md: README.md
 	mkdir -p $(@D)
 	cp $< $@
 
-$(WINDOWS_DIR)/LICENSE $(WINDOWS_DIR)/CREDITS.md $(WINDOWS_DIR)/THIRD-PARTY-NOTICES.md: $(WINDOWS_DIR)/%: %
+$(WINDOWS_DIR)/LICENSE: LICENSE
 	mkdir -p $(@D)
 	cp $< $@
 
