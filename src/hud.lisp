@@ -400,8 +400,13 @@ it is to the runner's head."
   (let ((h (float *hud-height* 1.0)) (w (float *hud-width* 1.0)))
     (lw-hud-gradient 0.0 0.0 w h 0.0 0.01 0.02 (* 0.78 alpha) 0.0 0.0 0.0 (* 0.9 alpha))))
 
-(defparameter +menu-rows+ (1+ (length *missions*))
-  "Mission rows, then the difficulty row.")
+(defparameter +menu-rows+ (+ 3 (length *missions*))
+  "Mission rows, then the difficulty, music volume and effects volume rows.")
+
+(defun volume-label (name level)
+  "NAME and a ten-step bar for LEVEL, such as MUSIC   < ######---- >."
+  (format nil "~13A< ~A~A >" name (make-string level :initial-element #\#)
+          (make-string (- 10 level) :initial-element #\-)))
 
 (defun draw-mission-select (progress cursor time fade-in &optional banner (banner-alpha 0.0))
   (let* ((scale (hud-scale)) (alpha (min 1.0 (* 2 fade-in)))
@@ -438,6 +443,16 @@ it is to the runner's head."
       (when selected (rect (- x 10) (- y 5) (max 2 scale) (* 12 scale) +amber+ alpha))
       (text x y scale label (if selected +white+ +dim+) alpha)
       (text (- (+ x w) (text-width "ENTER TO CHANGE" scale)) y scale "ENTER TO CHANGE" +dim+ (* 0.7 alpha)))
+    ;; Volume rows.
+    (loop for (name level) in (list (list "MUSIC" (progress-music-volume progress))
+                                    (list "EFFECTS" (progress-effects-volume progress)))
+          for i from 1
+          for y = (+ top (* 20 scale) (* (length *missions*) row-h) (* i 14 scale))
+          for selected = (= cursor (+ (length *missions*) i))
+          do (panel (- x 10) (- y 5) (+ w 20) (* 12 scale) (* (if selected 0.85 0.55) alpha))
+             (when selected (rect (- x 10) (- y 5) (max 2 scale) (* 12 scale) +amber+ alpha))
+             (text x y scale (volume-label name level) (if selected +white+ +dim+) alpha)
+             (text (- (+ x w) (text-width "LEFT / RIGHT" scale)) y scale "LEFT / RIGHT" +dim+ (* 0.7 alpha)))
     (when (and banner (plusp banner-alpha))
       (centered-text (- *hud-height* (* 34 scale)) (* 2 scale) banner +teal+ banner-alpha))
     (centered-text (- *hud-height* (* 16 scale)) scale
@@ -480,6 +495,7 @@ it is to the runner's head."
     (:gap)
     (:head "RUNS ON")
     (:line "SBCL, SDL 3 AND OPENGL")
+    (:line "CFFI, CL-OPENGL AND OTHER OPEN SOURCE LISP LIBRARIES")
     (:head "SCORE")
     (:line "COMPOSED IN GLOOPY")
     (:line "WITH THE VERSILIAN COMMUNITY SAMPLE LIBRARY (CC0)")
@@ -505,15 +521,22 @@ it is to the runner's head."
     (centered-text (- *hud-height* (* 12 scale)) scale "ENTER  CONTINUE" +amber+
                    (* alpha (+ 0.5 (* 0.5 (sin (* 3 time-in))))))))
 
-(defun draw-pause-screen ()
-  (let ((scale (hud-scale)))
+(defun draw-pause-screen (progress row)
+  "The pause menu, with the music and effects volumes (ROW 0 or 1 selected)."
+  (let ((scale (hud-scale)) (top (floor *hud-height* 3)))
     (rect 0 0 *hud-width* *hud-height* '(0 0 0) 0.55)
-    (centered-text (floor *hud-height* 3) (* 3 scale) "PAUSED" +white+)
+    (centered-text top (* 3 scale) "PAUSED" +white+)
     (loop for (key action) in '(("ESC" "RESUME") ("BACKSPACE" "RESTART MISSION") ("Q" "QUIT TO TITLE"))
           for i from 0
           for line = (format nil "~A  ~A" key action)
-          do (centered-text (+ (floor *hud-height* 3) (* 34 scale) (* i 12 scale)) scale line
-                            (if (zerop i) +amber+ +white+)))))
+          do (centered-text (+ top (* 34 scale) (* i 12 scale)) scale line
+                            (if (zerop i) +amber+ +white+)))
+    (loop for (name level) in (list (list "MUSIC" (progress-music-volume progress))
+                                    (list "EFFECTS" (progress-effects-volume progress)))
+          for i from 0
+          do (centered-text (+ top (* 80 scale) (* i 12 scale)) scale (volume-label name level)
+                            (if (= i row) +white+ +dim+)))
+    (centered-text (+ top (* 108 scale)) scale "UP / DOWN  SELECT     LEFT / RIGHT  VOLUME" +dim+)))
 
 (defun draw-lost-screen (game time-in)
   (let* ((scale (hud-scale)) (alpha (min 1.0 (* 1.5 time-in))))

@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-.PHONY: all deps binary play check smoke gallery title-gif balance package score clean windows-toolchain windows-sdl windows package-windows
+.PHONY: all deps binary play lisp-licenses check smoke gallery title-gif balance package score clean windows-toolchain windows-sdl windows package-windows
 
 SBCL ?= sbcl
 OCICL ?= ocicl
 BINARY_DIR := build/low-water-linux-x86_64
+WINDOWS_DIR := build/low-water-windows-x86_64
 LISP_SOURCES := $(wildcard src/*.lisp) $(wildcard src/platform/*.lisp) $(wildcard assets/music/*.wav) low-water.asd bootstrap.lisp ocicl.csv
 
 all: binary
@@ -40,14 +41,26 @@ endif
 
 package: build/low-water-linux-x86_64.tar.gz
 
-build/low-water-linux-x86_64.tar.gz: $(BINARY_DIR)/low-water $(BINARY_DIR)/README.md $(BINARY_DIR)/LICENSE $(BINARY_DIR)/docs/multigr8.md
+build/low-water-linux-x86_64.tar.gz: $(BINARY_DIR)/low-water $(BINARY_DIR)/README.md $(BINARY_DIR)/LICENSE $(BINARY_DIR)/CREDITS.md $(BINARY_DIR)/THIRD-PARTY-NOTICES.md $(BINARY_DIR)/LISP-LICENSES.txt $(BINARY_DIR)/docs/multigr8.md
 	tar -C build -czf $@ $(patsubst build/%,%,$^)
 
 $(BINARY_DIR)/README.md: README.md
 	mkdir -p $(@D)
 	cp $< $@
 
-$(BINARY_DIR)/LICENSE: LICENSE
+# License texts of the pinned Common Lisp libraries, as ocicl collects them.
+lisp-licenses: build/LISP-LICENSES.txt
+
+build/LISP-LICENSES.txt: ocicl.csv | deps
+	mkdir -p $(@D)
+	$(OCICL) collect-licenses > $@.tmp
+	mv $@.tmp $@
+
+$(BINARY_DIR)/LISP-LICENSES.txt $(WINDOWS_DIR)/LISP-LICENSES.txt: build/LISP-LICENSES.txt
+	mkdir -p $(@D)
+	cp $< $@
+
+$(BINARY_DIR)/LICENSE $(BINARY_DIR)/CREDITS.md $(BINARY_DIR)/THIRD-PARTY-NOTICES.md: $(BINARY_DIR)/%: %
 	mkdir -p $(@D)
 	cp $< $@
 
@@ -83,7 +96,6 @@ score:
 # SDL3.dll without root; it is the only native library shipped. The executable
 # must be saved by Windows SBCL: set WINDOWS_SBCL to its sbcl.exe, run under
 # $(WINE) unless WINE is set empty on a Windows host.
-WINDOWS_DIR := build/low-water-windows-x86_64
 MINGW_ROOT ?= build/mingw-sysroot
 MINGW_SYSROOT := $(MINGW_ROOT)/usr/x86_64-w64-mingw32/sys-root
 WINE ?= wine
@@ -108,7 +120,7 @@ $(WINDOWS_DIR)/low-water.exe: tools/build-windows.lisp $(LISP_SOURCES)
 
 package-windows: build/low-water-windows-x86_64.zip
 
-build/low-water-windows-x86_64.zip: windows $(WINDOWS_DIR)/README.md $(WINDOWS_DIR)/LICENSE
+build/low-water-windows-x86_64.zip: windows $(WINDOWS_DIR)/README.md $(WINDOWS_DIR)/LICENSE $(WINDOWS_DIR)/CREDITS.md $(WINDOWS_DIR)/THIRD-PARTY-NOTICES.md $(WINDOWS_DIR)/LISP-LICENSES.txt
 	rm -f $@
 	cd build && zip -qr $(notdir $@) $(notdir $(WINDOWS_DIR))
 
@@ -116,7 +128,7 @@ $(WINDOWS_DIR)/README.md: README.md
 	mkdir -p $(@D)
 	cp $< $@
 
-$(WINDOWS_DIR)/LICENSE: LICENSE
+$(WINDOWS_DIR)/LICENSE $(WINDOWS_DIR)/CREDITS.md $(WINDOWS_DIR)/THIRD-PARTY-NOTICES.md: $(WINDOWS_DIR)/%: %
 	mkdir -p $(@D)
 	cp $< $@
 

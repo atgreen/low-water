@@ -1230,6 +1230,9 @@ boss stem that replaces the combat layer in sector BOSS-SECTOR."
   (amb-old -1 :type fixnum) (amb-old-pos 0 :type fixnum) (amb-mix 1.0 :type single-float)
   (amb-gain 0.0 :type single-float)
   (limiter 0.0 :type single-float)
+  ;; Player volume settings as gains: MUSIC scales the score, EFFECTS the sound
+  ;; effects and ambience.
+  (music-volume 1.0 :type single-float) (effects-volume 1.0 :type single-float)
   (flood 0.0 :type single-float) (under 0.0 :type single-float) (drowning 0.0 :type single-float)
   (uw-pos 0 :type fixnum)
   (uw-l1 0.0 :type single-float) (uw-l2 0.0 :type single-float)
@@ -1588,32 +1591,33 @@ placed at the rig and loudest as a beam points at the listener."
            (dt (if (plusp (mixer-warning mixer)) 0.56 1.0))
            (d1 (+ d0 (* (- dt d0) (min 1.0 (/ (float frames 1.0) (* (if (< dt d0) 0.03 0.4) +sample-rate+))))))
            (lpl (mixer-lp-l mixer)) (lpr (mixer-lp-r mixer)) (env (mixer-limiter mixer))
-           (release (exp (/ -1.0 (* 0.15 +sample-rate+)))))
+           (release (exp (/ -1.0 (* 0.15 +sample-rate+))))
+           (mv (mixer-music-volume mixer)) (ev (mixer-effects-volume mixer)))
       (declare (type sample-buffer music bed fx water) (type fixnum wn wpos)
-               (type single-float p0 p1 d0 dt d1 lpl lpr env release w0 w1 heart ul1 ul2 ur1 ur2))
+               (type single-float p0 p1 d0 dt d1 lpl lpr env release w0 w1 heart ul1 ul2 ur1 ur2 mv ev))
       (dotimes (f frames)
         (let* ((u (/ (float f 1.0) (float frames 1.0)))
                (p (+ p0 (* u (- p1 p0))))
                (duck (+ d0 (* u (- d1 d0))))
                (a (- 1.0 (* 0.93 p)))
                (g (* duck (- 1.0 (* 0.6 p))))
-               (ml (+ (aref music (* 2 f)) (aref bed (* 2 f))))
-               (mr (+ (aref music (1+ (* 2 f))) (aref bed (1+ (* 2 f))))))
+               (ml (+ (* mv (aref music (* 2 f))) (* ev (aref bed (* 2 f)))))
+               (mr (+ (* mv (aref music (1+ (* 2 f)))) (* ev (aref bed (1+ (* 2 f)))))))
           (declare (type single-float u p duck a g ml mr))
           (incf lpl (* a (- ml lpl))) (incf lpr (* a (- mr lpr)))
           (let* ((w (+ w0 (* u (- w1 w0))))
                  ;; Under water everything is muffled by two one-pole stages (about
                  ;; 450 Hz when fully under), ducked, and the underwater bed fades in.
                  (b (- 1.0 (* 0.94 w)))
-                 (dry-l (+ (* g lpl) (aref fx (* 2 f))))
-                 (dry-r (+ (* g lpr) (aref fx (1+ (* 2 f))))))
+                 (dry-l (+ (* g lpl) (* ev (aref fx (* 2 f)))))
+                 (dry-r (+ (* g lpr) (* ev (aref fx (1+ (* 2 f)))))))
             (declare (type single-float w b dry-l dry-r))
             (incf ul1 (* b (- dry-l ul1))) (incf ul2 (* b (- ul1 ul2)))
             (incf ur1 (* b (- dry-r ur1))) (incf ur2 (* b (- ur1 ur2)))
             (setf dry-l (* ul2 (- 1.0 (* 0.45 w))) dry-r (* ur2 (- 1.0 (* 0.45 w))))
             (when (> w 1.0e-4)
-              (incf dry-l (* w heart (aref water (* 2 wpos))))
-              (incf dry-r (* w heart (aref water (1+ (* 2 wpos))))))
+              (incf dry-l (* ev w heart (aref water (* 2 wpos))))
+              (incf dry-r (* ev w heart (aref water (1+ (* 2 wpos))))))
             (incf wpos) (when (>= wpos wn) (setf wpos 0))
           (let* ((l dry-l)
                  (r dry-r)
@@ -1629,6 +1633,16 @@ placed at the rig and loudest as a beam points at the listener."
               (mixer-uw-r1 mixer) (flush ur1) (mixer-uw-r2 mixer) (flush ur2)))
       (setf (mixer-pause mixer) p1 (mixer-duck mixer) d1 (mixer-lp-l mixer) lpl (mixer-lp-r mixer) lpr
             (mixer-limiter mixer) (if (< env 1.0e-20) 0.0 env)))))
+
+(defun volume-gain (step)
+  "Gain for a volume setting from 0 to 10, on a roughly perceptual (squared) curve."
+  (let ((k (/ (max 0 (min 10 step)) 10.0))) (* k k)))
+
+(defun set-mixer-volumes (mixer music effects)
+  "Apply volume settings (0 to 10) to MIXER. Safe while the audio thread mixes."
+  (bt:with-lock-held ((mixer-lock mixer))
+    (setf (mixer-music-volume mixer) (volume-gain music)
+          (mixer-effects-volume mixer) (volume-gain effects))))
 
 (defun mix-block (mixer game buffer)
   "Fill the interleaved stereo BUFFER with music, ambience and effects."

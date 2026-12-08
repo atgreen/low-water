@@ -3,8 +3,8 @@
 
 (in-package #:low-water)
 
-;;; Campaign progress: which missions are unlocked, best times, and the chosen
-;;; difficulty. Stored as a small readable plist under the XDG data directory.
+;;; Campaign progress: which missions are unlocked, best times, the chosen
+;;; difficulty, and the music and effects volumes (0 to 10). Stored as a small readable plist under the XDG data directory.
 
 (defstruct progress
   (unlocked 1)
@@ -12,7 +12,8 @@
   (difficulty :standard)
   ;; Most salvage caches found in each mission, and the upgrades earned.
   (caches (make-list (length *missions*) :initial-element 0))
-  (upgrades nil))
+  (upgrades nil)
+  (music-volume 10) (effects-volume 10))
 
 (defun progress-path ()
   (uiop:xdg-data-home "low-water/progress.lisp"))
@@ -28,7 +29,9 @@
                   (best (getf plist :best))
                   (caches (getf plist :caches))
                   (upgrades (getf plist :upgrades))
-                  (difficulty (getf plist :difficulty :standard)))
+                  (difficulty (getf plist :difficulty :standard))
+                  (music (getf plist :music-volume 10))
+                  (effects (getf plist :effects-volume 10)))
              (make-progress
               :unlocked (if (integerp unlocked) (max 1 (min unlocked (length *missions*))) 1)
               :best (loop for i below (length *missions*)
@@ -38,6 +41,8 @@
               :caches (loop for i below (length *missions*)
                             for n = (and (listp caches) (nth i caches))
                             collect (if (and (integerp n) (<= 0 n 99)) n 0))
+              :music-volume (if (and (integerp music) (<= 0 music 10)) music 10)
+              :effects-volume (if (and (integerp effects) (<= 0 effects 10)) effects 10)
               :upgrades (remove-if-not (lambda (u) (find u *missions* :key #'mission-upgrade))
                                        (if (listp upgrades) upgrades nil)))))))
       (make-progress)))
@@ -54,7 +59,9 @@
                            :best (progress-best progress)
                            :difficulty (progress-difficulty progress)
                            :caches (progress-caches progress)
-                           :upgrades (progress-upgrades progress))
+                           :upgrades (progress-upgrades progress)
+                           :music-volume (progress-music-volume progress)
+                           :effects-volume (progress-effects-volume progress))
                      out))))
         (rename-file temporary path)
         t)

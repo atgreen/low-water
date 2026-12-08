@@ -30,10 +30,15 @@
 ## Release audio
 
 - [ ] Review score, warning cues, sound effects, subtitles, visual cues, and audio controls on stereo headphones and speakers. Record credits and redistribution rights for every shipped asset.
-- [ ] Consult [LispIndex](https://github.com/ocicl/LispIndex) for dependencies and evaluate the [Gloopy release](https://github.com/atgreen/gloopy/releases/tag/v0.6.1) for exporting synchronized music stems.
+  - Done without a listener: the 17 music files measure 48 kHz stereo with no clipped samples, peaks at or below -1.1 dBFS, negligible DC offset, positive left/right correlation and about 2 dB loss folded to mono; the runtime mixer limits its output at 0.89. `storm-exploration` averages about 7 dB louder than the other exploration layers, so check it by ear.
+  - Audio controls: Music and Effects volumes (0 to 10) on the campaign screen and the pause menu, saved with progress. Music scales the score; Effects scales sound effects and ambience.
+  - Visual cues: charging and winding-up machines get red direction markers, nearby crawlers and skitters amber ones, damage a red marker toward its source, and the last machines holding a hatch teal ones. There is no recorded dialogue, so nothing needs subtitles; story text is on screen.
+  - Credits and rights: [CREDITS.md](CREDITS.md) covers every shipped asset (original score rendered from Gloopy with CC0 VSCO 2 CE samples, synthesized effects, generated graphics, hand-drawn font). [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and the ocicl-collected `LISP-LICENSES.txt` cover the bundled software.
+  - Still needed: a listening pass on headphones and on speakers, covering the score, warning cues and effects at several volume settings.
+- [x] Consult [LispIndex](https://github.com/ocicl/LispIndex) for dependencies and evaluate the [Gloopy release](https://github.com/atgreen/gloopy/releases/tag/v0.6.1) for exporting synchronized music stems. LispIndex led to cffi, static-vectors and cl-opengl replacing hand-written bindings; harmony, zpng, skippy, random-state, cl-astar and a test framework were considered and left for later. Gloopy 0.6.1 renders the score: `make score` exports each music set's exploration, tension and combat layers over identical bar ranges, so every set's stems have the same length and stay sample-aligned when the mixer crossfades them.
 
 ## Linux release candidate
 
 - [ ] Record the candidate commit and archive checksum. Test the exact artifact on a clean supported x86-64 desktop without SBCL, including offline launch, input capture, focus, fullscreen, device changes, saving, and checkpoint reloads.
 - [ ] Record the reference Linux hardware, distro, display backend, and GPU driver. Run the busiest encounter at 1080p for 30 minutes and record frame p95, slow-stage breakdown, GC, and observed audio underruns. The release gate is p95 at or below 16.7 ms and zero observed underruns.
-- [ ] Include launch instructions, credits, and third-party license notices in the verified archive.
+- [ ] Include launch instructions, credits, and third-party license notices in the verified archive. The archives now carry README.md, LICENSE, CREDITS.md, THIRD-PARTY-NOTICES.md and LISP-LICENSES.txt; tick this once the candidate archive is verified.
