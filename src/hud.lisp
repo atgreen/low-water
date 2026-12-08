@@ -1,3 +1,6 @@
+;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+;;; SPDX-License-Identifier: GPL-3.0-or-later
+
 (in-package #:low-water)
 
 ;;; Heads-up display and full-screen menus. Coordinates here have their origin
@@ -130,7 +133,7 @@
         (rect (- x 3) (- y 3) 6 6 color (* alpha (- 1.0 (* 0.15 (abs (- i 2))))))))))
 
 (defun draw-threat-cues (game)
-  ;; PRD: pair essential warnings with an accessible visual cue.
+  ;; Pair essential warnings with an accessible visual cue.
   (let ((left (remove-if (lambda (machine) (or (not (plusp (machine-health machine)))
                                                 (eq (machine-kind machine) :eel)))
                          (game-machines game))))

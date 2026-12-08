@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com> -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 # Low Water 1.0 release checklist
 
 ## Prototype baseline
@@ -14,7 +17,7 @@
 - [x] Verify the prototype encounter foundation on Fedora 44 x86-64. The HUD build at `10257cc` passed the framebuffer check for the in-game objective. The checkpoint at `99129ba` passed loss and repeated recovery checks. The weapons at `1739e93` passed burst, reload, and dry-fire checks. The two-machine build passed the offscreen route with both warning events, both machines defeated, and the evacuation control activated.
 - [x] Exercise the breaker interlock and evacuation reserve wave. Headless checks cover breaker order, checkpoint recovery, and the relay lock through the purge. The packaged offscreen walkthrough uses both breakers and defeats the reserve machines before opening the channel.
 - [ ] Complete and play the 12–18 minute intake mission through its normal entry point. Verify the HUD and objective flow, two weapons, two machines, the route change, the checkpoint, and the authored finale.
-- [ ] Run the PRD playtest with at least eight target players. Record unassisted finishes, responsiveness ratings, four offscreen warning trials with music, time to finish, deaths, and route confusion. Repeat with different encounter seeds and check the recovery periods before expanding the campaign.
+- [ ] Run the playtest with at least eight target players. Record unassisted finishes, responsiveness ratings, four offscreen warning trials with music, time to finish, deaths, and route confusion. Repeat with different encounter seeds and check the recovery periods before expanding the campaign.
 
 ## Campaign
 
@@ -32,5 +35,5 @@
 ## Linux release candidate
 
 - [ ] Record the candidate commit and archive checksum. Test the exact artifact on a clean supported x86-64 desktop without SBCL, including offline launch, input capture, focus, fullscreen, device changes, saving, and checkpoint reloads.
-- [ ] Record the reference Linux hardware, distro, display backend, and GPU driver. Run the busiest encounter at 1080p for 30 minutes and record frame p95, slow-stage breakdown, GC, and observed audio underruns. The PRD gate is p95 at or below 16.7 ms and zero observed underruns.
+- [ ] Record the reference Linux hardware, distro, display backend, and GPU driver. Run the busiest encounter at 1080p for 30 minutes and record frame p95, slow-stage breakdown, GC, and observed audio underruns. The release gate is p95 at or below 16.7 ms and zero observed underruns.
 - [ ] Include launch instructions, credits, and third-party license notices in the verified archive.
