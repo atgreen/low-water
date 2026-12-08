@@ -770,12 +770,8 @@ seconds, so a capture of one period loops seamlessly.")
       (when timing
         (setf sb-ext:*after-gc-hooks* (remove hook sb-ext:*after-gc-hooks*))))))
 
-(defvar *native-library* nil)
-
 (defun packaged-main ()
-  (let ((*native-library* #+win32 (merge-pathnames "low-water-native.dll" sb-ext:*runtime-pathname*)
-                          #-win32 (merge-pathnames "low-water-native.so" (truename "/proc/self/exe"))))
-    (apply #'play (rest sb-ext:*posix-argv*))))
+  (apply #'play (rest sb-ext:*posix-argv*)))
 
 (defun play (&rest arguments)
   (let* ((title-loop (let ((tail (member "--title-loop" arguments :test #'equal)))
@@ -815,15 +811,12 @@ seconds, so a capture of one period loops seamlessly.")
       (error "Offscreen smoke checks require software pacing for the audio clock."))
     (let* ((smoke (or screenshots (member "--smoke" arguments :test #'equal)))
            (timing (or smoke (member "--timing" arguments :test #'equal)))
-           (playtest (member "--playtest" arguments :test #'equal))
-           (library (or *native-library*
-                        (asdf:system-relative-pathname "low-water" #+win32 "build/windows/low-water-native.dll"
-                                                                   #-win32 "build/low-water-native.so"))))
+           (playtest (member "--playtest" arguments :test #'equal)))
       (when screenshots (ensure-directories-exist (uiop:ensure-directory-pathname screenshots)))
       (when (or gallery title-loop)
         (ensure-directories-exist (uiop:ensure-directory-pathname (or gallery title-loop)))
         (setf smoke t))
-      (open-platform library)
+      (open-platform)
       ;; Native graphics drivers assume the default C floating-point environment.
       (sb-int:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
         (let* ((requested-interval (if (member "--vsync" arguments :test #'equal) 1 0))

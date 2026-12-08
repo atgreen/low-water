@@ -5,14 +5,13 @@
 
 ;;;; The platform in Common Lisp: an SDL3 window, input and audio stream, and
 ;;;; the OpenGL 3.3 renderer (instanced boxes, ellipsoids and Gerstner water,
-;;;; HDR bloom, tone mapping and FXAA, and the HUD). It provides the same lw-
-;;;; functions as src/native.lisp does over native/platform.c, which it ports.
+;;;; HDR bloom, tone mapping and FXAA, and the HUD), behind the lw- functions
+;;;; the game calls.
 
 ;;; ----------------------------------------------------------- library
 
-(defun open-platform (library)
+(defun open-platform ()
   "Load SDL3; OpenGL itself is reached through SDL once a context exists."
-  (declare (ignore library))
   ;; On Windows, prefer the SDL3.dll shipped beside the executable.
   (sb-alien:load-shared-object
    #+win32 (let ((local (merge-pathnames "SDL3.dll" sb-ext:*runtime-pathname*)))
@@ -415,7 +414,7 @@
 (defvar *light-count* 0)
 (defvar *breaker-state* (make-array 4 :element-type 'single-float :initial-element 0f0))
 
-(defun theme-vector (index start)
+(defun theme-vector (start)
   "Three floats of the current theme from START (0 fog, 3 sky, 6 ground) as a fresh vector."
   (let ((theme (aref +themes+ *scene-theme*)) (v (make-array 3 :element-type 'single-float)))
     (dotimes (i 3 v) (setf (aref v i) (float (aref theme (+ start i)) 1f0)))))
@@ -505,8 +504,8 @@
   "Draw the submitted scene and post-process it into the window."
   (when (or (<= *window-width* 0) (<= *window-height* 0) (not (ensure-targets)))
     (return-from lw-end-scene nil))
-  (let* ((p *scene-program*) (fog (theme-vector *scene-theme* 0))
-         (sky (theme-vector *scene-theme* 3)) (ground (theme-vector *scene-theme* 6))
+  (let* ((p *scene-program*) (fog (theme-vector 0))
+         (sky (theme-vector 3)) (ground (theme-vector 6))
          (theme (aref +themes+ *scene-theme*)))
     (gl-bind-framebuffer +gl-framebuffer+ *scene-fbo*)
     (gl-viewport 0 0 *fbo-width* *fbo-height*)

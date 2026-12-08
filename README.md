@@ -3,7 +3,9 @@
 
 # Low Water
 
-![The Low Water title screen: water laps at the foot of the logo over the flooded service lock while rain falls](docs/images/title.gif)
+<p align="center">
+  <img src="docs/images/title.gif" alt="The Low Water title screen: water laps at the foot of the logo over the flooded service lock while rain falls">
+</p>
 
 An original single-player first-person shooter written in Common Lisp. A storm surge has shorted the control core of a coastal flood barrier, and its maintenance machines, still running their flood-emergency routine, now seal and defend every space against you, the last technician on shift. The campaign runs through four missions and 21 sectors on the way to the core: Intake Station, Tidal Locks, Storm Deck and Control Core, ending in a fight with the core's maintenance rig.
 
@@ -11,7 +13,7 @@ The game is rendered with lit, procedurally textured geometry, HDR bloom, fog, s
 
 ## Run the Linux build
 
-The prebuilt Linux x86-64 archive targets Fedora 44. It contains an SBCL executable and the SDL3/OpenGL bridge. Keep both files in the same directory. The game runs offline and synthesizes its temporary score and effects at startup.
+The prebuilt Linux x86-64 archive targets Fedora 44. It contains a single SBCL executable; the whole game, including its SDL3 and OpenGL platform layer, is Common Lisp. The game runs offline.
 
 On a clean Fedora 44 x86-64 desktop, install the runtime libraries and unpack the build:
 
@@ -22,16 +24,16 @@ cd low-water-linux-x86_64
 ./low-water
 ```
 
-Other Linux systems can build from source with SBCL, ocicl, make, a C11 compiler, pkg-config, SDL 3.2+ headers and libraries, and OpenGL development libraries. Follow the [ocicl installation instructions](https://github.com/ocicl/ocicl#installation). On Fedora 44, install the other build dependencies and build the executable:
+Other Linux systems can build from source with SBCL, ocicl, make, SDL 3.2+ and an OpenGL 3.3 driver; there is no C to compile. Follow the [ocicl installation instructions](https://github.com/ocicl/ocicl#installation). On Fedora 44, install the other build dependencies and build the executable:
 
 ```sh
-sudo dnf install sbcl gcc make pkgconf-pkg-config SDL3-devel libglvnd-devel
+sudo dnf install sbcl make SDL3 libglvnd-glx mesa-dri-drivers
 ocicl setup
 make binary
 ./build/low-water-linux-x86_64/low-water
 ```
 
-`make binary` builds the executable and its adjacent native library. Run `make play` to launch directly from source or `make package` to create `build/low-water-linux-x86_64.tar.gz`.
+`make binary` builds the executable. Run `make play` to launch directly from source or `make package` to create `build/low-water-linux-x86_64.tar.gz`.
 
 The Lisp build and test targets run `make deps` to install the versions pinned in `ocicl.csv`. The manifest is empty because Low Water currently has no third-party Lisp systems. Commit future changes to `ocicl.csv` and keep the downloaded `ocicl/` directory local.
 

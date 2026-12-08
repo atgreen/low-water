@@ -7,7 +7,7 @@
 ;;; first-person weapon and particles. Everything here is visual only; the
 ;;; simulation lives in game.lisp.
 
-;; Material ids shared with native/platform.c.
+;; Material ids shared with the renderer's tables in src/platform/data.lisp.
 (defconstant +floor+ 0)
 (defconstant +olive+ 2)
 (defconstant +hazard+ 3)

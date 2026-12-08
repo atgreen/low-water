@@ -3,7 +3,7 @@
 
 # Low Water development in multigr8
 
-The development sandbox has Fedora 44 x86-64, SBCL, ocicl, GCC, and GitHub CLI. It has a small memory and disk budget and no desktop display or sound device. Keep native dependencies under the project’s ignored `build/` directory. Keep DAW tools under your home directory. The game’s source checkout stays separate from both.
+The development sandbox has Fedora 44 x86-64, SBCL, ocicl, and GitHub CLI. It has a small memory and disk budget and no desktop display or sound device. Keep native dependencies under the project’s ignored `build/` directory. Keep DAW tools under your home directory. The game’s source checkout stays separate from both.
 
 ## First checks
 
@@ -11,7 +11,7 @@ From the Low Water checkout:
 
 ```sh
 git status --short --branch
-command -v sbcl ocicl cc pkg-config dnf rpm2archive gh
+command -v sbcl ocicl dnf rpm2archive gh
 ocicl setup
 make check
 ```
@@ -20,7 +20,7 @@ A named repository checkout may already have credentials for `git push`. If GitH
 
 ## SDL3, OpenGL, and Mesa without root
 
-If `build/sysroot/usr/lib64/pkgconfig/sdl3.pc` already exists, skip to the environment exports. Otherwise, download the Fedora packages and extract them into a private sysroot. These commands assume the Fedora 44 base image and its existing system libraries.
+Low Water loads SDL3 and OpenGL at run time; nothing is compiled against them. If `build/sysroot/usr/lib64/libSDL3.so.0` already exists, skip to the environment exports. Otherwise, download the Fedora packages and extract them into a private sysroot. These commands assume the Fedora 44 base image and its existing system libraries.
 
 ```sh
 mkdir -p build/native-rpms build/sysroot
@@ -43,13 +43,11 @@ for package in build/native-rpms/*.rpm; do
 done
 ```
 
-Retain TLS verification. `CURL_CA_BUNDLE` is the trust bundle provided by the sandbox. If a hostname is refused, report the hostname. To diagnose libraries on a different base image, run `ldd` on `build/low-water-native.so` and `build/sysroot/usr/lib64/libEGL_mesa.so.0` under the environment below and check for missing libraries.
+Retain TLS verification. `CURL_CA_BUNDLE` is the trust bundle provided by the sandbox. If a hostname is refused, report the hostname. To diagnose libraries on a different base image, run `ldd` on `build/sysroot/usr/lib64/libSDL3.so.0` and `build/sysroot/usr/lib64/libEGL_mesa.so.0` under the environment below and check for missing libraries.
 
 Export the environment in each new terminal, from the project root:
 
 ```sh
-export PKG_CONFIG_SYSROOT_DIR="$PWD/build/sysroot"
-export PKG_CONFIG_LIBDIR="$PWD/build/sysroot/usr/lib64/pkgconfig"
 export LD_LIBRARY_PATH="$PWD/build/sysroot/usr/lib64"
 export LIBGL_DRIVERS_PATH="$PWD/build/sysroot/usr/lib64/dri"
 export __EGL_VENDOR_LIBRARY_FILENAMES="$PWD/build/sysroot/usr/share/glvnd/egl_vendor.d/50_mesa.json"

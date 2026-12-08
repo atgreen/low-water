@@ -3,7 +3,7 @@
 
 (in-package #:low-water)
 
-;;;; Foreign interface for the pure-Lisp platform: SDL3 is called directly, and
+;;;; Foreign interface for the platform: SDL3 is called directly, and
 ;;;; every OpenGL entry point is fetched from SDL_GL_GetProcAddress once a
 ;;;; context exists, which works the same way on Linux and Windows. Constants
 ;;;; and structure offsets were read from the SDL3 and OpenGL headers.

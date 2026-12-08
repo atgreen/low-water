@@ -3,14 +3,9 @@
 
 (in-package #:low-water)
 
-;;; Shared by both platforms (src/native.lisp over the C library, and the
-;;; pure-Lisp src/pure/platform.lisp): input bits and drawing helpers.
+;;; Input bits decoded from src/platform/platform.lisp, and drawing helpers.
 
-;;; Every platform entry point is called out of line, so the compiled scene, HUD
-;;; and desktop code works unchanged over either platform.
-(declaim (notinline lw-open lw-close lw-poll lw-capture-mouse lw-window-events lw-print-graphics-info lw-mouse-x lw-mouse-y lw-width lw-height lw-set-render-scale lw-begin lw-light lw-box lw-ellipsoid lw-water lw-set-breaker lw-begin-weapon lw-end-weapon lw-end-scene lw-hud-begin lw-hud-end lw-hud-rect lw-hud-gradient lw-hud-text lw-read-pixel lw-scene-ok lw-screenshot lw-finish-drawing lw-present lw-ticks-ns lw-delay-ns lw-audio-queued lw-audio-push ))
-
-;;; Input bits from lw_poll.
+;;; Input bits from lw-poll.
 (defconstant +input-forward+ 0)
 (defconstant +input-back+ 1)
 (defconstant +input-right+ 2)
