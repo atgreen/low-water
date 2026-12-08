@@ -1220,6 +1220,8 @@ boss stem that replaces the combat layer in sector BOSS-SECTOR."
   (rig-pos 0 :type fixnum) (rig-hum 0.0 :type single-float) (rig-beam 0.0 :type single-float)
   (rig-left 0.0 :type single-float) (rig-right 0.0 :type single-float)
   (cursor 0 :type fixnum) (bar-intensity 0 :type fixnum)
+  ;; The highest intensity the game asked for since the last bar line.
+  (peak-intensity 0 :type fixnum)
   (tension 0.0 :type single-float) (combat 0.0 :type single-float)
   (cue :mission) (active :mission)
   (main :mission) (main-pos 0 :type fixnum) (main-gain 1.0 :type single-float) (main-step 0.0 :type single-float)
@@ -1338,7 +1340,7 @@ audio thread mixes."
            (fade-out 0.5)
            (start :mission 0.0 0.3)
            (setf (mixer-cursor mixer) 0 (mixer-tension mixer) 0.0 (mixer-combat mixer) 0.0
-                 (mixer-bar-intensity mixer) 0)))
+                 (mixer-bar-intensity mixer) 0 (mixer-peak-intensity mixer) 0)))
         (:title
          (unless (member old '(:title :victory :credits))
            (fade-out 1.0)
@@ -1369,15 +1371,19 @@ audio thread mixes."
                   (wanted (mixer-boss mixer))
                   (boss-on nil)
                   (cursor (mixer-cursor mixer)) (bi (mixer-bar-intensity mixer))
+                  ;; Intensity flickers as machines move in and out of range, so the
+                  ;; layer chosen at a bar line is the peak since the previous one.
+                  (peak (max (mixer-peak-intensity mixer) intensity))
                   (tn (mixer-tension mixer)) (cb (mixer-combat mixer)))
-             (declare (type pcm16 e te normal boss) (type fixnum cursor bi bar frames-in-loop)
+             (declare (type pcm16 e te normal boss) (type fixnum cursor bi bar frames-in-loop peak)
                       (type single-float tn cb))
              (setf boss-on (and wanted (music-set-boss set) (mixer-boss-on mixer)))
              (dotimes (f frames)
                (when (zerop (rem cursor bar))
                  ;; Layer changes, and the boss layer, take effect only on a bar line.
                  (setf boss-on (and wanted (music-set-boss set) t)
-                       bi (if boss-on 2 (max 0 (min 2 intensity)))))
+                       bi (if boss-on 2 (max 0 (min 2 peak)))
+                       peak intensity))
                (let ((tt (if (>= bi 1) 1.0 0.0)) (tc (if (>= bi 2) 1.0 0.0)))
                  (incf tn (* (if (> tt tn) +rise+ +fall+) (- tt tn)))
                  (incf cb (* (if (> tc cb) +rise+ +fall+) (- tc cb))))
@@ -1390,6 +1396,7 @@ audio thread mixes."
                (setf gain (max 0.0 (min 1.0 (+ gain step))))
                (incf cursor) (when (>= cursor frames-in-loop) (setf cursor 0)))
              (setf (mixer-cursor mixer) cursor (mixer-bar-intensity mixer) bi (mixer-boss-on mixer) boss-on
+                   (mixer-peak-intensity mixer) peak
                    (mixer-tension mixer) tn (mixer-combat mixer) cb)))
           (source
            (let* ((data (cue-data source)) (n (floor (length data) 2)) (looping (eq source :title)))

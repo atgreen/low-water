@@ -128,6 +128,14 @@
     (mix-block mixer game buffer)
     (assert (= 2 (mixer-bar-intensity mixer)))
     (assert (plusp (mixer-combat mixer)))
+    ;; A burst of combat between bar lines still brings the combat layer in at the
+    ;; next bar, even if the fight is over by then.
+    (let ((quiet (make-mixer)) (burst (make-game)))
+      (setf (mixer-cursor quiet) 16 (game-intensity burst) 2)
+      (mix-block quiet burst buffer)
+      (setf (game-intensity burst) 0 (mixer-cursor quiet) (- +bar-length+ 16))
+      (mix-block quiet burst buffer)
+      (assert (= 2 (mixer-bar-intensity quiet))))
     (queue-effects mixer '(:warning :shot))
     (mix-block mixer game buffer)
     (assert (< 0 (mixer-warning mixer) 12000))
