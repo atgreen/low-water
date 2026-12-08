@@ -6,4 +6,14 @@
 (asdf:defsystem "low-water/desktop"
   :depends-on ("low-water")
   :serial t
-  :components ((:file "src/native") (:file "src/scene") (:file "src/hud") (:file "src/desktop")))
+  :components ((:file "src/native") (:file "src/input") (:file "src/scene") (:file "src/hud")
+               (:file "src/desktop")))
+
+;;; The same game over a platform written entirely in Common Lisp: SDL3 and
+;;; OpenGL are called directly, with no C of our own (native/platform.c is kept
+;;; as the reference).
+(asdf:defsystem "low-water/pure"
+  :depends-on ("low-water")
+  :serial t
+  :components ((:file "src/pure/data") (:file "src/pure/ffi") (:file "src/pure/platform")
+               (:file "src/input") (:file "src/scene") (:file "src/hud") (:file "src/desktop")))
