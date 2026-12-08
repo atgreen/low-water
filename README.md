@@ -11,20 +11,22 @@ An original single-player first-person shooter written in Common Lisp. A storm s
 
 The game is rendered with lit, procedurally textured geometry, HDR bloom, fog, storm lightning and Gerstner-wave water surfaces. Its orchestral score was composed in [Gloopy](https://github.com/atgreen/gloopy) with public-domain samples.
 
-## Run the Linux build
+## Install
 
-The prebuilt Linux x86-64 archive targets Fedora 44. It contains a single SBCL executable; the whole game, including its SDL3 and OpenGL platform layer, is Common Lisp. The game runs offline.
+Download a package from the [releases page](https://github.com/atgreen/low-water/releases):
 
-On a clean Fedora 44 x86-64 desktop, install the runtime libraries and unpack the build:
+| System | Package | Install |
+|---|---|---|
+| Windows 10/11 x64 | `low-water-VERSION-setup.exe` | Run the installer; it adds Start-menu and desktop shortcuts. A ZIP with the same files is also published. |
+| Fedora and other RPM distributions | `low-water-VERSION-1.fcNN.x86_64.rpm` | `sudo dnf install ./low-water-*.x86_64.rpm` |
+| Debian 13 and Ubuntu with SDL 3 | `low-water_VERSION-1_amd64.deb` | `sudo apt install ./low-water_*_amd64.deb` |
+| Other Linux x86-64 | `low-water-VERSION-linux-x86_64.tar.gz` | Unpack and run `./low-water`; needs SDL 3.2+ and an OpenGL 3.3 driver from your distribution |
 
-```sh
-sudo dnf install SDL3 libglvnd-glx mesa-dri-drivers mesa-libEGL
-tar -xzf low-water-linux-x86_64.tar.gz
-cd low-water-linux-x86_64
-./low-water
-```
+Each release also carries `checksums.sha256` and a software bill of materials. The game is a single SBCL executable with its score built in; the whole game, including its SDL 3 and OpenGL platform layer, is Common Lisp, and it runs offline.
 
-Other Linux systems can build from source with SBCL, ocicl, make, SDL 3.2+ and an OpenGL 3.3 driver; there is no C to compile. Follow the [ocicl installation instructions](https://github.com/ocicl/ocicl#installation). On Fedora 44, install the other build dependencies and build the executable:
+## Build from source
+
+Build from source with SBCL, ocicl, make, SDL 3.2+ and an OpenGL 3.3 driver; there is no C to compile. Follow the [ocicl installation instructions](https://github.com/ocicl/ocicl#installation). On Fedora 44, install the other build dependencies and build the executable:
 
 ```sh
 sudo dnf install sbcl make SDL3 libglvnd-glx mesa-dri-drivers
@@ -36,6 +38,8 @@ make binary
 `make binary` builds the executable. Run `make play` to launch directly from source or `make package` to create `build/low-water-linux-x86_64.tar.gz`.
 
 The Lisp build and test targets run `make deps` to install the versions pinned in `ocicl.csv`. Low Water uses CFFI for SDL3 and OpenGL, bordeaux-threads for the audio thread, and float-features. Commit future changes to `ocicl.csv` and keep the downloaded `ocicl/` directory local.
+
+To publish a release, push a tag such as `v1.0.0`. The [release workflow](.github/workflows/release.yaml) vendors the Lisp libraries with ocicl, runs `make check`, then builds the Fedora RPM (`releng/low-water.spec`), the Debian package (`releng/debian/`), the Linux archive, and the Windows ZIP and NSIS installer (`releng/installer/low-water.nsi`, with the latest SDL 3 runtime), and attaches them with checksums and an SBOM to a GitHub release. If the repository has an `RPM_GPG_PRIVATE_KEY` secret (a base64-encoded private key), the RPMs and DEBs are signed. Run the workflow by hand with a version number for a dry run that builds everything without publishing.
 
 For the rootless Fedora build and audio workflow, see [Developing in multigr8](docs/multigr8.md).
 

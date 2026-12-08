@@ -1,0 +1,23 @@
+Source: low-water
+Section: games
+Priority: optional
+Maintainer: Anthony Green <green@moxielogic.com>
+Build-Depends: debhelper-compat (= 13),
+               sbcl,
+               make,
+               libgl1
+Standards-Version: 4.6.2
+Homepage: https://github.com/atgreen/low-water
+Vcs-Browser: https://github.com/atgreen/low-water
+Vcs-Git: https://github.com/atgreen/low-water.git
+Rules-Requires-Root: no
+
+Package: low-water
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}, libsdl3-0, libgl1
+Recommends: libgl1-mesa-dri
+Description: First-person shooter in Common Lisp
+ Low Water is a free software first-person shooter written in Common Lisp.
+ The flood barrier is failing; fight its maintenance machines through four
+ missions to open the channel before the water rises. It runs on SDL 3 and
+ OpenGL 3.3 and carries its orchestral score inside the executable.

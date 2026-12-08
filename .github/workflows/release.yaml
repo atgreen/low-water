@@ -1,0 +1,369 @@
+# SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  # Manual dry run: builds every package to validate the workflow without
+  # publishing a release (the release job only runs for tag pushes).
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build (dry run, e.g. 1.0.0)'
+        required: true
+        default: '0.0.0'
+
+permissions:
+  contents: read
+
+jobs:
+  # ========================================
+  # Version from the tag (v1.2.3 -> 1.2.3)
+  # ========================================
+  extract-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Extract version
+        id: version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Version must look like 1.2.3 (tag v1.2.3), got '$VERSION'"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  # ========================================
+  # Vendor the Lisp libraries with ocicl, collect their licenses, run the tests
+  # ========================================
+  fetch-deps:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Install SBCL and ocicl
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sbcl
+          gh release download --repo ocicl/ocicl --pattern '*_amd64.deb' --dir /tmp
+          sudo dpkg -i /tmp/ocicl_*_amd64.deb
+          ocicl setup > ~/.sbclrc
+
+      - name: Fetch Lisp dependencies
+        run: ocicl install
+
+      - name: Build CREDITS.md with the Lisp library licenses
+        run: make credits
+
+      - name: Run the headless checks
+        run: make check
+
+      - name: Generate SBOM
+        run: |
+          ocicl create-sbom cyclonedx low-water-sbom.json
+          ocicl create-sbom spdx low-water-sbom.spdx.json
+
+      - name: Upload vendored dependencies and credits
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: deps
+          path: |
+            ocicl
+            build/CREDITS.md
+          retention-days: 1
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom
+          path: |
+            low-water-sbom.json
+            low-water-sbom.spdx.json
+
+  # ========================================
+  # Fedora RPM
+  # ========================================
+  build-rpm:
+    needs: [fetch-deps, extract-version]
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    env:
+      VERSION: ${{ needs.extract-version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Download vendored dependencies and credits
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: deps
+          path: .
+
+      - name: Install build dependencies
+        run: dnf install -y rpm-build rpmdevtools rpm-sign sbcl make libglvnd-glx tar gzip
+
+      - name: Create source tarball
+        run: |
+          rpmdev-setuptree
+          rm -rf .git
+          name=$(basename "$PWD")
+          cd ..
+          tar czf ~/rpmbuild/SOURCES/low-water-${VERSION}.tar.gz \
+              --transform "s,^${name},low-water-${VERSION}," "${name}"
+
+      - name: Set the spec version
+        run: |
+          sed -i "s/^Version:.*/Version:        ${VERSION}/" releng/low-water.spec
+          cp releng/low-water.spec ~/rpmbuild/SPECS/
+
+      - name: Build RPM and SRPM
+        run: rpmbuild -ba ~/rpmbuild/SPECS/low-water.spec
+
+      - name: Sign RPMs
+        env:
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+        if: ${{ env.RPM_GPG_PRIVATE_KEY != '' }}
+        run: |
+          mkdir -p ~/.gnupg && chmod 700 ~/.gnupg
+          echo "allow-loopback-pinentry" > ~/.gnupg/gpg-agent.conf
+          echo "pinentry-mode loopback" > ~/.gnupg/gpg.conf
+          echo "${RPM_GPG_PRIVATE_KEY}" | base64 -d | gpg --batch --import
+          GPG_NAME=$(gpg --list-secret-keys --with-colons | awk -F: '/^uid/{print $10; exit}')
+          echo "%_signature gpg" > ~/.rpmmacros
+          echo "%_gpg_name ${GPG_NAME}" >> ~/.rpmmacros
+          rpmsign --addsign ~/rpmbuild/RPMS/x86_64/*.rpm ~/rpmbuild/SRPMS/*.src.rpm
+          gpg --export --armor "${GPG_NAME}" | rpm --import -
+          rpm --checksig ~/rpmbuild/RPMS/x86_64/*.rpm
+
+      - name: Collect RPMs
+        run: cp ~/rpmbuild/RPMS/x86_64/*.rpm ~/rpmbuild/SRPMS/*.src.rpm "${GITHUB_WORKSPACE}/"
+
+      - name: Upload RPMs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rpm-packages
+          path: ./*.rpm
+
+  # ========================================
+  # Debian/Ubuntu DEB
+  # ========================================
+  build-deb:
+    needs: [fetch-deps, extract-version]
+    runs-on: ubuntu-latest
+    container:
+      image: debian:stable
+    env:
+      VERSION: ${{ needs.extract-version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Download vendored dependencies and credits
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: deps
+          path: .
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y debhelper devscripts sbcl make libgl1 gpg debsigs
+
+      - name: Check the runtime dependencies exist
+        run: |
+          # The game loads SDL 3 and OpenGL at run time, so the package names in
+          # debian/control are not checked by the build itself.
+          apt-cache show libsdl3-0 libgl1 libgl1-mesa-dri > /dev/null
+
+      - name: Build the DEB
+        run: |
+          rm -rf .git
+          ln -s releng/debian debian
+          sed -i "1s/^low-water (.*)/low-water (${VERSION}-1)/" releng/debian/changelog
+          dpkg-buildpackage -b -uc -us
+
+      - name: Sign the DEB
+        env:
+          DEB_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+        if: ${{ env.DEB_GPG_PRIVATE_KEY != '' }}
+        run: |
+          mkdir -p ~/.gnupg && chmod 700 ~/.gnupg
+          echo "allow-loopback-pinentry" > ~/.gnupg/gpg-agent.conf
+          echo "pinentry-mode loopback" > ~/.gnupg/gpg.conf
+          echo "${DEB_GPG_PRIVATE_KEY}" | base64 -d | gpg --batch --import
+          GPG_KEYID=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+          for deb in ../*.deb; do debsigs --sign=origin -k "${GPG_KEYID}" "${deb}"; done
+
+      - name: Collect the DEB
+        run: cp ../*.deb .
+
+      - name: Upload the DEB
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: deb-packages
+          path: ./*.deb
+
+  # ========================================
+  # Linux tarball (any distribution with SDL 3)
+  # ========================================
+  build-linux-tarball:
+    needs: [fetch-deps, extract-version]
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    env:
+      VERSION: ${{ needs.extract-version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Download vendored dependencies and credits
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: deps
+          path: .
+
+      - name: Install build dependencies
+        run: dnf install -y sbcl make libglvnd-glx tar gzip
+
+      - name: Build the archive
+        run: |
+          make package OCICL=true
+          mv build/low-water-linux-x86_64.tar.gz low-water-${VERSION}-linux-x86_64.tar.gz
+
+      - name: Upload the archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-tarball
+          path: ./low-water-*-linux-x86_64.tar.gz
+
+  # ========================================
+  # Windows installer and ZIP
+  # ========================================
+  build-windows:
+    needs: [fetch-deps, extract-version]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.extract-version.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Download vendored dependencies and credits
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: deps
+          path: .
+
+      - name: Install SBCL and NSIS
+        shell: powershell
+        run: |
+          choco install -y nsis --no-progress
+          # SBCL's Chocolatey package downloads from SourceForge, which is
+          # intermittently flaky; retry before giving up.
+          $ok = $false
+          for ($i = 1; $i -le 5; $i++) {
+            Write-Host "Installing SBCL (attempt $i of 5)..."
+            choco install -y sbcl --no-progress
+            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+            choco uninstall -y sbcl 2>$null | Out-Null
+            Start-Sleep -Seconds 30
+          }
+          if (-not $ok) { Write-Error "SBCL install failed after 5 attempts"; exit 1 }
+          $sbclPath = (Get-Command sbcl).Source | Split-Path
+          echo "$sbclPath" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Fetch SDL 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The latest stable SDL 3 release's 64-bit Windows runtime.
+          gh release download --repo libsdl-org/SDL --pattern 'SDL3-*-win32-x64.zip' --dir sdl
+          unzip -o sdl/SDL3-*-win32-x64.zip -d sdl
+          ls sdl
+
+      - name: Build low-water.exe
+        run: sbcl --noinform --script package.lisp low-water.exe
+
+      - name: Assemble the distribution
+        run: |
+          mkdir -p dist
+          cp low-water.exe LICENSE README.md dist/
+          cp "$(find sdl -name SDL3.dll | head -1)" dist/
+          cp build/CREDITS.md dist/
+
+      - name: Package the ZIP
+        shell: powershell
+        run: |
+          Compress-Archive -Path dist/* -DestinationPath "low-water-$env:VERSION-windows-x86_64.zip"
+
+      - name: Build the NSIS installer
+        shell: powershell
+        run: |
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=$env:VERSION /DSRCDIR=..\..\dist releng\installer\low-water.nsi
+          Move-Item "releng\installer\low-water-$env:VERSION-setup.exe" "."
+
+      - name: Upload the Windows packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-packages
+          path: |
+            ./low-water-*-windows-x86_64.zip
+            ./low-water-*-setup.exe
+
+  # ========================================
+  # Publish the GitHub release
+  # ========================================
+  release:
+    # Publish only for tag pushes; manual dry runs build but do not release.
+    if: ${{ github.event_name == 'push' }}
+    needs: [build-rpm, build-deb, build-linux-tarball, build-windows, extract-version]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: artifacts
+
+      - name: Generate checksums
+        run: |
+          cd artifacts
+          find . -type f \( -name '*.rpm' -o -name '*.deb' -o -name '*.tar.gz' -o -name '*.zip' -o -name '*-setup.exe' -o -name 'low-water-sbom*.json' \) \
+               -exec sha256sum {} \; | sed 's|  \./[^/]*/|  |' | sort -k2 > ../checksums.sha256
+          cat ../checksums.sha256
+
+      - name: Create the GitHub release
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1
+        with:
+          tag: ${{ github.ref_name }}
+          name: Low Water ${{ github.ref_name }}
+          generateReleaseNotes: true
+          artifacts: |
+            artifacts/rpm-packages/*.rpm
+            artifacts/deb-packages/*.deb
+            artifacts/linux-tarball/*.tar.gz
+            artifacts/windows-packages/*.zip
+            artifacts/windows-packages/*-setup.exe
+            artifacts/sbom/*.json
+            checksums.sha256
+          allowUpdates: true

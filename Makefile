@@ -105,10 +105,10 @@ $(WINDOWS_DIR)/SDL3.dll: | windows-toolchain
 
 windows: windows-sdl $(WINDOWS_DIR)/low-water.exe
 
-$(WINDOWS_DIR)/low-water.exe: tools/build-windows.lisp $(LISP_SOURCES)
+$(WINDOWS_DIR)/low-water.exe: package.lisp $(LISP_SOURCES)
 	@test -n "$(WINDOWS_SBCL)" || { echo "Set WINDOWS_SBCL to a Windows sbcl.exe (run under WINE=$(WINE))."; exit 1; }
 	mkdir -p $(@D)
-	$(WINE) "$(WINDOWS_SBCL)" --noinform --non-interactive --load tools/build-windows.lisp $@.tmp.exe
+	$(WINE) "$(WINDOWS_SBCL)" --noinform --script package.lisp $@.tmp.exe
 	mv $@.tmp.exe $@
 
 package-windows: build/low-water-windows-x86_64.zip

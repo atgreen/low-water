@@ -1,0 +1,28 @@
+#!/usr/bin/make -f
+# SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	# The Lisp libraries are vendored in ocicl/ in the source tree.
+	make binary OCICL=true
+
+override_dh_auto_install:
+	install -D -m 0755 build/low-water-linux-x86_64/low-water debian/low-water/usr/games/low-water
+	install -D -m 0644 releng/low-water.desktop debian/low-water/usr/share/applications/low-water.desktop
+	install -D -m 0644 README.md debian/low-water/usr/share/doc/low-water/README.md
+	install -D -m 0644 build/CREDITS.md debian/low-water/usr/share/doc/low-water/CREDITS.md
+
+override_dh_auto_test:
+	# make check runs in CI; the package build only saves the image.
+
+override_dh_strip:
+	# Stripping an SBCL executable corrupts its appended core.
+
+override_dh_dwz:
+	# No DWARF to compress in an SBCL image.
+
+override_dh_auto_clean:
+	# Keep the vendored libraries and generated credits.

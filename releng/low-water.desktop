@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Low Water
+GenericName=First-person shooter
+Comment=Hold the flood barrier against its own machines
+Exec=low-water
+Icon=applications-games
+Terminal=false
+Categories=Game;ActionGame;
+Keywords=shooter;fps;lisp;

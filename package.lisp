@@ -1,7 +1,19 @@
 ;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
 ;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(load (merge-pathnames "bootstrap.lisp" *load-truename*))
-(load-low-water-system "low-water/desktop")
+;;;; Save the Low Water executable:
+;;;;   sbcl --noinform --script package.lisp OUTPUT
+;;;; The pinned libraries are found in ocicl/ (filled by `make deps`) through
+;;;; plain ASDF, so this needs no ocicl runtime: release builds run it in
+;;;; Fedora and Debian containers and on Windows. On Windows the result is a GUI
+;;;; executable that ships beside SDL3.dll.
+(require :asdf)
+(let ((root (make-pathname :name nil :type nil :defaults *load-truename*)))
+  (asdf:initialize-source-registry
+   `(:source-registry (:tree ,(merge-pathnames "ocicl/" root)) :inherit-configuration))
+  (asdf:load-asd (merge-pathnames "low-water.asd" root))
+  (asdf:load-system "low-water/desktop"))
 (sb-ext:save-lisp-and-die (first (uiop:command-line-arguments))
-                         :executable t :toplevel #'low-water::packaged-main)
+                          :executable t
+                          #+win32 :application-type #+win32 :gui
+                          :toplevel (find-symbol "PACKAGED-MAIN" "LOW-WATER"))

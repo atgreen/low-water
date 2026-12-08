@@ -7,14 +7,19 @@
   (uiop:pathname-directory-pathname *load-truename*))
 
 (defun load-low-water-system (system)
-  (let ((runtime (uiop:xdg-data-home "ocicl/" "ocicl-runtime.lisp")))
-    (unless (find-package :ocicl-runtime)
-      (unless (probe-file runtime)
-        (error "ocicl runtime missing. Run ocicl setup before building Low Water."))
-      (load runtime))
-    ;; make deps installs the pinned systems before ASDF loads them.
-    (setf (symbol-value (find-symbol "*DOWNLOAD*" :ocicl-runtime)) nil
-          (symbol-value (find-symbol "*LOCAL-ONLY*" :ocicl-runtime)) t)
+  (let ((runtime (uiop:xdg-data-home "ocicl/" "ocicl-runtime.lisp"))
+        (vendored (merge-pathnames "ocicl/" *low-water-project-directory*)))
+    (cond ((or (find-package :ocicl-runtime) (probe-file runtime))
+           (unless (find-package :ocicl-runtime) (load runtime))
+           ;; make deps installs the pinned systems before ASDF loads them.
+           (setf (symbol-value (find-symbol "*DOWNLOAD*" :ocicl-runtime)) nil
+                 (symbol-value (find-symbol "*LOCAL-ONLY*" :ocicl-runtime)) t))
+          ((probe-file vendored)
+           ;; No ocicl here (a CI or package build container): find the
+           ;; libraries that were vendored into ocicl/ through plain ASDF.
+           (asdf:initialize-source-registry
+            `(:source-registry (:tree ,vendored) :inherit-configuration)))
+          (t (error "Neither the ocicl runtime nor a vendored ocicl/ directory was found. Run ocicl setup and make deps.")))
     (uiop:with-current-directory (*low-water-project-directory*)
       (asdf:load-asd (merge-pathnames "low-water.asd" *low-water-project-directory*))
       (asdf:load-system system))))
