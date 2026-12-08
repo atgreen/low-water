@@ -1644,13 +1644,15 @@ placed at the rig and loudest as a beam points at the listener."
 ;;; rate, so a slow frame or a GC pause on the game thread does not starve
 ;;; playback.
 
-(defun start-audio-thread (mixer game-function queued-function push-function &key (blocks 5) (period 0.003))
+(defun start-audio-thread (mixer game-function queued-function push-function
+                           &key (blocks 5) (period 0.003) (buffer-function #'make-buffer))
   "Mix on a background thread. GAME-FUNCTION returns the game to listen from;
 QUEUED-FUNCTION returns the bytes queued on the device (negative if unavailable);
 PUSH-FUNCTION takes the sample buffer and its size in bytes and returns true on success. The
-thread keeps about BLOCKS blocks of +AUDIO-BLOCK+ frames queued."
+thread keeps about BLOCKS blocks of +AUDIO-BLOCK+ frames queued. BUFFER-FUNCTION
+makes the single-float mixing buffer from a sample count."
   (stop-audio-thread mixer)
-  (let* ((buffer (make-buffer (* 2 +audio-block+)))
+  (let* ((buffer (funcall buffer-function (* 2 +audio-block+)))
          (bytes (* 4 (length buffer)))
          (target (* bytes blocks)))
     (setf (mixer-running mixer) t

@@ -591,7 +591,8 @@ seconds, so a capture of one period loops seamlessly.")
                         (lambda () (if (menu-mode-p session)
                                        (session-title-game session)
                                        (session-game session)))
-                        #'lw-audio-queued #'lw-audio-push)
+                        #'lw-audio-queued #'lw-audio-push
+                        :buffer-function #'lw-make-audio-buffer)
     (unwind-protect
       (labels ((game () (session-game session))
                (capture (label)

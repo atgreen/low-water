@@ -41,26 +41,25 @@
 
 (defun null-sap-p (pointer) (cffi:null-pointer-p pointer))
 
-(defvar *uniform-scratch* (cffi:null-pointer) "Foreign copy of a uniform array for one GL call.")
+;;; Arrays GL reads are static vectors: ordinary typed Lisp arrays in memory the
+;;; garbage collector never moves. They are made when the platform opens (see
+;;; ALLOCATE-BUFFERS), so a saved executable never holds one from the build.
 
-(defun floats (vector)
-  "VECTOR's single floats copied to foreign memory, valid until the next FLOATS or INTS."
-  (declare (type (simple-array single-float (*)) vector))
-  (dotimes (i (length vector) *uniform-scratch*)
-    (setf (cffi:mem-aref *uniform-scratch* :float i) (aref vector i))))
+(declaim (inline static-floats pointer))
+(defun static-floats (count)
+  (static-vectors:make-static-vector count :element-type 'single-float :initial-element 0f0))
 
-(defun ints (vector)
-  "VECTOR's integers copied to foreign memory, valid until the next FLOATS or INTS."
-  (dotimes (i (length vector) *uniform-scratch*)
-    (setf (cffi:mem-aref *uniform-scratch* :int32 i) (aref vector i))))
+(defun pointer (vector)
+  "The address of a static VECTOR's data."
+  (static-vectors:static-vector-pointer vector))
 
 ;;; ---------------------------------------------------------- batches
 
 (defconstant +instance-floats+ 9 "center xyz, size whd, yaw, material, glow")
 
 (defstruct (batch (:constructor make-batch (capacity)))
-  "Instances in foreign memory, allocated by ALLOCATE-BUFFERS when the platform opens."
-  (data (cffi:null-pointer) :type cffi:foreign-pointer)
+  "Instances in a static vector, allocated by ALLOCATE-BUFFERS when the platform opens."
+  (data (make-array 0 :element-type 'single-float) :type (simple-array single-float (*)))
   (count 0 :type fixnum)
   (capacity 0 :type fixnum))
 
@@ -73,10 +72,36 @@
 (declaim (type batch *opaque* *translucent* *additive* *weapon* *rounded* *surfaces*))
 (defvar *weapon-mode* nil)
 
+;;; Frame state read by LW-END-SCENE.
+(declaim (type (simple-array single-float (3)) *cam* *cam-right* *cam-up* *cam-look* *fog* *sky* *ground*)
+         (type (simple-array single-float (64)) *lights-pos*)
+         (type (simple-array single-float (48)) *lights-color*)
+         (type (simple-array single-float (4)) *breaker-state*)
+         (type fixnum *light-count* *scene-theme*)
+         (type single-float *cam-focal* *cam-aspect* *frame-time* *frame-flash* *scene-water* *scene-torch*))
+(defvar *cam* (make-array 3 :element-type 'single-float :initial-element 0f0))
+(defvar *cam-right* (make-array 3 :element-type 'single-float :initial-element 0f0))
+(defvar *cam-up* (make-array 3 :element-type 'single-float :initial-element 0f0))
+(defvar *cam-look* (make-array 3 :element-type 'single-float :initial-element 0f0))
+(defvar *fog* (make-array 3 :element-type 'single-float :initial-element 0f0))
+(defvar *sky* (make-array 3 :element-type 'single-float :initial-element 0f0))
+(defvar *ground* (make-array 3 :element-type 'single-float :initial-element 0f0))
+(defvar *cam-focal* 1f0)
+(defvar *cam-aspect* 1f0)
+(defvar *scene-theme* 0)
+(defvar *frame-time* 0f0)
+(defvar *frame-flash* 0f0)
+(defvar *scene-water* 0f0)
+(defvar *scene-torch* 0f0)
+(defvar *lights-pos* (make-array 64 :element-type 'single-float :initial-element 0f0))
+(defvar *lights-color* (make-array 48 :element-type 'single-float :initial-element 0f0))
+(defvar *light-count* 0)
+(defvar *breaker-state* (make-array 4 :element-type 'single-float :initial-element 0f0))
+
 (defconstant +hud-floats+ 6 "x y r g b a")
 (defconstant +hud-capacity+ 16384)
-(declaim (type cffi:foreign-pointer *hud-vertices*) (type fixnum *hud-count*))
-(defvar *hud-vertices* (cffi:null-pointer) "Foreign vertex memory, from ALLOCATE-BUFFERS.")
+(declaim (type (simple-array single-float (*)) *hud-vertices*) (type fixnum *hud-count*))
+(defvar *hud-vertices* (make-array 0 :element-type 'single-float) "A static vector, from ALLOCATE-BUFFERS.")
 (defvar *hud-count* 0)
 
 (declaim (inline batch-add))
@@ -86,7 +111,7 @@
   (let ((n (batch-count batch)))
     (when (< n (batch-capacity batch))
       (let ((data (batch-data batch)) (i (* n +instance-floats+)))
-        (macrolet ((put (offset value) `(setf (cffi:mem-aref data :float (+ i ,offset)) ,value)))
+        (macrolet ((put (offset value) `(setf (aref data (+ i ,offset)) ,value)))
           (put 0 x) (put 1 y) (put 2 z) (put 3 w) (put 4 h) (put 5 d) (put 6 yaw) (put 7 material) (put 8 glow))
         (setf (batch-count batch) (1+ n))))))
 
@@ -233,8 +258,12 @@
                             *fxaa-program* *hud-program*))
     (return-from setup-renderer nil))
   (gl-use-program *scene-program*)
-  (gl-uniform-3fv (uniform *scene-program* "albedos") 40 (floats +material-albedos+))
-  (gl-uniform-1iv (uniform *scene-program* "kinds") 40 (ints +material-kinds+))
+  (static-vectors:with-static-vector (albedos 120 :element-type 'single-float)
+    (replace albedos +material-albedos+)
+    (gl-uniform-3fv (uniform *scene-program* "albedos") 40 (pointer albedos)))
+  (static-vectors:with-static-vector (kinds 40 :element-type '(signed-byte 32))
+    (replace kinds +material-kinds+)
+    (gl-uniform-1iv (uniform *scene-program* "kinds") 40 (pointer kinds)))
   (setf *cube-vao* (gen-one #'gl-gen-vertex-arrays))
   (gl-bind-vertex-array *cube-vao*)
   (setf *instance-vbo* (gen-one #'gl-gen-buffers))
@@ -261,12 +290,16 @@
 ;;; ----------------------------------------------------- window and input
 
 (defun allocate-buffers ()
-  "Foreign memory is allocated at run time so a saved executable never holds stale pointers."
+  "Foreign memory and static vectors are made at run time, so a saved executable
+never holds pointers from the build."
   (setf *scratch* (cffi:foreign-alloc :uint8 :count 4096)
-        *uniform-scratch* (cffi:foreign-alloc :float :count 256)
-        *hud-vertices* (cffi:foreign-alloc :float :count (* +hud-capacity+ +hud-floats+)))
+        *hud-vertices* (static-floats (* +hud-capacity+ +hud-floats+))
+        *cam* (static-floats 3) *cam-right* (static-floats 3) *cam-up* (static-floats 3)
+        *cam-look* (static-floats 3) *fog* (static-floats 3) *sky* (static-floats 3)
+        *ground* (static-floats 3) *lights-pos* (static-floats 64)
+        *lights-color* (static-floats 48) *breaker-state* (static-floats 4))
   (dolist (batch (list *opaque* *translucent* *additive* *weapon* *rounded* *surfaces*))
-    (setf (batch-data batch) (cffi:foreign-alloc :float :count (* (batch-capacity batch) +instance-floats+)))))
+    (setf (batch-data batch) (static-floats (* (batch-capacity batch) +instance-floats+)))))
 
 (defun lw-close ()
   (unless (null-sap-p *audio-stream*) (sdl-destroy-audio-stream *audio-stream*))
@@ -415,31 +448,10 @@
 
 ;;; ---------------------------------------------------------------- scene
 
-(declaim (type (simple-array single-float (3)) *cam* *cam-right* *cam-up* *cam-look*)
-         (type (simple-array single-float (64)) *lights-pos*)
-         (type (simple-array single-float (48)) *lights-color*)
-         (type (simple-array single-float (4)) *breaker-state*)
-         (type fixnum *light-count* *scene-theme*)
-         (type single-float *cam-focal* *cam-aspect* *frame-time* *frame-flash* *scene-water* *scene-torch*))
-(defvar *cam* (make-array 3 :element-type 'single-float :initial-element 0f0))
-(defvar *cam-right* (make-array 3 :element-type 'single-float :initial-element 0f0))
-(defvar *cam-up* (make-array 3 :element-type 'single-float :initial-element 0f0))
-(defvar *cam-look* (make-array 3 :element-type 'single-float :initial-element 0f0))
-(defvar *cam-focal* 1f0)
-(defvar *cam-aspect* 1f0)
-(defvar *scene-theme* 0)
-(defvar *frame-time* 0f0)
-(defvar *frame-flash* 0f0)
-(defvar *scene-water* 0f0)
-(defvar *scene-torch* 0f0)
-(defvar *lights-pos* (make-array 64 :element-type 'single-float :initial-element 0f0))
-(defvar *lights-color* (make-array 48 :element-type 'single-float :initial-element 0f0))
-(defvar *light-count* 0)
-(defvar *breaker-state* (make-array 4 :element-type 'single-float :initial-element 0f0))
 
-(defun theme-vector (start)
-  "Three floats of the current theme from START (0 fog, 3 sky, 6 ground) as a fresh vector."
-  (let ((theme (aref +themes+ *scene-theme*)) (v (make-array 3 :element-type 'single-float)))
+(defun theme-vector (v start)
+  "Fill V with three floats of the current theme from START (0 fog, 3 sky, 6 ground)."
+  (let ((theme (aref +themes+ *scene-theme*)))
     (dotimes (i 3 v) (setf (aref v i) (float (aref theme (+ start i)) 1f0)))))
 
 (defun lw-begin (x y z yaw pitch zoom theme time flash water-level torch)
@@ -504,7 +516,7 @@
   (declare (type batch batch) (type fixnum vertices))
   (let ((n (batch-count batch)) (data (batch-data batch)))
     (when (plusp n)
-      (gl-buffer-data +gl-array-buffer+ (* n +instance-floats+ 4) data +gl-stream-draw+)
+      (gl-buffer-data +gl-array-buffer+ (* n +instance-floats+ 4) (pointer data) +gl-stream-draw+)
       (gl-draw-arrays-instanced +gl-triangles+ 0 vertices n))))
 
 (defun fullscreen-pass (program fbo w h)
@@ -524,8 +536,8 @@
   "Draw the submitted scene and post-process it into the window."
   (when (or (<= *window-width* 0) (<= *window-height* 0) (not (ensure-targets)))
     (return-from lw-end-scene nil))
-  (let* ((p *scene-program*) (fog (theme-vector 0))
-         (sky (theme-vector 3)) (ground (theme-vector 6))
+  (let* ((p *scene-program*) (fog (theme-vector *fog* 0))
+         (sky (theme-vector *sky* 3)) (ground (theme-vector *ground* 6))
          (theme (aref +themes+ *scene-theme*)))
     (gl-bind-framebuffer +gl-framebuffer+ *scene-fbo*)
     (gl-viewport 0 0 *fbo-width* *fbo-height*)
@@ -538,11 +550,11 @@
     (gl-disable +gl-blend+)
     (gl-use-program p)
     (progn
-      (gl-uniform-3fv (uniform p "eye") 1 (floats *cam*))
-      (gl-uniform-3fv (uniform p "rightAxis") 1 (floats *cam-right*))
-      (gl-uniform-3fv (uniform p "upAxis") 1 (floats *cam-up*))
-      (gl-uniform-3fv (uniform p "lookAxis") 1 (floats *cam-look*))
-      (gl-uniform-3fv (uniform p "rightAxisV") 1 (floats *cam-right*))
+      (gl-uniform-3fv (uniform p "eye") 1 (pointer *cam*))
+      (gl-uniform-3fv (uniform p "rightAxis") 1 (pointer *cam-right*))
+      (gl-uniform-3fv (uniform p "upAxis") 1 (pointer *cam-up*))
+      (gl-uniform-3fv (uniform p "lookAxis") 1 (pointer *cam-look*))
+      (gl-uniform-3fv (uniform p "rightAxisV") 1 (pointer *cam-right*))
       (gl-uniform-1f (uniform p "aspect") *cam-aspect*)
       (gl-uniform-1f (uniform p "focal") *cam-focal*)
       (gl-uniform-1i (uniform p "viewModel") 0)
@@ -552,11 +564,11 @@
       (gl-uniform-1f (uniform p "waterLevel") *scene-water*)
       (gl-uniform-1f (uniform p "tideLevel") (float (aref theme 10) 1f0))
       (gl-uniform-1f (uniform p "torch") *scene-torch*)
-      (gl-uniform-3fv (uniform p "fogColor") 1 (floats fog))
-      (gl-uniform-3fv (uniform p "ambientSky") 1 (floats sky))
-      (gl-uniform-3fv (uniform p "ambientGround") 1 (floats ground))
-      (gl-uniform-4fv (uniform p "lightPos") 16 (floats *lights-pos*))
-      (gl-uniform-3fv (uniform p "lightColor") 16 (floats *lights-color*))
+      (gl-uniform-3fv (uniform p "fogColor") 1 (pointer fog))
+      (gl-uniform-3fv (uniform p "ambientSky") 1 (pointer sky))
+      (gl-uniform-3fv (uniform p "ambientGround") 1 (pointer ground))
+      (gl-uniform-4fv (uniform p "lightPos") 16 (pointer *lights-pos*))
+      (gl-uniform-3fv (uniform p "lightColor") 16 (pointer *lights-color*))
       (gl-uniform-1i (uniform p "lightCount") *light-count*)
       (gl-bind-vertex-array *cube-vao*)
       (gl-bind-buffer +gl-array-buffer+ *instance-vbo*)
@@ -570,7 +582,7 @@
       (gl-blend-func +gl-src-alpha+ +gl-one-minus-src-alpha+)
       (draw-batch *translucent* 36)
       (when (plusp (batch-count *surfaces*))
-        (gl-uniform-4fv (uniform p "breaker") 1 (floats *breaker-state*))
+        (gl-uniform-4fv (uniform p "breaker") 1 (pointer *breaker-state*))
         (gl-uniform-1i (uniform p "shape") 2)
         ;; Water is seen from above and, underwater, from below.
         (gl-disable +gl-cull-face+)
@@ -632,7 +644,7 @@
 
 (defun hud-flush ()
   (when (plusp *hud-count*)
-    (gl-buffer-data +gl-array-buffer+ (* *hud-count* +hud-floats+ 4) *hud-vertices* +gl-stream-draw+)
+    (gl-buffer-data +gl-array-buffer+ (* *hud-count* +hud-floats+ 4) (pointer *hud-vertices*) +gl-stream-draw+)
     (gl-draw-arrays +gl-triangles+ 0 *hud-count*)
     (setf *hud-count* 0)))
 
@@ -656,7 +668,7 @@
 (defun hud-vertex (x y r g b a)
   (declare (type single-float x y r g b a) (optimize speed (safety 0)))
   (let ((v *hud-vertices*) (i (* *hud-count* +hud-floats+)))
-    (macrolet ((put (offset value) `(setf (cffi:mem-aref v :float (+ i ,offset)) ,value)))
+    (macrolet ((put (offset value) `(setf (aref v (+ i ,offset)) ,value)))
       (put 0 x) (put 1 y) (put 2 r) (put 3 g) (put 4 b) (put 5 a))
     (incf *hud-count*)))
 
@@ -713,16 +725,14 @@
   "Write the window to PATH as a binary PPM. Returns 1 on success."
   (let ((w *window-width*) (h *window-height*))
     (when (or (<= w 0) (<= h 0)) (return-from lw-screenshot 0))
-    (let ((pixels (make-array (* w h 3) :element-type '(unsigned-byte 8)))
-          (row (* w 3)))
+    (static-vectors:with-static-vector (pixels (* w h 3) :element-type '(unsigned-byte 8))
       (gl-bind-framebuffer +gl-framebuffer+ 0)
       (gl-pixel-store-i +gl-pack-alignment+ 1)
-      (cffi:with-foreign-pointer (buffer (* w h 3))
-        (gl-read-pixels 0 0 w h +gl-rgb+ +gl-unsigned-byte+ buffer)
-        (dotimes (i (* w h 3)) (setf (aref pixels i) (cffi:mem-aref buffer :uint8 i))))
+      (gl-read-pixels 0 0 w h +gl-rgb+ +gl-unsigned-byte+ (pointer pixels))
       (with-open-file (out path :direction :output :element-type '(unsigned-byte 8) :if-exists :supersede)
         (write-sequence (map '(vector (unsigned-byte 8)) #'char-code (format nil "P6~%~D ~D~%255~%" w h)) out)
-        (loop for y from (1- h) downto 0
+        (loop with row = (* w 3)
+              for y from (1- h) downto 0
               do (write-sequence pixels out :start (* y row) :end (* (1+ y) row))))
       1)))
 
@@ -732,20 +742,13 @@
 (defun lw-delay-ns (delay) (sdl-delay-precise delay))
 (defun lw-audio-queued ()
   (if (null-sap-p *audio-stream*) -1 (sdl-get-audio-stream-queued *audio-stream*)))
-(defvar *pcm-buffer* (cffi:null-pointer) "Foreign copy of the audio thread's samples.")
-(defvar *pcm-capacity* 0)
+(defun lw-make-audio-buffer (samples)
+  "The audio thread's mixing buffer: a static vector SDL can read in place."
+  (static-floats samples))
 
 (defun lw-audio-push (samples bytes)
-  "Queue BYTES of the single-float vector SAMPLES on the audio stream. Called
-only from the audio thread, which owns *PCM-BUFFER*."
-  (declare (type (simple-array single-float (*)) samples) (type fixnum bytes))
-  (when (> bytes *pcm-capacity*)
-    (unless (null-sap-p *pcm-buffer*) (cffi:foreign-free *pcm-buffer*))
-    (setf *pcm-buffer* (cffi:foreign-alloc :uint8 :count bytes) *pcm-capacity* bytes))
-  (let ((pcm *pcm-buffer*))
-    (dotimes (i (floor bytes 4))
-      (setf (cffi:mem-aref pcm :float i) (aref samples i))))
+  "Queue BYTES of SAMPLES, a buffer from LW-MAKE-AUDIO-BUFFER, on the audio stream."
   (if (and (not (null-sap-p *audio-stream*))
-           (sdl-put-audio-stream-data *audio-stream* *pcm-buffer* bytes)
+           (sdl-put-audio-stream-data *audio-stream* (pointer samples) bytes)
            (sdl-resume-audio-stream-device *audio-stream*))
       1 0))
