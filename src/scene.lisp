@@ -131,13 +131,17 @@
               (when (< (hash01 cx cz 5) 0.3)
                 ;; A valve wheel on the main run.
                 (on-face 0.36 (- top 0.62) 0.36 0.36 0.05 +dark-red+)))
-            (let ((h (hash01 cx cz 7)))
+            (let ((h (hash01 cx cz 7))
+                  ;; The core's cabinets cover the wall, so its fittings would poke through them.
+                  (bare (/= (sector-theme sector) 7)))
               (cond
                 ((< h 0.16)
                  ;; Caged sodium lamp.
-                 (on-face 0.10 2.15 0.46 0.34 0.14 +black-steel+)
-                 (on-face 0.19 2.15 0.36 0.10 0.06 +orange-light+ 3.2)
+                 (when bare
+                   (on-face 0.10 2.15 0.46 0.34 0.14 +black-steel+)
+                   (on-face 0.19 2.15 0.36 0.10 0.06 +orange-light+ 3.2))
                  (push (list (+ cx (* nx 0.45)) 2.05 (+ cz (* nz 0.45)) 5.5 1.9 0.95 0.38) lights))
+                ((not bare))
                 ((< h 0.30)
                  ;; Junction box with a status light.
                  (on-face 0.12 1.35 0.55 0.7 0.18 +olive+)
