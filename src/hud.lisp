@@ -392,7 +392,7 @@ it is to the runner's head."
             do (text cx cy scale key +amber+ alpha)
                (text (+ cx (* 6 scale 7)) cy scale action +white+ (* 0.85 alpha))))
     (centered-text (- *hud-height* (* 12 scale)) scale
-                   "AN ORIGINAL GAME IN COMMON LISP  -  SCORE COMPOSED IN GLOOPY" +dim+ (* 0.7 alpha))))
+                   "A FREE SOFTWARE GAME IN COMMON LISP  --  HTTPS://GITHUB.COM/ATGREEN/LOW-WATER" +dim+ (* 0.7 alpha))))
 
 ;;; ------------------------------------------------------------ campaign screens
 
