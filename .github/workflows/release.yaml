@@ -153,6 +153,9 @@ jobs:
       - name: Collect RPMs
         run: cp ~/rpmbuild/RPMS/x86_64/*.rpm ~/rpmbuild/SRPMS/*.src.rpm "${GITHUB_WORKSPACE}/"
 
+      - name: Show the RPM's dependencies
+        run: rpm -qp --requires --recommends low-water-*.x86_64.rpm
+
       - name: Upload RPMs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -212,11 +215,56 @@ jobs:
       - name: Collect the DEB
         run: cp ../*.deb .
 
+      - name: Show the DEB's metadata
+        run: dpkg-deb -I low-water_*_amd64.deb
+
       - name: Upload the DEB
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: deb-packages
           path: ./*.deb
+
+  # ========================================
+  # Install the packages on clean systems: their dependencies must resolve
+  # ========================================
+  test-rpm-install:
+    needs: [build-rpm]
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Download RPMs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rpm-packages
+          path: .
+      - name: Install
+        run: |
+          dnf install -y ./low-water-*.x86_64.rpm
+          rpm -q --requires low-water | grep -E 'SDL3|libglvnd-glx'
+          test -x /usr/bin/low-water
+          test -f /usr/share/applications/low-water.desktop
+          rpm -e low-water
+
+  test-deb-install:
+    needs: [build-deb]
+    runs-on: ubuntu-latest
+    container:
+      image: debian:stable
+    steps:
+      - name: Download the DEB
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: deb-packages
+          path: .
+      - name: Install
+        run: |
+          apt-get update
+          apt-get install -y ./low-water_*_amd64.deb
+          dpkg -s low-water | grep -E '^Depends:.*libsdl3-0'
+          test -x /usr/games/low-water
+          test -f /usr/share/applications/low-water.desktop
+          apt-get remove -y low-water
 
   # ========================================
   # Linux tarball (any distribution with SDL 3)
@@ -335,7 +383,7 @@ jobs:
   release:
     # Publish only for tag pushes; manual dry runs build but do not release.
     if: ${{ github.event_name == 'push' }}
-    needs: [build-rpm, build-deb, build-linux-tarball, build-windows, extract-version]
+    needs: [build-rpm, build-deb, test-rpm-install, test-deb-install, build-linux-tarball, build-windows, extract-version]
     permissions:
       contents: write
     runs-on: ubuntu-latest
