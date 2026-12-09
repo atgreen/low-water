@@ -42,6 +42,26 @@
 (defun centered-text (top scale string color &optional (alpha 1.0))
   (text (floor (- *hud-width* (text-width string scale)) 2) top scale string color alpha))
 
+(defun message-stack (top lines)
+  "Draw LINES centred and stacked down from TOP on one backing plate; returns the
+top of the space below it. Each line is (SCALE STRING COLOR ALPHA [PRESENCE]):
+PRESENCE, which defaults to ALPHA, fades the plate, so a blinking line keeps a
+steady plate."
+  (if (null lines)
+      top
+      (let* ((unit (hud-scale))
+             (pad (* 3 unit))
+             (w (reduce #'max lines :key (lambda (line) (text-width (second line) (first line)))))
+             (h (- (reduce #'+ lines :key (lambda (line) (+ (* 7 (first line)) (* 3 unit)))) (* 3 unit)))
+             (presence (reduce #'max lines :key (lambda (line) (or (fifth line) (fourth line))))))
+        (panel (- (floor (- *hud-width* w) 2) pad) (- top pad) (+ w (* 2 pad)) (+ h (* 2 pad))
+               (* 0.62 presence))
+        (let ((y top))
+          (loop for (scale string color alpha) in lines
+                do (centered-text y scale string color alpha)
+                   (incf y (+ (* 7 scale) (* 3 unit)))))
+        (+ top h (* 2 pad)))))
+
 (defun glow-text (x top scale string color alpha)
   "Large text with a soft halo."
   (destructuring-bind (r g b) color
@@ -158,6 +178,12 @@
 
 (defparameter +water-blue+ '(.36 .72 .98))
 
+(defun flood-critical-p (game)
+  "Should the runner be told to run the pumps now?"
+  (and (> (game-flood game) 0.9) (not (plusp (game-pumping game))) (game-gate-open game)
+       (zerop (game-pump-cooldown game)) (eq (game-status game) :playing)
+       (not (eq (game-finale-phase game) :purge))))
+
 (defun draw-flood (game scale)
   "Water gauge above the integrity panel: depth, what it is doing, and how close
 it is to the runner's head."
@@ -173,10 +199,6 @@ it is to the runner's head."
          (color (cond (pumping +teal+) ((or critical under) +red+) (t +water-blue+)))
          (pulse (if (and (or critical under) (not pumping))
                     (+ 0.55 (* 0.45 (sin (* 9 (game-time game))))) 1.0)))
-    (when (and critical (not pumping) (game-gate-open game) (zerop (game-pump-cooldown game))
-               (eq (game-status game) :playing) (not (eq (game-finale-phase game) :purge)))
-      (centered-text (+ (floor *hud-height* 5) (* 40 scale)) scale "FLOOD CRITICAL  -  RUN THE PUMPS"
-                     +red+ pulse))
     (panel (- x 10) (- bottom (* 13 scale)) (+ w 20) (+ (* 13 scale) 6))
     (text x (- bottom (* 11 scale)) scale (format nil "WATER ~,1FM" flood) +dim+ 0.9)
     (text (- (+ x w) (text-width state scale)) (- bottom (* 11 scale)) scale state color pulse)
@@ -262,51 +284,68 @@ it is to the runner's head."
       (let ((k (max 0.0 (game-purge-time game))))
         (rect (+ x 2) (+ top (* 18 scale)) (round (* w (/ k 6.0))) (max 2 (floor scale 2)) +amber+)))))
 
-(defun draw-prompt (game scale)
+(defun draw-prompt (game scale top)
+  "Draw the control prompt at TOP; returns the top of the space below it."
   (multiple-value-bind (prompt usable) (prompt-text game)
-    (when prompt
-      (let* ((key-w (* 9 scale))
-             (w (+ (text-width prompt scale) (if usable (+ key-w (* 3 scale)) 0)))
-             (x (floor (- *hud-width* w) 2))
-             (top (+ (floor *hud-height* 2) (* 30 scale))))
-        (panel (- x 12) (- top 8) (+ w 24) (+ (* 7 scale) 16) 0.75)
-        (when usable
-          (rect x (- top 3) key-w (+ (* 7 scale) 6) +amber+ 0.95)
-          (text (+ x (* 2 scale)) top scale "E" '(.05 .05 .05) 1.0 nil)
-          (incf x (+ key-w (* 3 scale))))
-        (text x top scale prompt (if usable +white+ +amber+))))))
+    (if (null prompt)
+        top
+        (let* ((key-w (* 9 scale))
+               (w (+ (text-width prompt scale) (if usable (+ key-w (* 3 scale)) 0)))
+               (x (floor (- *hud-width* w) 2)))
+          (panel (- x 12) (- top 8) (+ w 24) (+ (* 7 scale) 16) 0.75)
+          (when usable
+            (rect x (- top 3) key-w (+ (* 7 scale) 6) +amber+ 0.95)
+            (text (+ x (* 2 scale)) top scale "E" '(.05 .05 .05) 1.0 nil)
+            (incf x (+ key-w (* 3 scale))))
+          (text x top scale prompt (if usable +white+ +amber+))
+          (+ top (* 7 scale) 16)))))
+
+(defun upper-messages (game scale)
+  "The lines for the band above the crosshair, most urgent first. Warnings
+replace the sector title and notices, so only one message shows at a time."
+  (let* ((blink (+ 0.55 (* 0.45 (sin (* 12 (game-time game))))))
+         (pulse (+ 0.55 (* 0.45 (sin (* 9 (game-time game))))))
+         (warnings (append (when (wave-incoming-p game)
+                             (list (list (* 2 scale) "WAVE INCOMING  -  TAKE COVER" +water-blue+ blink 1.0)))
+                           (when (flood-critical-p game)
+                             (list (list scale "FLOOD CRITICAL  -  RUN THE PUMPS" +red+ pulse 1.0)))))
+         (sector-intro (- 4.0 (game-sector-time game)))
+         (notice (when (plusp (game-notice-time game))
+                   (list scale (game-notice game) +amber+ (min 1.0 (game-notice-time game))))))
+    (cond (warnings)
+          ((and (plusp sector-intro) (eq (game-status game) :playing))
+           (let ((alpha (min 1.0 sector-intro (* 2 (game-sector-time game)))))
+             (list* (list scale (format nil "SECTOR ~D" (1+ (game-sector-index game))) +teal+ alpha)
+                    (list (* 2 scale) (sector-label (current-sector game)) +white+ alpha)
+                    (when notice (list notice)))))
+          (notice (list notice))
+          ((plusp (game-checkpoint-message-time game))
+           (list (list scale "CHECKPOINT SAVED" +teal+ (min 1.0 (game-checkpoint-message-time game))))))))
 
 (defun draw-notices (game scale)
-  (let ((sector-intro (- 4.0 (game-sector-time game))))
-    (when (and (plusp sector-intro) (eq (game-status game) :playing))
-      (let ((alpha (min 1.0 sector-intro (* 2 (game-sector-time game))))
-            (top (floor *hud-height* 5)))
-        (centered-text top scale (format nil "SECTOR ~D" (1+ (game-sector-index game))) +teal+ alpha)
-        (centered-text (+ top (* 10 scale)) (* 2 scale) (sector-label (current-sector game))
-                       +white+ alpha))))
-  (when (and (plusp (game-checkpoint-message-time game)) (> (game-sector-time game) 4.0))
-    (centered-text (floor *hud-height* 5) scale "CHECKPOINT SAVED" +teal+
-                   (min 1.0 (game-checkpoint-message-time game))))
+  (message-stack (floor *hud-height* 5) (upper-messages game scale))
   (when (wave-incoming-p game)
-    (let* ((blink (+ 0.55 (* 0.45 (sin (* 12 (game-time game))))))
-           (dir-x (* -100.0 (game-wave-dir game))))
-      (centered-text (+ (floor *hud-height* 5) (* 40 scale)) (* 2 scale) "WAVE INCOMING  -  TAKE COVER"
-                     +water-blue+ blink)
-      ;; Point toward the side the wave breaks from.
-      (draw-direction-marker game (+ (game-x game) dir-x) (game-z game) +water-blue+ blink 95)))
-  (when (plusp (game-pickup-time game))
-    (centered-text (+ (floor *hud-height* 2) (* 30 scale)) scale (game-pickup-text game) +teal+
-                   (min 1.0 (* 2 (game-pickup-time game)))))
-  (when (plusp (game-notice-time game))
-    (centered-text (+ (floor *hud-height* 5) (* 26 scale)) scale (game-notice game) +amber+
-                   (min 1.0 (game-notice-time game)))))
+    ;; Point toward the side the wave breaks from.
+    (draw-direction-marker game (+ (game-x game) (* -100.0 (game-wave-dir game))) (game-z game)
+                           +water-blue+ (+ 0.55 (* 0.45 (sin (* 12 (game-time game))))) 95)))
 
-(defun draw-terminal-log (game scale)
+(defun draw-lower-messages (game scale)
+  "The prompt, pickups and crew log below the crosshair, stacked so they never overlap."
+  (let ((top (+ (floor *hud-height* 2) (* 30 scale))))
+    (when (eq (game-status game) :playing)
+      (setf top (draw-prompt game scale top)))
+    (when (plusp (game-pickup-time game))
+      (setf top (message-stack (+ top (* 3 scale))
+                               (list (list scale (game-pickup-text game) +teal+
+                                           (min 1.0 (* 2 (game-pickup-time game))))))))
+    (when (eq (game-status game) :playing)
+      (draw-terminal-log game scale (+ top (* 3 scale))))))
+
+(defun draw-terminal-log (game scale top)
   (let ((log (terminal-log game)))
     (when log
       (let* ((w (+ (reduce #'max log :key (lambda (line) (text-width line scale))) (* 12 scale)))
-             (x (floor (- *hud-width* w) 2))
-             (top (+ (floor *hud-height* 2) (* 40 scale))))
+             (x (floor (- *hud-width* w) 2)))
         (panel x top w (+ (* (1+ (length log)) 10 scale) (* 8 scale)) 0.8)
         (text (+ x (* 6 scale)) (+ top (* 4 scale)) scale "CREW LOG" +teal+ 0.95)
         (loop for line in log for i from 1
@@ -331,9 +370,8 @@ it is to the runner's head."
     (when (eq (game-status game) :playing)
       (draw-crosshair game)
       (draw-threat-cues game)
-      (draw-prompt game scale)
-      (draw-terminal-log game scale)
       (draw-boss-bar game scale))
+    (draw-lower-messages game scale)
     (draw-objective game scale)
     (draw-flood game scale)
     (draw-health game scale)
