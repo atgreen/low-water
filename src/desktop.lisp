@@ -847,6 +847,26 @@ seconds, so a capture of one period loops seamlessly.")
   (apply #'play (rest (uiop:raw-command-line-arguments))))
 
 (defun play (&rest arguments)
+  (when (member "--version" arguments :test #'equal)
+    (format t "low-water ~A~%" *version*)
+    (return-from play))
+  (when (intersection '("--help" "-h") arguments :test #'equal)
+    (format t "low-water ~A: a first-person shooter in Common Lisp
+
+Usage: low-water [options]
+
+  --mission M          Start at mission M (with --smoke or --screenshots, run only it).
+  --sector N           With --mission, start play straight in sector N of it.
+  --record FILE        Record the session, with sound, to a video file (needs ffmpeg).
+  --playtest           Report sector splits, deaths and the outcome on quitting.
+  --vsync, --no-vsync  Pace frames by the display, or in software (the default).
+  --timing             Report frame timings on quitting.
+  --smoke              Drive every mission with the autopilot (a test).
+  --screenshots DIR    Capture frames along the smoke route to DIR.
+  --version            Print the version and exit.
+  --help               Print this message and exit.
+" *version*)
+    (return-from play))
   (let* ((one-mission nil)
          (title-loop (let ((tail (member "--title-loop" arguments :test #'equal)))
                        (when tail
@@ -891,7 +911,7 @@ seconds, so a capture of one period loops seamlessly.")
                 arguments (append (ldiff arguments tail) (cddr tail))))))
     (unless (every (lambda (argument) (member argument '("--smoke" "--timing" "--playtest" "--vsync" "--no-vsync") :test #'equal))
                    arguments)
-      (error "Usage: low-water [--smoke] [--screenshots DIR] [--record FILE] [--timing] [--playtest] [--vsync | --no-vsync] [--mission M [--sector N]]"))
+      (error "Usage: low-water [--smoke] [--screenshots DIR] [--record FILE] [--timing] [--playtest] [--vsync | --no-vsync] [--mission M [--sector N]] [--version]"))
     (when (and (member "--vsync" arguments :test #'equal)
                (member "--no-vsync" arguments :test #'equal))
       (error "Choose either --vsync or --no-vsync."))

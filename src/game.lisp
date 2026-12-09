@@ -6,6 +6,24 @@
   (:export #:play))
 (in-package #:low-water)
 
+(defun build-version ()
+  "The version in low-water.asd, marked -dev when built from a git checkout
+that has moved on from that release's tag. Without git, or outside a
+checkout (as in the release packages' builds), the plain version."
+  (let* ((system (asdf:find-system "low-water"))
+         (base (asdf:component-version system))
+         (root (asdf:system-source-directory system))
+         (described (and (probe-file (merge-pathnames ".git" root))
+                         (ignore-errors
+                          (uiop:run-program (list "git" "-C" (namestring root) "describe" "--tags" "--always")
+                                            :output '(:string :stripped t) :error-output nil)))))
+    (if (or (null described) (equal described (format nil "v~A" base)))
+        base
+        (format nil "~A-dev" base))))
+
+(defparameter *version* (build-version)
+  "Worked out when the game is loaded, so a saved executable keeps it.")
+
 (defun seeded-random-state (seed)
   "A random state that always yields the same sequence for SEED, where the
 implementation can seed one; elsewhere a fresh random state."

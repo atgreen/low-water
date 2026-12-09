@@ -28,6 +28,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: Extract version
         id: version
         env:
@@ -40,6 +42,12 @@ jobs:
           fi
           if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "::error::Version must look like 1.2.3 (tag v1.2.3), got '$VERSION'"
+            exit 1
+          fi
+          # The game shows the version from low-water.asd, so a release tag must match it.
+          ASD_VERSION=$(sed -n 's/^ *:version "\(.*\)"$/\1/p' low-water.asd)
+          if [ -z "$INPUT_VERSION" ] && [ "$VERSION" != "$ASD_VERSION" ]; then
+            echo "::error::Tag v$VERSION does not match low-water.asd version '$ASD_VERSION'"
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"

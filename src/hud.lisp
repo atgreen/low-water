@@ -447,7 +447,10 @@ replace the sector title and notices, so only one message shows at a time."
             do (text cx cy scale key +amber+ alpha)
                (text (+ cx (* 6 scale 7)) cy scale action +white+ (* 0.85 alpha))))
     (centered-text (- *hud-height* (* 12 scale)) scale
-                   "A FREE SOFTWARE GAME IN COMMON LISP  --  HTTPS://GITHUB.COM/ATGREEN/LOW-WATER" +dim+ (* 0.7 alpha))))
+                   "A FREE SOFTWARE GAME IN COMMON LISP  --  HTTPS://GITHUB.COM/ATGREEN/LOW-WATER" +dim+ (* 0.7 alpha))
+    (let ((version (string-upcase (format nil "V~A" *version*))))
+      (text (- *hud-width* (text-width version scale) (* 6 scale)) (* 6 scale) scale
+            version +dim+ (* 0.6 alpha)))))
 
 ;;; ------------------------------------------------------------ campaign screens
 

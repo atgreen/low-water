@@ -135,6 +135,8 @@ For a desktop pass, run `./low-water --timing` (or `sbcl --noinform --script lau
 
 To record a session with its sound, run `make record` (or `./low-water --record run.mp4`) and play; quitting writes the video, here `build/playthrough.mp4`. It needs `ffmpeg` on the `PATH`. Frames are scaled to at most 1280×720 and kept at 60 per second against the wall clock, so the picture stays in step with the audio. It uses libx264 if ffmpeg has it, then NVENC, OpenH264, and MPEG-4 in that order. `--record` also works with `--smoke`, but the autopilot runs faster than real time after its opening sector, so most of the route goes by quickly.
 
+The title screen shows the version in its top-right corner, and `./low-water --version` prints it; `--help` lists the options. The version comes from `low-water.asd`, marked `-dev` when built from a checkout past that release's tag, and a release tag must match it.
+
 To test one sector, start straight in it with `make play MISSION=1 SECTOR=4` (or `./low-water --mission 1 --sector 4`). This skips the title and arms you as a runner who had reached that sector. A run started this way saves no records.
 
 For a human intake playtest, run `./low-water --playtest` and save the terminal output after quitting. It reports sector splits, active run time, deaths, and the outcome. Time on the death screen is excluded. The walkthrough can also emit splits with `--smoke --playtest` and labels those times as simulated.

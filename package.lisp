@@ -15,5 +15,8 @@
   (asdf:load-system "low-water/desktop"))
 (sb-ext:save-lisp-and-die (first (uiop:command-line-arguments))
                           :executable t
+                          ;; Leave the whole command line to the game: otherwise the
+                          ;; runtime itself answers --version and --help.
+                          :save-runtime-options t
                           #+win32 :application-type #+win32 :gui
                           :toplevel (find-symbol "PACKAGED-MAIN" "LOW-WATER"))
