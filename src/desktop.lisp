@@ -1110,6 +1110,12 @@ to cross-fade into the start. Lightning is held off so the loop has no jumps."
       (let ((game (sector-game 0 :mission 1 :at '(20.5 -18.5) :yaw (* 1.5 pi))))
         (setf (game-lock-level game) 1.22 (game-lock-filling game) t (game-feet game) 0.77)
         (shot "31-lock-flooded" game))
+      ;; The sluice wheel, dry and with the chamber full.
+      (shot "31b-lock-wheel" (sector-game 0 :mission 1 :at '(18.0 -20.5) :yaw 0.0 :pitch 0.15))
+      (let ((game (sector-game 0 :mission 1 :at '(18.0 -19.5) :yaw 0.0 :pitch 0.15)))
+        (setf (game-lock-level game) 1.22 (game-lock-filling game) t (game-feet game) 0.77)
+        (shot "31c-lock-wheel-full" game))
+      (shot "32b-drowning-lockers" (sector-game 1 :mission 1 :open t :at '(8.5 -16.5) :yaw (* -0.68 pi)))
       (shot "32-drowning-chamber" (sector-game 1 :mission 1 :open t :at '(24.0 -21.0) :yaw pi))
       (let ((game (sector-game 1 :mission 1 :open t :at '(18.0 -21.0) :yaw (* 0.85 pi))))
         (setf (game-lock-level game) 0.9 (game-lock-filling game) t)

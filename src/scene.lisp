@@ -291,7 +291,9 @@ the face point and its normal, at least 10 m apart."
                                   (and point (< (+ (expt (- fx (first point)) 2) (expt (- fz (second point)) 2))
                                                 (expt (+ 2.0 (/ text-width 2)) 2))))
                                 (list* (sector-panel sector) (sector-valve sector) (sector-terminal sector)
-                                       (sector-breakers sector)))
+                                       (append (sector-breakers sector)
+                                               ;; Nor over a set piece.
+                                               (remove nil (mapcar #'rest (sector-set-pieces sector))))))
                         (notany (lambda (face) (< (+ (expt (- fx (first face)) 2) (expt (- fz (second face)) 2))
                                                   (expt 10.0 2)))
                                 faces))
@@ -309,7 +311,10 @@ ribbed, with a gallery ledge at the usual ceiling height and sodium lamps high o
 the walls; where a lower ceiling meets a higher one, a downstand closes the gap."
   (let* ((grid (sector-ceilings sector))
          (material (theme-wall-material (sector-theme sector)))
-         (main (burst-main sector)))
+         ;; Set pieces that hang on a wall have it to themselves.
+         (claimed (loop for kind in '(:burst-main :sluice-wheel)
+                        for piece = (set-piece sector kind)
+                        when piece collect (rest piece))))
     (destructuring-bind (rows columns) (array-dimensions grid)
       (flet ((height (r c) (if (array-in-bounds-p grid r c) (aref grid r c) 0.0)))
         (dotimes (r rows)
@@ -345,9 +350,9 @@ the walls; where a lower ceiling meets a higher one, a downstand closes the gap.
                                (on-edge (if wall 0.1 0.0) (/ (+ low h) 2) (if wall 3.2 3.0) (- h low)
                                         0.2 material)
                                (when (and wall (> h (+ +room-height+ 1.5))
-                                          ;; The burst main has that wall to itself.
-                                          (not (and main (< (abs (- x (second main))) 7.0)
-                                                    (< (abs (- z (third main))) 2.0))))
+                                          (notany (lambda (at) (and (< (abs (- x (first at))) 7.0)
+                                                                    (< (abs (- z (second at))) 2.0)))
+                                                  claimed))
                                  ;; Rib, gallery ledge with its railing, and now and then a lamp.
                                  (on-edge -0.1 (/ (+ low h) 2) 0.3 (- h low) 0.2 +black-steel+)
                                  (on-edge -0.45 (- +room-height+ 0.05) 3.0 0.1 0.9 +grate+)
@@ -406,6 +411,127 @@ the blown-off access panel on the floor, and a sodium lamp above."
       (add (- x 1.8) 5.95 (- (+ z 1.5) 0.21) 0.36 0.1 0.04 +orange-light+ 3.2)
       (push (list (- x 1.8) 5.6 (- zp 0.3) 7.0 1.9 0.95 0.38) lights))
     (values boxes lights)))
+
+(defun tide-height (sector)
+  "How high the surge can climb in SECTOR's mission: where its tide line is left."
+  (mission-flood-cap (aref *missions* (sector-place sector))))
+
+(defconstant +wheel-height+ 3.6 "Height of the sluice wheel's hub.")
+(defconstant +wheel-radius+ 2.6)
+
+(defun dress-sluice-wheel (x z boxes lights)
+  "The fixed parts of the lock's sluice wheel, on the south wall of tile X Z: the
+axle bracket, painted depth marks beside it, and a lamp to light it."
+  (let ((face (- z 1.5)))
+    (flet ((add (bx by bz w h d material &optional (glow 0.0))
+             (push (list bx by bz w h d material glow) boxes)))
+      (add x +wheel-height+ (+ face 0.15) 1.2 1.2 0.3 +black-steel+)
+      (add x +wheel-height+ (+ face 0.5) 0.4 0.4 0.7 +steel+)
+      ;; Depth marks every 0.4 m, the last at the chamber's full level in red.
+      (add (- x 3.3) 0.75 (+ face 0.02) 0.06 1.5 0.03 +enamel+)
+      (dolist (y '(0.4 0.8))
+        (add (- x 3.3) y (+ face 0.03) 0.45 0.06 0.03 +enamel+))
+      (add (- x 3.3) +lock-full+ (+ face 0.03) 0.8 0.08 0.03 +red-paint+)
+      ;; A flood lamp high on the wall above it.
+      (add x 6.6 (+ face 0.12) 0.7 0.2 0.24 +black-steel+)
+      (add x 6.5 (+ face 0.2) 0.6 0.04 0.16 +white-light+ 2.4)
+      (push (list x 5.6 (+ face 1.6) 9.0 1.9 0.95 0.38) lights))
+    (values boxes lights)))
+
+(defun draw-sluice-wheel (game x z)
+  "The lock's sluice wheel, built from blocks round its rim and along its spokes,
+turned by the water in the chamber; its counterweight drops as the water rises."
+  (let* ((level (game-lock-level game))
+         (angle (* 5.0 level))
+         (zc (+ (- z 1.5) 0.75)) (r +wheel-radius+) (hy +wheel-height+))
+    (flet ((at (a radius) (values (+ x (* radius (cos a))) (+ hy (* radius (sin a))))))
+      (dotimes (k 44)
+        (let ((a (+ angle (* k (/ (* 2 pi) 44)))))
+          (multiple-value-bind (bx by) (at a r)
+            (box bx by zc 0.3 0.3 0.35 +verdigris+))
+          (multiple-value-bind (bx by) (at a (- r 0.36))
+            (box bx by zc 0.2 0.2 0.3 +verdigris+))
+          (when (evenp k)
+            ;; Teeth round the outside.
+            (multiple-value-bind (bx by) (at a (+ r 0.24))
+              (box bx by zc 0.16 0.16 0.3 +black-steel+)))))
+      (dotimes (spoke 6)
+        (let ((a (+ angle (* spoke (/ pi 3)))))
+          (loop for radius from 0.55 below (- r 0.4) by 0.28
+                do (multiple-value-bind (bx by) (at a radius)
+                     (box bx by zc 0.2 0.2 0.22 +black-steel+)))))
+      (box x hy zc 0.9 0.9 0.5 +black-steel+)
+      (box x hy (+ zc 0.28) 0.5 0.5 0.1 +hazard+))
+    ;; The counterweight on its chain, beside the wheel.
+    (let* ((cx (+ x 3.3)) (top (or (ceiling-height (current-sector game) cx zc) 7.2))
+           (wy (- 5.0 (* 2.6 level))) (wtop (+ wy 0.45)))
+      (box cx (- top 0.3) zc 0.5 0.5 0.5 +black-steel+)
+      (box cx (/ (+ (- top 0.3) wtop) 2) zc 0.06 (- top 0.3 wtop) 0.06 +steel+)
+      (box cx wy zc 0.7 0.9 0.6 +olive+)
+      (box cx wy (- zc 0.31) 0.72 0.2 0.02 +hazard+))))
+
+(defun dress-tide-line (sector boxes height)
+  "A tide line round every wall at HEIGHT: a band of weed with a pale salt crust
+along its top, where the surge stood before."
+  (dolist (wall (sector-walls sector) boxes)
+    (when (and (> (world-box-height wall) 2.0) (/= (world-box-material wall) +hidden-material+))
+      (loop for (nx nz) in '((1 0) (-1 0) (0 1) (0 -1))
+            for along-x = (zerop nx)
+            for span = (/ (if along-x (world-box-width wall) (world-box-depth wall)) 2)
+            for fx = (+ (world-box-x wall) (* nx (/ (world-box-width wall) 2)))
+            for fz = (+ (world-box-z wall) (* nz (/ (world-box-depth wall) 2)))
+            do (loop for offset from (+ (- span) 0.75) below span by 1.5
+                     for cx = (if along-x (+ (world-box-x wall) offset) fx)
+                     for cz = (if along-x fz (+ (world-box-z wall) offset))
+                     when (and (open-point-p sector (+ cx (* nx 0.45)) (+ cz (* nz 0.45)))
+                               (notany (lambda (kind)
+                                         (multiple-value-bind (hx hz) (sector-hatch sector kind)
+                                           (< (+ (expt (- cx hx) 2) (expt (- cz hz) 2)) (expt 1.6 2))))
+                                       '(:exit :entry)))
+                       do (flet ((band (out y h material)
+                                   (push (list (+ cx (* nx out)) y (+ cz (* nz out))
+                                               (if along-x 1.5 0.03) h (if along-x 0.03 1.5) material 0.0)
+                                         boxes)))
+                            (band 0.03 (- height 0.12) 0.24 +algae+)
+                            (band 0.045 (+ height 0.03) 0.07 +enamel+)))))))
+
+(defun dress-lockers (x z boxes tide)
+  "A bank of crew lockers on the west wall of tile X Z, left by the surge: one
+tipped over, one standing open with its owner's jacket still in it, a hard hat
+and papers on the floor."
+  (let ((face (- x 1.5)))
+    (flet ((add (bx by bz w h d material &optional (yaw 0.0))
+             (push (list bx by bz w h d material 0.0 yaw) boxes)))
+      (loop for i below 5
+            for lz = (- (+ z 1.8) (* 0.9 i))
+            do (case i
+                 (3)                    ; the one that went over
+                 (1
+                  ;; Open: a dark inside, the jacket, the door swung out, the name above.
+                  (add (+ face 0.225) 0.95 lz 0.45 1.9 0.86 +black-steel+)
+                  (add (+ face 0.225) 0.95 (+ lz 0.42) 0.45 1.9 0.02 +blue-paint+)
+                  (add (+ face 0.225) 0.95 (- lz 0.42) 0.45 1.9 0.02 +blue-paint+)
+                  (add (+ face 0.3) 1.2 lz 0.14 0.8 0.42 +yellow-paint+)
+                  (add (+ face 0.3) 1.62 lz 0.04 0.04 0.3 +steel+)
+                  (add (+ face 0.85) 0.95 (+ lz 0.47) 0.8 1.8 0.02 +blue-paint+ 0.25)
+                  (add (+ face 0.462) 1.84 lz 0.01 0.1 0.7 +enamel+)
+                  (setf boxes (stencil boxes "REYES" (+ face 0.47) 1.84 lz 1 0 0.012 +black-steel+)))
+                 (t
+                  (add (+ face 0.225) 0.95 lz 0.45 1.9 0.86 +blue-paint+)
+                  (dotimes (slit 3)
+                    (add (+ face 0.455) (+ 1.45 (* 0.08 slit)) lz 0.01 0.03 0.4 +black-steel+))
+                  (add (+ face 0.455) 1.84 lz 0.01 0.06 0.3 +enamel+))))
+      ;; Weed left across the fronts where the water stood.
+      (add (+ face 0.47) (- tide 0.1) z 0.01 0.2 4.5 +algae+)
+      ;; The tipped locker, door to the floor, and what fell out of it.
+      (add (- x 0.05) 0.23 (- z 0.9) 1.9 0.45 0.86 +blue-paint+)
+      (dotimes (slit 3)
+        (add (+ x 0.45 (* 0.08 slit)) 0.46 (- z 0.9) 0.03 0.01 0.4 +black-steel+))
+      (add (+ x 0.6) 0.08 (+ z 0.9) 0.3 0.16 0.34 +yellow-paint+)
+      (add (+ x 0.6) 0.015 (+ z 0.9) 0.42 0.03 0.46 +yellow-paint+)
+      (loop for (dx dz yaw) in '((1.1 -0.2 0.4) (1.4 0.5 -0.7) (0.9 -1.8 1.2) (1.7 -1.1 0.1) (0.5 1.5 -0.3))
+            do (add (+ x dx) 0.006 (+ z dz) 0.21 0.005 0.3 +enamel+ yaw)))
+    boxes))
 
 (defun draw-burst-main (fx x z time dynamic)
   "The burst main pouring: a translucent curtain with bright streaks running down
@@ -528,6 +654,14 @@ lands; once shut it only drips."
     (let ((main (burst-main sector)))
       (when main
         (multiple-value-setq (boxes lights) (dress-burst-main (second main) (third main) boxes lights))))
+    (let ((wheel (set-piece sector :sluice-wheel)))
+      (when wheel
+        (multiple-value-setq (boxes lights) (dress-sluice-wheel (second wheel) (third wheel) boxes lights))))
+    (when (set-piece sector :tide-line)
+      (setf boxes (dress-tide-line sector boxes (tide-height sector))))
+    (let ((lockers (set-piece sector :lockers)))
+      (when lockers
+        (setf boxes (dress-lockers (second lockers) (third lockers) boxes (tide-height sector)))))
     ;; Wayfinding: the sector's number and name stencilled large on up to three walls.
     (let* ((text (format nil "~2,'0D  ~A" (sector-number sector) (sector-label sector)))
            (pixel 0.07)
@@ -1449,6 +1583,8 @@ head, three glowing coolant cores on pods, and its sweeping cutting beam."
     (draw-controls game sector time dynamic)
     (let ((main (burst-main sector)))
       (when main (draw-burst-main fx (second main) (third main) time dynamic)))
+    (let ((wheel (set-piece sector :sluice-wheel)))
+      (when wheel (draw-sluice-wheel game (second wheel) (third wheel))))
     (draw-water game sector)
     (draw-pickups game time dynamic)
     (dolist (machine (game-machines game))

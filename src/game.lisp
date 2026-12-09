@@ -52,7 +52,7 @@ implementation can seed one; elsewhere a fresh random state."
   ;; Ceiling height over each tile, indexed (row column), 0.0 under solid wall;
   ;; NIL where the whole sector has the one ceiling on top of its walls.
   ceilings
-  ;; Signature set pieces, as (kind x z).
+  ;; Signature set pieces, as (kind x z), or (kind) for one that is not in one place.
   set-pieces)
 
 (defun tile-point (column row)
@@ -242,7 +242,12 @@ nothing tall stands next to it: no hatch, gate or lock gate."
                                           :depth (+ 3.0 (- z1 z0)) :material 29)))))
     (make-sector :label label :objective objective :approach approach
                  :prompt (concatenate 'string "E  " prompt)
-                 :theme theme :walls walls :gate gate :floor floor :water water :markers markers
+                 :theme theme
+                 :walls (append (loop for (kind column row) in set-pieces
+                                      when (eq kind :lockers)
+                                        append (apply #'locker-walls (tile-point column row)))
+                                walls)
+                 :gate gate :floor floor :water water :markers markers
                  :fittings fittings
                  :start start :panel panel :exit exit :machines (nreverse machines)
                  :locks locks :valve valve :lock-doors lock-doors :terminal terminal :log log :caches (nreverse caches)
@@ -252,12 +257,24 @@ nothing tall stands next to it: no hatch, gate or lock gate."
                  :reserves (nreverse reserves) :breakers (nreverse breakers)
                  :ceilings (when ceilings (ceiling-map map ceilings))
                  :set-pieces (loop for (kind column row) in set-pieces
-                                   collect (cons kind (tile-point column row))))))
+                                   collect (cons kind (when column (tile-point column row)))))))
+
+(defun set-piece (sector kind)
+  "SECTOR's set piece of KIND, as (kind x z), or NIL."
+  (find kind (sector-set-pieces sector) :key #'first))
 
 (defun burst-main (sector)
   "SECTOR's burst water main, as (:burst-main x z): it pours onto that tile from
 the wall on its north side."
-  (find :burst-main (sector-set-pieces sector) :key #'first))
+  (set-piece sector :burst-main))
+
+(defun locker-walls (x z)
+  "Collision for the crew lockers against the west wall of tile X Z: the standing
+row, and the one lying tipped over in front of it."
+  (list (make-world-box :x (- x 1.275) :y 0.95 :z z :width 0.45 :height 1.9 :depth 4.5
+                        :material +hidden-material+)
+        (make-world-box :x (- x 0.0) :y 0.25 :z (- z 0.9) :width 1.9 :height 0.5 :depth 0.9
+                        :material +hidden-material+)))
 
 (defun burst-flow (game)
   "How hard the burst main pours, from 1 down to 0: each breaker reset chokes it
@@ -402,7 +419,8 @@ back, and isolating the surge shuts it off."
       "#############")
     '((10 8) (8 8) (6 8) (6 7 :use) (4 7) (2 7) (2 6))
     '((2 4) (6 4) (6 2) (6 1)) :theme 5
-    :ceilings '((1 1 11 4 6.4) (9 6 3 2 2.4))
+    :ceilings '((1 1 11 4 6.4) (9 6 3 2 2.4) (5 6 3 4 7.2))
+    :set-pieces '((:sluice-wheel 6 9))
     :log '("LOCK CHAMBERS: FLOOD TO RISE, DRAIN TO FALL.  SIMPLE."
            "THE UPPER CONTROL CAN ONLY BE REACHED ON THE WATER."))
    (sector-from-map
@@ -423,6 +441,7 @@ back, and isolating the surge shuts it off."
     '((3 9) (7 9))
     '((8 7) (6 7 :use) (2 7) (2 1) (1 1)) :theme 5
     :ceilings '((1 1 3 7 7.2) (4 7 4 1 2.4))
+    :set-pieces '((:tide-line) (:lockers 1 4))
     :log '("THREE UNITS ARE PARKED IN THE CHAMBER.  ITS VALVE IS OUTSIDE."
            "SALT WATER AND MOTORS DO NOT MIX."))
    (sector-from-map
