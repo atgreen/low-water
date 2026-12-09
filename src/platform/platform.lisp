@@ -55,7 +55,7 @@
 
 ;;; ---------------------------------------------------------- batches
 
-(defconstant +instance-floats+ 9 "center xyz, size whd, yaw, material, glow")
+(defconstant +instance-floats+ 10 "center xyz, size whd, yaw, material, glow, roll")
 
 (defstruct (batch (:constructor make-batch (capacity)))
   "Instances in a static vector, allocated by ALLOCATE-BUFFERS when the platform opens."
@@ -108,14 +108,15 @@ outline so it reads against dark rooms. The shader sees it as material + 64.")
 (defvar *hud-count* 0)
 
 (declaim (inline batch-add))
-(defun batch-add (batch x y z w h d yaw material glow)
-  (declare (type batch batch) (type single-float x y z w h d yaw material glow)
+(defun batch-add (batch x y z w h d yaw material glow &optional (roll 0f0))
+  (declare (type batch batch) (type single-float x y z w h d yaw material glow roll)
            (optimize speed (safety 0)))
   (let ((n (batch-count batch)))
     (when (< n (batch-capacity batch))
       (let ((data (batch-data batch)) (i (* n +instance-floats+)))
         (macrolet ((put (offset value) `(setf (aref data (+ i ,offset)) ,value)))
-          (put 0 x) (put 1 y) (put 2 z) (put 3 w) (put 4 h) (put 5 d) (put 6 yaw) (put 7 material) (put 8 glow))
+          (put 0 x) (put 1 y) (put 2 z) (put 3 w) (put 4 h) (put 5 d) (put 6 yaw) (put 7 material) (put 8 glow)
+          (put 9 roll))
         (setf (batch-count batch) (1+ n))))))
 
 ;;; ------------------------------------------------------------- GL objects
@@ -263,8 +264,9 @@ outline so it reads against dark rooms. The shader sees it as material + 64.")
   (let ((stride (* 4 +instance-floats+)))
     (%gl:vertex-attrib-pointer 0 3 :float nil stride 0)
     (%gl:vertex-attrib-pointer 1 3 :float nil stride 12)
-    (%gl:vertex-attrib-pointer 2 3 :float nil stride 24))
-  (dotimes (i 3)
+    (%gl:vertex-attrib-pointer 2 3 :float nil stride 24)
+    (%gl:vertex-attrib-pointer 3 1 :float nil stride 36))
+  (dotimes (i 4)
     (gl:enable-vertex-attrib-array i)
     (%gl:vertex-attrib-divisor i 1))
   (setf *empty-vao* (gl:gen-vertex-array)
@@ -475,14 +477,17 @@ never holds pointers from the build."
 (defun material-index (material)
   (if (and (typep material 'fixnum) (< -1 material 41)) material 0))
 
-(defun lw-box (x y z w h d yaw material glow)
-  (declare (type single-float x y z w h d yaw glow) (optimize speed))
+(defun lw-box (x y z w h d yaw material glow &optional (roll 0f0))
+  "A box centred at X Y Z, W H D in size, turned by ROLL about its own z axis and
+then by YAW about the vertical."
+  (declare (type single-float x y z w h d yaw glow roll) (optimize speed))
   (let* ((m (material-index material))
          (batch (cond (*weapon-mode* *weapon*)
                       ((<= 18 m 21) *additive*)
                       ((or (= m 6) (= m 29)) *translucent*)
                       (t *opaque*))))
-    (batch-add batch x y z w h d yaw (float (if (and *hostile* (eq batch *opaque*)) (+ m 64) m) 1f0) glow)))
+    (batch-add batch x y z w h d yaw (float (if (and *hostile* (eq batch *opaque*)) (+ m 64) m) 1f0) glow
+               roll)))
 
 (defun lw-ellipsoid (x y z w h d yaw material glow)
   (declare (type single-float x y z w h d yaw glow) (optimize speed))

@@ -400,7 +400,7 @@ the blown-off access panel on the floor, and a sodium lamp above."
             do (add (+ x dx) (+ y dy) (+ zp dz) w h d +pipe+))
       ;; A hanger torn loose: its strap stops short and the bar dangles below.
       (add (+ x 1.2) 6.15 zp 0.08 0.5 0.3 +black-steel+)
-      (add (+ x 1.4) 3.9 (- zp 0.7) 0.06 1.1 0.06 +black-steel+)
+      (push (list (+ x 1.55) 3.95 (- zp 0.7) 0.06 1.1 0.06 +black-steel+ 0.0 0.0 0.45) boxes)
       ;; Water staining down the wall under the split.
       (add x 2.4 (- (+ z 1.5) 0.02) 1.8 4.8 0.02 +algae+)
       ;; The access panel the burst blew off, and a bent plate.
@@ -439,29 +439,26 @@ axle bracket, painted depth marks beside it, and a lamp to light it."
     (values boxes lights)))
 
 (defun draw-sluice-wheel (game x z)
-  "The lock's sluice wheel, built from blocks round its rim and along its spokes,
-turned by the water in the chamber; its counterweight drops as the water rises."
+  "The lock's sluice wheel, turned by the water in the chamber: a toothed rim of
+straight segments, six spokes and a hub; its counterweight drops as the water rises."
   (let* ((level (game-lock-level game))
          (angle (* 5.0 level))
-         (zc (+ (- z 1.5) 0.75)) (r +wheel-radius+) (hy +wheel-height+))
-    (flet ((at (a radius) (values (+ x (* radius (cos a))) (+ hy (* radius (sin a))))))
-      (dotimes (k 44)
-        (let ((a (+ angle (* k (/ (* 2 pi) 44)))))
-          (multiple-value-bind (bx by) (at a r)
-            (box bx by zc 0.3 0.3 0.35 +verdigris+))
-          (multiple-value-bind (bx by) (at a (- r 0.36))
-            (box bx by zc 0.2 0.2 0.3 +verdigris+))
-          (when (evenp k)
-            ;; Teeth round the outside.
-            (multiple-value-bind (bx by) (at a (+ r 0.24))
-              (box bx by zc 0.16 0.16 0.3 +black-steel+)))))
+         (zc (+ (- z 1.5) 0.75)) (r +wheel-radius+) (hy +wheel-height+)
+         (segments 24) (step (/ (* 2 pi) segments)))
+    (flet ((part (a radius w h d material &optional (roll a))
+             ;; A box centred RADIUS out along angle A, rolled to ROLL.
+             (box (+ x (* radius (cos a))) (+ hy (* radius (sin a))) zc w h d material 0.0 0.0 roll)))
+      (dotimes (k segments)
+        (let ((a (+ angle (* k step))))
+          ;; Rim and inner flange, laid along the circle; a tooth on each segment.
+          (part a r (* 1.06 r step) 0.3 0.36 +verdigris+ (+ a (/ pi 2)))
+          (part a (- r 0.3) (* 1.06 (- r 0.3) step) 0.12 0.26 +verdigris+ (+ a (/ pi 2)))
+          (part (+ a (/ step 2)) (+ r 0.24) 0.2 0.22 0.3 +black-steel+ (+ a (/ step 2) (/ pi 2)))))
       (dotimes (spoke 6)
-        (let ((a (+ angle (* spoke (/ pi 3)))))
-          (loop for radius from 0.55 below (- r 0.4) by 0.28
-                do (multiple-value-bind (bx by) (at a radius)
-                     (box bx by zc 0.2 0.2 0.22 +black-steel+)))))
-      (box x hy zc 0.9 0.9 0.5 +black-steel+)
-      (box x hy (+ zc 0.28) 0.5 0.5 0.1 +hazard+))
+        (let ((a (+ angle (* spoke (/ pi 3)))) (length (- r 0.75)))
+          (part a (+ 0.45 (/ length 2)) length 0.2 0.22 +black-steel+)))
+      (box x hy zc 0.9 0.9 0.5 +black-steel+ 0.0 0.0 angle)
+      (box x hy (+ zc 0.28) 0.5 0.5 0.1 +hazard+ 0.0 0.0 angle))
     ;; The counterweight on its chain, beside the wheel.
     (let* ((cx (+ x 3.3)) (top (or (ceiling-height (current-sector game) cx zc) 7.2))
            (wy (- 5.0 (* 2.6 level))) (wtop (+ wy 0.45)))
@@ -1037,8 +1034,8 @@ lands; once shut it only drips."
 ;;; ----------------------------------------------------------------- world
 
 (defun draw-dressing (dressing)
-  (loop for (x y z w h d material glow yaw) across (dressing-boxes dressing)
-        do (box x y z w h d material (or yaw 0.0) glow)))
+  (loop for (x y z w h d material glow yaw roll) across (dressing-boxes dressing)
+        do (box x y z w h d material (or yaw 0.0) glow (or roll 0.0))))
 
 (defun water-height (game)
   "Height of the pool water in the filter beds."

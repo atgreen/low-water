@@ -36,9 +36,9 @@
 (defconstant +input-wheel-down+ 24)
 
 (declaim (inline box))
-(defun box (x y z w h d material &optional (yaw 0.0) (glow 0.0))
+(defun box (x y z w h d material &optional (yaw 0.0) (glow 0.0) (roll 0.0))
   (lw-box (float x 1.0) (float y 1.0) (float z 1.0) (float w 1.0) (float h 1.0) (float d 1.0)
-          (float yaw 1.0) material (float glow 1.0)))
+          (float yaw 1.0) material (float glow 1.0) (float roll 1.0)))
 
 (declaim (inline blob))
 (defun blob (x y z w h d material &optional (yaw 0.0) (glow 0.0))

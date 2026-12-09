@@ -8,7 +8,7 @@
 (defparameter +scene-vertex-source+
   "#version 330 core
 layout(location=0) in vec3 iCenter; layout(location=1) in vec3 iSize;
-layout(location=2) in vec3 iParams;
+layout(location=2) in vec3 iParams; layout(location=3) in float iRoll;
 uniform vec3 eye, rightAxis, upAxis, lookAxis; uniform float aspect, focal;
 uniform int viewModel, shape; uniform float time; uniform vec4 breaker;
 out vec3 vWorld, vNormal, vLocal; flat out vec3 vSize; flat out int vMat;
@@ -68,9 +68,13 @@ void main() {
     n0 = normals[gl_VertexID / 6];
   }
   if (shape != 2) vFoam = 0.0;
+  // Roll about the box's own z axis, then yaw about the vertical.
+  float cr = cos(iRoll), sr = sin(iRoll);
+  vec3 rolled = vec3(cr*local.x - sr*local.y, sr*local.x + cr*local.y, local.z);
+  vec3 n1 = vec3(cr*n0.x - sr*n0.y, sr*n0.x + cr*n0.y, n0.z);
   float c = shape == 2 ? 1.0 : cos(iParams.x), s = shape == 2 ? 0.0 : sin(iParams.x);
-  vec3 r = vec3(c*local.x - s*local.z, local.y, s*local.x + c*local.z);
-  vec3 n = vec3(c*n0.x - s*n0.z, n0.y, s*n0.x + c*n0.z);
+  vec3 r = vec3(c*rolled.x - s*rolled.z, rolled.y, s*rolled.x + c*rolled.z);
+  vec3 n = vec3(c*n1.x - s*n1.z, n1.y, s*n1.x + c*n1.z);
   vec3 world = iCenter + r;
   if (viewModel != 0) {
     world = eye + rightAxis*world.x + upAxis*world.y + lookAxis*world.z;
