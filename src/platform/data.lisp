@@ -92,7 +92,7 @@ void main() {
 in vec3 vWorld, vNormal, vLocal; flat in vec3 vSize; flat in int vMat;
 flat in float vGlow; in float vDepth; in float vFoam; out vec4 pixel;
 uniform vec3 eye, lookAxis, rightAxisV; uniform float time, flash, fogDensity, waterLevel, tideLevel;
-uniform float torch; uniform int viewModel;
+uniform float torch; uniform int viewModel, shape;
 uniform vec3 fogColor, ambientSky, ambientGround;
 uniform vec4 lightPos[16]; uniform vec3 lightColor[16]; uniform int lightCount;
 uniform vec3 albedos[40]; uniform int kinds[40];
@@ -102,8 +102,9 @@ float noise(vec2 q) { vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f);
 float fbm(vec2 q) { return .5*noise(q) + .25*noise(q*2.03+7.1) + .125*noise(q*4.07+3.3); }
 vec3 lin(vec3 c) { return c*c; }
 void main() {
-  int kind = kinds[vMat];
-  vec3 base = albedos[vMat];
+  int mat = vMat & 63; bool hostile = vMat >= 64;
+  int kind = kinds[mat];
+  vec3 base = albedos[mat];
   vec3 N = normalize(vNormal);
   vec3 toEye = eye - vWorld; float dist = length(toEye); vec3 V = toEye / dist;
   if (kind == 7) { pixel = vec4(lin(base) * vGlow, 1.0); return; }
@@ -197,6 +198,15 @@ void main() {
   }
   vec3 color = albedo * diffuse + spec * specular * (.2 + .8*max(wet, kind == 6 ? 1.0 : .4));
   if (vGlow > 0.0 && kind != 7) color += vec3(1.0, .85, .7) * vGlow;
+  vec3 outline = vec3(0.0);
+  if (hostile) {
+    // Live machines: a warm rim on grazing faces and a thin bright line along each part's
+    // edges, so the silhouette reads in dark, foggy rooms.
+    float rim = shape == 0 ? pow(1.0 - max(dot(N, V), 0.0), 2.5) : .4 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
+    float line = shape == 0 ? 1.0 - smoothstep(.0, .012 + dist*.0015, edge) : 0.0;
+    outline = vec3(1.0, .36, .18) * (rim*.30 + line*.22);
+    color += albedo * (shape == 0 ? .10 : .04) + outline;
+  }
   if (viewModel == 0) {
     vec3 dir = -V; vec3 scatter = vec3(0.0);
     for (int i = 0; i < lightCount; ++i) {
@@ -208,6 +218,7 @@ void main() {
     float mist = exp(-max(vWorld.y, 0.0) * 1.6) * .35;
     float fog = 1.0 - exp(-dist * (fogDensity * (1.0 + mist)));
     color = mix(color, fogColor * (1.0 + 4.0*flash), fog) + scatter * min(1.0, dist*.25);
+    color += outline * fog * .7;
   }
   pixel = vec4(color, alpha);
 }

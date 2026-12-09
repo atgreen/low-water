@@ -71,6 +71,9 @@
 (defvar *surfaces* (make-batch 32))
 (declaim (type batch *opaque* *translucent* *additive* *weapon* *rounded* *surfaces*))
 (defvar *weapon-mode* nil)
+(defvar *hostile* nil
+  "True while drawing a live machine: its solid parts get a warm rim and edge
+outline so it reads against dark rooms. The shader sees it as material + 64.")
 
 ;;; Frame state read by LW-END-SCENE.
 (declaim (type (simple-array single-float (3)) *cam* *cam-right* *cam-up* *cam-look* *fog* *sky* *ground*)
@@ -479,11 +482,12 @@ never holds pointers from the build."
                       ((<= 18 m 21) *additive*)
                       ((or (= m 6) (= m 29)) *translucent*)
                       (t *opaque*))))
-    (batch-add batch x y z w h d yaw (float m 1f0) glow)))
+    (batch-add batch x y z w h d yaw (float (if (and *hostile* (eq batch *opaque*)) (+ m 64) m) 1f0) glow)))
 
 (defun lw-ellipsoid (x y z w h d yaw material glow)
   (declare (type single-float x y z w h d yaw glow) (optimize speed))
-  (batch-add *rounded* x y z w h d yaw (float (material-index material) 1f0) glow))
+  (let ((m (material-index material)))
+    (batch-add *rounded* x y z w h d yaw (float (if *hostile* (+ m 64) m) 1f0) glow)))
 
 (defun lw-water (x y z w amplitude d breaking material opacity)
   (batch-add *surfaces* (float x 1f0) (float y 1f0) (float z 1f0) (float w 1f0) (float amplitude 1f0)
