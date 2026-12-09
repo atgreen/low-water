@@ -43,6 +43,7 @@
 (defconstant +eel-skin+ 36)
 (defconstant +sea-green+ 37)
 (defconstant +core-panel+ 39)
+(defconstant +violet-paint+ 40)
 
 (defun hash01 (&rest numbers)
   "A stable pseudo-random value in [0, 1) for a set of world coordinates."
@@ -64,11 +65,26 @@
   "Key light colours; each sector takes one so neighbouring rooms feel different.")
 
 (defparameter +accent-paints+
-  (vector +sea-green+ +yellow-paint+ +verdigris+ +blue-paint+ +red-paint+ +blue-paint+ +enamel+)
+  (vector +sea-green+ +yellow-paint+ +verdigris+ +violet-paint+ +red-paint+ +blue-paint+ +enamel+)
   "The wall band paint that goes with each accent colour.")
 
+(defun sector-place (sector)
+  "The index of SECTOR's mission and its 0-based index within that mission."
+  (loop for mission across *missions* for mission-index from 0
+        for index = (position sector (mission-sectors mission))
+        when index return (values mission-index index)
+        finally (return (values 0 0))))
+
+(defun sector-number (sector)
+  "SECTOR's 1-based place in its mission."
+  (1+ (nth-value 1 (sector-place sector))))
+
 (defun accent-index (sector)
-  (mod (reduce #'+ (sector-label sector) :key #'char-code) (length +sector-accents+)))
+  ;; Step through the palette by place, so no two sectors of a mission share a colour
+  ;; (missions have fewer sectors than there are colours), and each mission starts
+  ;; somewhere new.
+  (multiple-value-bind (mission index) (sector-place sector)
+    (mod (+ index (* 2 mission)) (length +sector-accents+))))
 
 (defun sector-accent (sector)
   (aref +sector-accents+ (accent-index sector)))
@@ -190,13 +206,6 @@ and the undersides of the beams."
                  ;; Vertical conduit.
                  (on-face 0.1 (/ top 2) 0.09 top 0.09 +gunmetal+ 0.0 0.3))))))))
     (values boxes lights)))
-
-(defun sector-number (sector)
-  "SECTOR's 1-based place in its mission."
-  (loop for mission across *missions*
-        for index = (position sector (mission-sectors mission))
-        when index return (1+ index)
-        finally (return 1)))
 
 (defun stencil (boxes text x y z nx nz pixel material)
   "Paint TEXT centred on the wall face at X Y Z whose normal is NX NZ, as boxes of

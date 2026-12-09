@@ -95,7 +95,7 @@ uniform vec3 eye, lookAxis, rightAxisV; uniform float time, flash, fogDensity, w
 uniform float torch; uniform int viewModel, shape;
 uniform vec3 fogColor, ambientSky, ambientGround;
 uniform vec4 lightPos[16]; uniform vec3 lightColor[16]; uniform int lightCount;
-uniform vec3 albedos[40]; uniform int kinds[40];
+uniform vec3 albedos[41]; uniform int kinds[41];
 float hash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 q) { vec2 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -326,12 +326,12 @@ void main() { pixel = shade; }
 
 ;;; Material albedos (r g b) and shading kinds, by material id.
 (defparameter +material-albedos+
-  (make-array 120 :element-type 'single-float :initial-contents
-   '(0.36f0 0.37f0 0.37f0 0.50f0 0.53f0 0.54f0 0.42f0 0.46f0 0.36f0 0.92f0 0.66f0 0.10f0 0.66f0 0.14f0 0.10f0 0.30f0 1.0f0 0.72f0 0.06f0 0.17f0 0.19f0 1.0f0 0.66f0 0.22f0 0.20f0 0.22f0 0.24f0 0.44f0 0.54f0 0.56f0 0.58f0 0.46f0 0.38f0 0.42f0 0.52f0 0.47f0 1.0f0 0.42f0 0.10f0 1.0f0 0.10f0 0.06f0 0.84f0 0.93f0 1.0f0 0.50f0 0.36f0 0.26f0 0.90f0 0.70f0 0.14f0 0.30f0 0.32f0 0.33f0 0.30f0 0.85f0 1.0f0 1.0f0 0.16f0 0.08f0 1.0f0 0.62f0 0.25f0 0.45f0 0.55f0 0.65f0 0.07f0 0.07f0 0.08f0 0.30f0 0.32f0 0.34f0 0.74f0 0.75f0 0.72f0 0.16f0 0.32f0 0.52f0 0.25f0 0.27f0 0.28f0 0.30f0 0.30f0 0.30f0 0.10f0 0.11f0 0.12f0 0.10f0 0.25f0 0.27f0 0.70f0 0.80f0 1.0f0 0.55f0 0.10f0 0.07f0 0.36f0 0.45f0 0.40f0 0.30f0 0.52f0 0.44f0 0.10f0 0.20f0 0.12f0 0.12f0 0.30f0 0.34f0 0.17f0 0.23f0 0.13f0 0.40f0 1.0f0 0.85f0 0.38f0 0.40f0 0.42f0 0.20f0 0.22f0 0.27f0)))
+  (make-array 123 :element-type 'single-float :initial-contents
+   '(0.36f0 0.37f0 0.37f0 0.50f0 0.53f0 0.54f0 0.42f0 0.46f0 0.36f0 0.92f0 0.66f0 0.10f0 0.66f0 0.14f0 0.10f0 0.30f0 1.0f0 0.72f0 0.06f0 0.17f0 0.19f0 1.0f0 0.66f0 0.22f0 0.20f0 0.22f0 0.24f0 0.44f0 0.54f0 0.56f0 0.58f0 0.46f0 0.38f0 0.42f0 0.52f0 0.47f0 1.0f0 0.42f0 0.10f0 1.0f0 0.10f0 0.06f0 0.84f0 0.93f0 1.0f0 0.50f0 0.36f0 0.26f0 0.90f0 0.70f0 0.14f0 0.30f0 0.32f0 0.33f0 0.30f0 0.85f0 1.0f0 1.0f0 0.16f0 0.08f0 1.0f0 0.62f0 0.25f0 0.45f0 0.55f0 0.65f0 0.07f0 0.07f0 0.08f0 0.30f0 0.32f0 0.34f0 0.74f0 0.75f0 0.72f0 0.16f0 0.32f0 0.52f0 0.25f0 0.27f0 0.28f0 0.30f0 0.30f0 0.30f0 0.10f0 0.11f0 0.12f0 0.10f0 0.25f0 0.27f0 0.70f0 0.80f0 1.0f0 0.55f0 0.10f0 0.07f0 0.36f0 0.45f0 0.40f0 0.30f0 0.52f0 0.44f0 0.10f0 0.20f0 0.12f0 0.12f0 0.30f0 0.34f0 0.17f0 0.23f0 0.13f0 0.40f0 1.0f0 0.85f0 0.38f0 0.40f0 0.42f0 0.20f0 0.22f0 0.27f0 0.44f0 0.24f0 0.62f0)))
 
 (defparameter +material-kinds+
-  (make-array 40 :element-type '(signed-byte 32) :initial-contents
-   '(0 1 2 3 2 7 6 7 4 1 1 1 7 7 7 8 2 5 7 7 7 7 2 1 2 2 2 4 4 6 7 2 1 8 2 2 2 7 1 2)))
+  (make-array 41 :element-type '(signed-byte 32) :initial-contents
+   '(0 1 2 3 2 7 6 7 4 1 1 1 7 7 7 8 2 5 7 7 7 7 2 1 2 2 2 4 4 6 7 2 1 8 2 2 2 7 1 2 2)))
 
 ;;; Themes: fog (3), sky ambient (3), ground ambient (3), fog density, tide level.
 (defparameter +themes+
