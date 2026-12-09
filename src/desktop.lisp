@@ -1023,6 +1023,7 @@ to cross-fade into the start. Lightning is held off so the loop has no jumps."
       (shot "04c-filter-low" (sector-game 1 :at '(24.0 -19.5) :yaw (* -0.5 pi)))
       (shot "05-racks" (sector-game 2))
       (shot "06-surge" (sector-game 3 :at '(9.0 -21.0) :yaw (* 0.8 pi)))
+      (shot "06b-surge-main" (sector-game 3 :at '(12.0 -23.0) :yaw (* 0.66 pi) :pitch 0.3))
       (shot "07-surge-water" (sector-game 3 :open nil :at '(7.0 -12.8) :yaw (* 0.75 pi) :pitch -0.15))
       (shot "08-manifold" (sector-game 4))
       (shot "09-evac" (sector-game 5 :open t :at '(18.0 -19.5) :yaw pi))

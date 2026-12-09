@@ -51,7 +51,9 @@ implementation can seed one; elsewhere a fresh random state."
   caches
   ;; Ceiling height over each tile, indexed (row column), 0.0 under solid wall;
   ;; NIL where the whole sector has the one ceiling on top of its walls.
-  ceilings)
+  ceilings
+  ;; Signature set pieces, as (kind x z).
+  set-pieces)
 
 (defun tile-point (column row)
   (list (* 3.0 column) (* -3.0 row)))
@@ -115,7 +117,7 @@ nothing tall stands next to it: no hatch, gate or lock gate."
     (append (tile-point column row) (when action (list action)))))
 
 (defun sector-from-map (label objective approach prompt map panel-route exit-route
-                        &key (theme 1) log ceilings)
+                        &key (theme 1) log ceilings set-pieces)
   (let* ((columns (length (first map)))
          (rows (length map))
          (floor (make-world-box :x (* 1.5 (1- columns)) :y -0.1 :z (* -1.5 (1- rows))
@@ -248,7 +250,21 @@ nothing tall stands next to it: no hatch, gate or lock gate."
                  :panel-route (mapcar #'route-point panel-route)
                  :exit-route (mapcar #'route-point exit-route)
                  :reserves (nreverse reserves) :breakers (nreverse breakers)
-                 :ceilings (when ceilings (ceiling-map map ceilings)))))
+                 :ceilings (when ceilings (ceiling-map map ceilings))
+                 :set-pieces (loop for (kind column row) in set-pieces
+                                   collect (cons kind (tile-point column row))))))
+
+(defun burst-main (sector)
+  "SECTOR's burst water main, as (:burst-main x z): it pours onto that tile from
+the wall on its north side."
+  (find :burst-main (sector-set-pieces sector) :key #'first))
+
+(defun burst-flow (game)
+  "How hard the burst main pours, from 1 down to 0: each breaker reset chokes it
+back, and isolating the surge shuts it off."
+  (if (game-gate-open game)
+      0.0
+      (/ 1.0 (1+ (* 1.5 (game-breakers-reset game))))))
 
 (defparameter *walls*
   (list (make-world-box :x 0 :y 1.5 :z -5 :width 0.4 :height 3 :depth 10 :material 1)
@@ -328,7 +344,8 @@ nothing tall stands next to it: no hatch, gate or lock gate."
       "#  S  T     #"
       "#############")
     '((3 8) (9 8) (9 6)) '((2 4) (2 1) (10 1) (10 2) (11 3)) :theme 2
-    :ceilings '((1 1 11 4 7.2) (5 7 3 2 2.4))
+    :ceilings '((1 1 11 4 7.2) (5 8 3 1 2.4) (4 6 4 2 6.4))
+    :set-pieces '((:burst-main 6 6))
     :log '("BREAKERS WEST, THEN EAST, OR THE ISOLATOR WILL NOT TAKE."
            "THE CORE RE-ARMS THE SEALS FASTER THAN WE CAN TRIP THEM."))
    (sector-from-map

@@ -186,12 +186,16 @@
     (flet ((visit (point)
              (setf (game-x game) (first point) (game-z game) (second point))
              (step-game game 0.01 0 0 0 0 nil t)))
+      ;; The burst main pours full until the breakers choke it back.
+      (assert (burst-main sector))
+      (assert (= 1.0 (burst-flow game)))
       (visit (sector-panel sector))
       (assert (eq :gate-locked (available-panel game)))
       (visit (second (sector-breakers sector)))
       (assert (zerop (game-breakers-reset game)))
       (visit (first (sector-breakers sector)))
       (assert (= 1 (game-breakers-reset game)))
+      (assert (< 0.0 (burst-flow game) 0.5))
       (setf (game-status game) :lost)
       (setf game (retry-game game))
       (assert (= 1 (game-breakers-reset game)))
@@ -199,8 +203,10 @@
       (assert (not (game-gate-open game)))
       (visit (second (sector-breakers sector)))
       (visit (sector-panel sector))
-      (assert (game-gate-open game))))
-  (format t "Surge breaker order and recovery checks passed.~%"))
+      (assert (game-gate-open game))
+      ;; Isolating the surge shuts it off.
+      (assert (zerop (burst-flow game)))))
+  (format t "Surge breaker order, burst main and recovery checks passed.~%"))
 
 (defun check-combat ()
   ;; A round through a sentinel's optic head counts double.

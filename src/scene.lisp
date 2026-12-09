@@ -308,7 +308,8 @@ the face point and its normal, at least 10 m apart."
 ribbed, with a gallery ledge at the usual ceiling height and sodium lamps high on
 the walls; where a lower ceiling meets a higher one, a downstand closes the gap."
   (let* ((grid (sector-ceilings sector))
-         (material (theme-wall-material (sector-theme sector))))
+         (material (theme-wall-material (sector-theme sector)))
+         (main (burst-main sector)))
     (destructuring-bind (rows columns) (array-dimensions grid)
       (flet ((height (r c) (if (array-in-bounds-p grid r c) (aref grid r c) 0.0)))
         (dotimes (r rows)
@@ -343,7 +344,10 @@ the walls; where a lower ceiling meets a higher one, a downstand closes the gap.
                                               boxes))))
                                (on-edge (if wall 0.1 0.0) (/ (+ low h) 2) (if wall 3.2 3.0) (- h low)
                                         0.2 material)
-                               (when (and wall (> h (+ +room-height+ 1.5)))
+                               (when (and wall (> h (+ +room-height+ 1.5))
+                                          ;; The burst main has that wall to itself.
+                                          (not (and main (< (abs (- x (second main))) 7.0)
+                                                    (< (abs (- z (third main))) 2.0))))
                                  ;; Rib, gallery ledge with its railing, and now and then a lamp.
                                  (on-edge -0.1 (/ (+ low h) 2) 0.3 (- h low) 0.2 +black-steel+)
                                  (on-edge -0.45 (- +room-height+ 0.05) 3.0 0.1 0.9 +grate+)
@@ -363,6 +367,87 @@ the walls; where a lower ceiling meets a higher one, a downstand closes the gap.
                                 (* 0.9 (first lamp-color)) (* 0.9 (second lamp-color)) (* 0.9 (third lamp-color)))
                           lights)))))))))
     (values boxes lights)))
+
+(defconstant +main-height+ 5.0 "Centre height of the burst main's pipe.")
+
+(defun burst-curtain-z (z flow)
+  "Where the burst main's curtain falls, for the main over tile Z: further out from
+the wall the harder it pours."
+  (- (+ z 1.5) 1.45 (* 0.4 flow)))
+
+(defun dress-burst-main (x z boxes lights)
+  "The fixed parts of a burst water main high on the north wall of tile X Z: the
+pipe split open over the tile, its flanges and hangers, one hanger torn loose,
+the blown-off access panel on the floor, and a sodium lamp above."
+  (let ((zp (- (+ z 1.5) 0.75)) (y +main-height+))
+    (flet ((add (bx by bz w h d material &optional (glow 0.0))
+             (push (list bx by bz w h d material glow) boxes)))
+      ;; The pipe, either side of the split.
+      (dolist (side '(-1 1))
+        (add (+ x (* side 3.375)) y zp 6.25 1.2 1.2 +pipe+)
+        (dolist (along '(3.0 6.0))
+          (add (+ x (* side along)) y zp 0.2 1.45 1.45 +black-steel+))
+        (add (+ x (* side 4.5)) 6.0 zp 0.08 0.8 0.3 +black-steel+))
+      ;; The split: a dark throat and torn plates curled back from it.
+      (add x y zp 0.5 1.0 1.0 +black-steel+)
+      (loop for (dx dy dz w h d) in '((-0.32 0.42 -0.5 0.18 0.5 0.06) (0.3 -0.4 -0.55 0.2 0.45 0.06)
+                                      (-0.3 -0.45 -0.45 0.16 0.35 0.06) (0.34 0.38 -0.4 0.06 0.4 0.2))
+            do (add (+ x dx) (+ y dy) (+ zp dz) w h d +pipe+))
+      ;; A hanger torn loose: its strap stops short and the bar dangles below.
+      (add (+ x 1.2) 6.15 zp 0.08 0.5 0.3 +black-steel+)
+      (add (+ x 1.4) 3.9 (- zp 0.7) 0.06 1.1 0.06 +black-steel+)
+      ;; Water staining down the wall under the split.
+      (add x 2.4 (- (+ z 1.5) 0.02) 1.8 4.8 0.02 +algae+)
+      ;; The access panel the burst blew off, and a bent plate.
+      (push (list (- x 2.6) 0.03 (- z 0.9) 1.1 0.06 0.8 +gunmetal+ 0.0 0.5) boxes)
+      (push (list (+ x 2.2) 0.03 (- z 0.4) 0.6 0.04 0.5 +pipe+ 0.0 -0.8) boxes)
+      ;; A sodium lamp above the pipe lights the falling water from behind.
+      (add (- x 1.8) 5.95 (- (+ z 1.5) 0.1) 0.46 0.34 0.2 +black-steel+)
+      (add (- x 1.8) 5.95 (- (+ z 1.5) 0.21) 0.36 0.1 0.04 +orange-light+ 3.2)
+      (push (list (- x 1.8) 5.6 (- zp 0.3) 7.0 1.9 0.95 0.38) lights))
+    (values boxes lights)))
+
+(defun draw-burst-main (fx x z time dynamic)
+  "The burst main pouring: a translucent curtain with bright streaks running down
+it, a jet from the split, foam where it lands, and its own flickering light."
+  (let ((flow (fx-main-flow fx)))
+    (when (> flow 0.01)
+      (let* ((w (+ 0.3 (* 1.5 flow))) (thick (+ 0.08 (* 0.18 flow)))
+             (top (- +main-height+ 0.6)) (zc (burst-curtain-z z flow))
+             (flicker (+ 0.85 (* 0.15 (sin (* 23.0 time))))))
+        (box x (/ top 2) zc w top thick +water+)
+        ;; White water inside the sheet, so it reads as a torrent and not as glass.
+        (box x (/ top 2) zc (* 0.8 w) top (* 0.5 thick) +rain-glow+ 0.0 (* 0.22 flow flicker))
+        (box x (- top 0.15) (/ (+ zc (- (+ z 1.5) 1.1)) 2) (* 0.6 w) 0.3 (+ 0.3 (* 0.4 flow)) +water+)
+        (dotimes (i 18)
+          (let* ((speed (+ 6.0 (* 3.0 (hash01 i 2))))
+                 (len (+ 0.4 (* 0.6 (hash01 i 3))))
+                 (y (- top (mod (+ (* time speed) (* top (hash01 i 4))) top))))
+            (box (+ x (* w (- (hash01 i 1) 0.5))) (max (/ len 2) y)
+                 (+ zc (* thick (- (hash01 i 5) 0.5))) 0.035 len 0.035
+                 +rain-glow+ 0.0 (* 0.8 flow))))
+        (box x 0.03 zc (+ w 1.4) 0.04 (+ 0.8 (* 1.2 flow)) +rain-glow+ 0.0 (* 0.3 flow flicker))
+        (push (list x 1.8 (- zc 1.0) 6.5 (* 0.35 flow flicker) (* 0.75 flow flicker) (* 0.95 flow flicker))
+              (car dynamic))))))
+
+(defun update-burst-main (fx game dt)
+  "Ease the main's flow toward what the breakers allow, and throw spray where it
+lands; once shut it only drips."
+  (let ((main (burst-main (current-sector game))))
+    (when main
+      (destructuring-bind (x z) (rest main)
+        (let ((target (burst-flow game)))
+          (setf (fx-main-flow fx)
+                (if (< (game-sector-time game) 0.2)
+                    target
+                    (approach-value (fx-main-flow fx) target (* 0.6 dt)))))
+        (let* ((flow (fx-main-flow fx)) (zc (burst-curtain-z z flow)) (w (+ 0.3 (* 1.5 flow))))
+          (dotimes (i (floor (+ (* dt 120 flow) (fx-random fx 1.0))))
+            (spawn fx :droplet (+ x (- (fx-random fx w) (/ w 2))) 0.1 zc
+                   (- (fx-random fx 3.0) 1.5) (+ 1.0 (fx-random fx (* 2.5 flow))) (- (fx-random fx 3.0) 1.5)
+                   0.6 0.04 +rain-glow+))
+          (when (and (< flow 0.05) (< (fx-random fx 1.0) (* dt 4)))
+            (spawn fx :drip x (- +main-height+ 0.6) (- (+ z 1.5) 1.3) 0.0 -1.0 0.0 1.2 0.02 +rain-glow+)))))))
 
 (defun build-dressing (sector)
   (let* ((top (wall-top sector))
@@ -440,6 +525,9 @@ the walls; where a lower ceiling meets a higher one, a downstand closes the gap.
             (push (list (- x (* w 0.32)) (* h 0.82) (- z (/ d 2) 0.012) 0.08 0.08 0.02
                         +green-light+ 2.0)
                   boxes))))))))
+    (let ((main (burst-main sector)))
+      (when main
+        (multiple-value-setq (boxes lights) (dress-burst-main (second main) (third main) boxes lights))))
     ;; Wayfinding: the sector's number and name stencilled large on up to three walls.
     (let* ((text (format nil "~2,'0D  ~A" (sector-number sector) (sector-label sector)))
            (pixel 0.07)
@@ -511,7 +599,9 @@ the walls; where a lower ceiling meets a higher one, a downstand closes the gap.
   (storm-time 6.0) (flash 0.0) (thunder-delay -1.0) (drip-time 0.0)
   (time 0.0) (beams nil) (bolts nil)
   ;; Each machine's health when first seen, to tell when it is badly hurt.
-  (full-health (make-hash-table :test 'eq)))
+  (full-health (make-hash-table :test 'eq))
+  ;; How hard the burst main is pouring, eased toward BURST-FLOW.
+  (main-flow 1.0))
 
 (defun fx-random (fx range)
   (random range (fx-rng fx)))
@@ -719,6 +809,7 @@ the walls; where a lower ceiling meets a higher one, a downstand closes the gap.
           (let ((x (+ (first lamp) (- (fx-random fx 3.0) 1.5))) (z (+ (second lamp) (- (fx-random fx 3.0) 1.5))))
             (spawn fx :drip x (- (or (ceiling-height (current-sector game) x z) (dressing-ceiling dressing)) 0.2)
                    z 0.0 -1.0 0.0 1.2 0.015 +rain-glow+))))
+      (update-burst-main fx game dt)
       ;; Spray flung off a breaking wave's crest.
       (let ((front (game-wave-front game)))
         (when front
@@ -812,8 +903,8 @@ the walls; where a lower ceiling meets a higher one, a downstand closes the gap.
 ;;; ----------------------------------------------------------------- world
 
 (defun draw-dressing (dressing)
-  (loop for (x y z w h d material glow) across (dressing-boxes dressing)
-        do (box x y z w h d material 0.0 glow)))
+  (loop for (x y z w h d material glow yaw) across (dressing-boxes dressing)
+        do (box x y z w h d material (or yaw 0.0) glow)))
 
 (defun water-height (game)
   "Height of the pool water in the filter beds."
@@ -1356,6 +1447,8 @@ head, three glowing coolant cores on pods, and its sweeping cutting beam."
     (draw-way-forward-lamp game)
     (draw-gate game sector time dynamic)
     (draw-controls game sector time dynamic)
+    (let ((main (burst-main sector)))
+      (when main (draw-burst-main fx (second main) (third main) time dynamic)))
     (draw-water game sector)
     (draw-pickups game time dynamic)
     (dolist (machine (game-machines game))

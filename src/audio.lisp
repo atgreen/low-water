@@ -1084,6 +1084,13 @@ bubbles and a 70 BPM lub-dub heartbeat (exactly seven beats per loop)."
                        (render-tone tr 0 total 135 135 :wave :square :cutoff 900 :gain 0.06 :tremolo-rate 4 :tremolo-depth 0.5)))
   "The rig's engine hum, heard while it lives.")
 
+(defparameter *main-roar*
+  (make-rig-loop 3.0 (lambda (tr total)
+                       (render-noise tr 0 total :mode :lp :f0 700 :gain 0.6 :brown t :wander 0.3 :am-rate 3 :am-depth 0.2)
+                       (render-noise tr 0 total :mode :bp :f0 2400 :gain 0.25 :am-rate 7 :am-depth 0.4)
+                       (render-noise tr 0 total :mode :hp :f0 6000 :gain 0.06)))
+  "A burst main's water roaring down onto concrete.")
+
 (defparameter *rig-beam*
   (make-rig-loop 1.0 (lambda (tr total)
                        (render-tone tr 0 total 880 880 :wave :saw :cutoff 4200 :resonance 0.3 :gain 0.3
@@ -1219,6 +1226,9 @@ boss stem that replaces the combat layer in sector BOSS-SECTOR."
   (set (svref *music-sets* 0)) (boss nil) (boss-on nil) (game nil)
   (rig-pos 0 :type fixnum) (rig-hum 0.0 :type single-float) (rig-beam 0.0 :type single-float)
   (rig-left 0.0 :type single-float) (rig-right 0.0 :type single-float)
+  ;; The burst main's roar: loop position, level and stereo gains.
+  (burst-pos 0 :type fixnum) (burst-level 0.0 :type single-float)
+  (burst-left 0.0 :type single-float) (burst-right 0.0 :type single-float)
   (cursor 0 :type fixnum) (bar-intensity 0 :type fixnum)
   ;; The highest intensity the game asked for since the last bar line.
   (peak-intensity 0 :type fixnum)
@@ -1542,6 +1552,35 @@ placed at the rig and loudest as a beam points at the listener."
         (setf (mixer-rig-pos mixer) (mod pos 96000))))
     (setf (mixer-rig-hum mixer) h1 (mixer-rig-beam mixer) b1 (mixer-rig-left mixer) l1 (mixer-rig-right mixer) r1)))
 
+(defun render-burst-main (mixer game lx lz cos-yaw sin-yaw frames)
+  "The burst main roars from where it pours, as hard as it is pouring."
+  (declare (optimize (speed 3) (safety 0)) (type single-float lx lz cos-yaw sin-yaw) (type fixnum frames))
+  (let* ((main (burst-main (current-sector game)))
+         (g0 (mixer-burst-level mixer)) (l0 (mixer-burst-left mixer)) (r0 (mixer-burst-right mixer))
+         (target (if main (float (burst-flow game) 1.0) 0.0))
+         ;; Eased over about half a second, as the water itself chokes back.
+         (g1 (+ g0 (* 0.02 (- target g0))))
+         (l1 l0) (r1 r0))
+    (declare (type single-float g0 l0 r0 target g1 l1 r1))
+    (when main
+      (multiple-value-bind (l r)
+          (%positional-gains lx lz cos-yaw sin-yaw (float (second main) 1.0) (float (third main) 1.0))
+        (setf l1 l r1 r)))
+    (when (> (max g0 g1) 1.0e-3)
+      (let ((out (mixer-fx mixer)) (roar *main-roar*) (pos (mixer-burst-pos mixer))
+            (step (/ 1.0 (float frames 1.0))))
+        (declare (type sample-buffer out roar) (type fixnum pos) (type single-float step))
+        (dotimes (f frames)
+          (let* ((u (* f step))
+                 (x (* 0.5 (+ g0 (* u (- g1 g0))) (aref roar (mod pos (length roar))))))
+            (declare (type single-float u x))
+            (incf (aref out (* 2 f)) (* (+ l0 (* u (- l1 l0))) x))
+            (incf (aref out (1+ (* 2 f))) (* (+ r0 (* u (- r1 r0))) x))
+            (incf pos)))
+        (setf (mixer-burst-pos mixer) (mod pos 144000))))
+    (setf (mixer-burst-level mixer) (if (< g1 1.0e-3) 0.0 g1)
+          (mixer-burst-left mixer) l1 (mixer-burst-right mixer) r1)))
+
 (defun mix-chunk (mixer game buffer offset frames)
   (declare (optimize (speed 3) (safety 0)) (type sample-buffer buffer) (type fixnum offset frames))
   (let* ((status (game-status game))
@@ -1578,6 +1617,7 @@ placed at the rig and loudest as a beam points at the listener."
     ;; Thunder arrives as :thunder events, synchronized with lightning on screen.
     (render-voices mixer (float (game-x game) 1.0) (float (game-z game) 1.0) (cos yaw) (sin yaw) frames)
     (render-rig mixer game (float (game-x game) 1.0) (float (game-z game) 1.0) (cos yaw) (sin yaw) frames)
+    (render-burst-main mixer game (float (game-x game) 1.0) (float (game-z game) 1.0) (cos yaw) (sin yaw) frames)
     ;; Flood depth (for wading) and the drowning state, when the game has them.
     (let ((flood (if (fboundp 'game-flood) (funcall 'game-flood game) 0.0))
           (drowning (if (fboundp 'game-drowning) (funcall 'game-drowning game) 0.0)))
