@@ -1051,12 +1051,18 @@ lands; once shut it only drips."
          (w (world-box-width gate)) (h (world-box-height gate)) (d (world-box-depth gate))
          (open (min 1.0 (/ (game-gate-time game) 1.6)))
          (lift (* h (if (game-gate-open game) (* open open (- 3 (* 2 open))) 0.0)))
+         ;; Under open sky there is nothing above to hide the leaf, so it sinks
+         ;; into a slot in the deck instead of rising.
+         (sinks (open-sky-p sector))
+         (leaf-y (+ (world-box-y gate) (if sinks (- lift) lift)))
          (thin (< d 1.0)))
+    (when sinks
+      (box x 0.012 z (* w 0.98) 0.02 (* d 0.6) +black-steel+))
     (when (< lift (- h 0.05))
-      (box x (+ (world-box-y gate) lift) z (* w 0.96) h (* d 0.55) +hazard+)
+      (box x leaf-y z (* w 0.96) h (* d 0.55) +hazard+)
       ;; Ribs across the leaf.
       (dotimes (i 3)
-        (box x (+ (world-box-y gate) lift (* (- i 1) 0.9)) z (* w 0.98) 0.14 (* d 0.65) +black-steel+)))
+        (box x (+ leaf-y (* (- i 1) 0.9)) z (* w 0.98) 0.14 (* d 0.65) +black-steel+)))
     ;; Frame posts and lintel beacon.
     (let ((post (if thin 0.18 0.3)))
       ;; Every gate sits in a wall running along x, so the posts flank it in x.

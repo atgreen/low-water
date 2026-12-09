@@ -1173,6 +1173,10 @@ to cross-fade into the start. Lightning is held off so the loop has no jumps."
                        (list (make-machine :kind :drone :x 17.0 :z -8.8 :health 2 :lift 2.5
                                            :yaw 0.3 :mode mode :alert t)))
                  (shot label game)))
+      ;; Out on the deck the gate sinks into its slot instead of rising into the sky.
+      (let ((game (sector-game 0 :mission 2 :open t :at '(9.0 -22.5) :yaw pi :pitch 0.08)))
+        (setf (game-gate-time game) 0.8)
+        (shot "41b-storm-gate" game))
       (shot "41-storm-deck" (sector-game 0 :mission 2 :at '(18.0 -24.0) :yaw (* 1.0 pi) :pitch 0.12))
       (let ((game (sector-game 1 :mission 2 :at '(12.0 -30.0) :yaw (* 0.8 pi) :pitch 0.05)))
         (shot "42-storm-wave-break" game))
