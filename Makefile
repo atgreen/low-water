@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-.PHONY: all deps binary play credits check smoke gallery title-gif balance package score clean windows-toolchain windows-sdl windows package-windows
+.PHONY: all deps binary play record credits check smoke gallery title-gif balance package score clean windows-toolchain windows-sdl windows package-windows
 
 SBCL ?= sbcl
 OCICL ?= ocicl
@@ -23,6 +23,11 @@ $(BINARY_DIR)/low-water: package.lisp $(LISP_SOURCES) | deps
 
 play: | deps
 	$(SBCL) --noinform --script launch.lisp
+
+# make record plays normally and saves the session, with its audio, to build/playthrough.mp4.
+record: | deps
+	mkdir -p build
+	$(SBCL) --noinform --script launch.lisp --record build/playthrough.mp4
 
 check: | deps
 	$(SBCL) --noinform --script check.lisp

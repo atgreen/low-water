@@ -745,3 +745,111 @@ never holds pointers from the build."
            (sdl-put-audio-stream-data *audio-stream* (pointer samples) bytes)
            (sdl-resume-audio-stream-device *audio-stream*))
       1 0))
+
+;;; ----------------------------------------------------------------- recording
+
+;;; --record FILE captures play as it happens: each presented frame is scaled on
+;;; the GPU to at most 1280x720, read back and sent to an ffmpeg process as raw RGB,
+;;; and every block the audio thread queues is also appended to a raw float file.
+;;; Frames follow the wall clock at 60 per second, repeated when the game runs slow
+;;; and skipped when it runs fast, so they stay in step with the audio. Stopping
+;;; muxes the two into FILE.
+
+(defstruct recorder
+  path video-path audio-path process audio width height fbo texture pixels (frames 0) start)
+
+(defvar *recorder* nil)
+(defvar *record-path* nil "Where --record should write; recording starts on the first frame.")
+
+(defun record-encoder ()
+  "Arguments for the fastest H.264 encoder this ffmpeg has, else MPEG-4 Part 2."
+  (let ((encoders (with-output-to-string (out)
+                    (sb-ext:run-program "ffmpeg" '("-hide_banner" "-encoders") :search t :output out))))
+    (flet ((has (name) (search (format nil " ~A " name) encoders)))
+      (cond ((has "libx264") '("-c:v" "libx264" "-preset" "veryfast" "-crf" "20"))
+            ((has "h264_nvenc") '("-c:v" "h264_nvenc" "-preset" "p4" "-cq" "21"))
+            ((has "libopenh264") '("-c:v" "libopenh264" "-b:v" "8M"))
+            (t '("-c:v" "mpeg4" "-q:v" "3"))))))
+
+(defun lw-record-start (path)
+  (let* ((path (namestring (merge-pathnames path)))
+         (scale (min 1.0 (/ 1280.0 *window-width*) (/ 720.0 *window-height*)))
+         ;; yuv420p wants even dimensions.
+         (w (* 2 (floor (* scale *window-width*) 2)))
+         (h (* 2 (floor (* scale *window-height*) 2)))
+         (video (concatenate 'string path ".video.mkv"))
+         (audio (concatenate 'string path ".audio.f32"))
+         (texture (make-texture w h :rgba8 :rgba :unsigned-byte))
+         (fbo (make-fbo texture 0))
+         (process (sb-ext:run-program
+                   "ffmpeg" (append (list "-y" "-loglevel" "error" "-f" "rawvideo" "-pix_fmt" "rgb24"
+                                          "-s" (format nil "~Dx~D" w h) "-r" "60" "-i" "-"
+                                          "-vf" "vflip" "-pix_fmt" "yuv420p")
+                                    (record-encoder) (list video))
+                   :search t :input :stream :output nil :error t :wait nil)))
+    (gl:bind-framebuffer :framebuffer 0)
+    (setf *recorder*
+          (make-recorder :path path :video-path video :audio-path audio :process process
+                         :width w :height h :fbo fbo :texture texture
+                         :audio (open audio :direction :output :element-type '(unsigned-byte 32)
+                                            :if-exists :supersede)
+                         :pixels (static-vectors:make-static-vector (* w h 3) :element-type '(unsigned-byte 8))
+                         :start (sdl-get-ticks-ns)))
+    (format t "Recording ~Dx~D to ~A.~%" w h path)
+    (finish-output)))
+
+(defun lw-record-frame ()
+  "Scale down and read back the frame about to be presented, and send it as many
+times as the wall clock calls for."
+  (when (and *record-path* (null *recorder*) (plusp *window-width*))
+    (lw-record-start (shiftf *record-path* nil)))
+  (let ((recorder *recorder*))
+    (when recorder
+      (let ((pixels (recorder-pixels recorder))
+            (w (recorder-width recorder)) (h (recorder-height recorder))
+            (due (1+ (floor (* 60 (- (sdl-get-ticks-ns) (recorder-start recorder))) 1000000000))))
+        (when (< (recorder-frames recorder) due)
+          (gl:bind-framebuffer :read-framebuffer 0)
+          (gl:bind-framebuffer :draw-framebuffer (recorder-fbo recorder))
+          (%gl:blit-framebuffer 0 0 *window-width* *window-height* 0 0 w h '(:color-buffer-bit) :linear)
+          (gl:bind-framebuffer :framebuffer (recorder-fbo recorder))
+          (gl:pixel-store :pack-alignment 1)
+          (%gl:read-pixels 0 0 w h :rgb :unsigned-byte (pointer pixels))
+          (gl:bind-framebuffer :framebuffer 0)
+          (let ((out (sb-ext:process-input (recorder-process recorder))))
+            (loop while (< (recorder-frames recorder) due)
+                  do (write-sequence pixels out)
+                     (incf (recorder-frames recorder)))))))))
+
+(defun lw-record-audio (samples)
+  "Append SAMPLES, the audio thread's interleaved float buffer, to the recording."
+  (let ((recorder *recorder*))
+    (when recorder
+      (let ((out (recorder-audio recorder)))
+        (loop for sample across samples
+              do (write-byte (ldb (byte 32 0) (sb-kernel:single-float-bits sample)) out))))))
+
+(defun lw-record-stop ()
+  "Finish the recording and mux its video and audio into the requested file."
+  (let ((recorder *recorder*))
+    (when recorder
+      (setf *recorder* nil)
+      (close (sb-ext:process-input (recorder-process recorder)))
+      (sb-ext:process-wait (recorder-process recorder))
+      (close (recorder-audio recorder))
+      (static-vectors:free-static-vector (recorder-pixels recorder))
+      (gl:delete-framebuffers (list (recorder-fbo recorder)))
+      (gl:delete-textures (list (recorder-texture recorder)))
+      (let ((mux (sb-ext:run-program
+                  "ffmpeg" (list "-y" "-loglevel" "error" "-i" (recorder-video-path recorder)
+                                 "-f" "f32le" "-ar" "48000" "-ac" "2" "-i" (recorder-audio-path recorder)
+                                 "-c:v" "copy" "-c:a" "aac" "-b:a" "192k" "-shortest"
+                                 (recorder-path recorder))
+                  :search t :output nil :error t)))
+        (if (zerop (sb-ext:process-exit-code mux))
+            (progn (delete-file (recorder-video-path recorder))
+                   (delete-file (recorder-audio-path recorder))
+                   (format t "Recorded ~,1F s to ~A.~%" (/ (recorder-frames recorder) 60.0)
+                           (recorder-path recorder)))
+            (format t "Could not mux the recording; its parts are in ~A and ~A.~%"
+                    (recorder-video-path recorder) (recorder-audio-path recorder)))))))

@@ -7,6 +7,36 @@ All notable changes to Low Water are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `--record FILE` (and `make record`) saves a play session with its sound as a
+  video through ffmpeg.
+- A red X at the crosshair confirms each kill, and in human play the world
+  slows for 60 ms as it lands.
+- Machines at half health or less trail smoke and spit sparks.
+- Each indoor sector has its own accent colour: soft coloured key lights, a
+  painted band round the walls, and wall signs with the sector's number and
+  name.
+
+### Changed
+
+- Live machines have a warm rim light and edge outline, so they stand out in
+  dark rooms and through fog.
+- Each weapon has its own body colour and details, its own lighting, and turns
+  slightly toward the crosshair so its side shows.
+- Centre-screen messages sit on a backing plate, and only one shows at a time;
+  pickups no longer cover the use prompt.
+- The ammo readout shows the reserve in a labelled column, reads EMPTY when it
+  runs out, and has larger magazine pips.
+- The ceiling beams and the core's cable trays sit higher and are thinner, so
+  they no longer fill the view from the walkways.
+
+### Fixed
+
+- The held weapon was drawn inside out, showing the far faces of every part.
+
 ## [1.0.0] - 2026-12-08
 
 The first release of Low Water, a free software first-person shooter written
