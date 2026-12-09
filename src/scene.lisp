@@ -1491,14 +1491,20 @@ head, three glowing coolant cores on pods, and its sweeping cutting beam."
       (when (and alive (not charging))
         (part 0 (+ head-y 0.09) -0.322 0.08 0.06 0.01 +white-light+ (+ 1.0 (* 2.0 (max 0.0 (sin (* time 3))))))))
     (when charging
-      ;; Telegraph: a thin targeting laser toward the locked position.
-      (let* ((tx (machine-charge-x machine)) (tz (machine-charge-z machine))
-             (dx (- tx x)) (dz (- tz z)) (len (sqrt (+ (* dx dx) (* dz dz))))
-             (sy (- (eye-height game) 0.25)))
-        (when (> len 0.3)
-          (box (+ x (* 0.5 dx)) (* 0.5 (+ head-y sy)) (+ z (* 0.5 dz))
-               (+ 0.012 (* 0.02 charge)) 0.012 len +red-glow+ (atan dx (- dz))
-               (+ 0.6 (* 2.5 charge) (* 1.5 charge (if (plusp (sin (* time 40))) 1 0)))))))))
+      ;; Telegraph: a thin targeting laser from the lens to the locked position.
+      (let ((tx (machine-charge-x machine)) (tz (machine-charge-z machine)))
+        (when (> (+ (expt (- tx x) 2) (expt (- tz z) 2)) 0.09)
+          (beam-box x (+ head-y 0.09) z tx (- (eye-height game) 0.25) tz (+ 0.012 (* 0.02 charge))
+                    +red-glow+ (+ 0.6 (* 2.5 charge) (* 1.5 charge (if (plusp (sin (* time 40))) 1 0)))))))))
+
+(defun beam-box (x0 y0 z0 x1 y1 z1 thick material glow)
+  "A square bar THICK across from X0 Y0 Z0 to X1 Y1 Z1, sloping as it needs to."
+  (let* ((dx (- x1 x0)) (dy (- y1 y0)) (dz (- z1 z0))
+         (run (sqrt (+ (* dx dx) (* dz dz)))))
+    ;; Laid along the box's x axis: roll lifts it to the slope, yaw turns it to bearing.
+    (box (+ x0 (* 0.5 dx)) (+ y0 (* 0.5 dy)) (+ z0 (* 0.5 dz))
+         (sqrt (+ (* run run) (* dy dy))) thick thick material
+         (atan dz dx) glow (atan dy run))))
 
 (defun draw-bolts (fx)
   (dolist (bolt (fx-bolts fx))
@@ -1517,10 +1523,8 @@ head, three glowing coolant cores on pods, and its sweeping cutting beam."
 (defun draw-beams (fx game)
   (dolist (beam (fx-beams fx))
     (destructuring-bind (x z tx tz life) beam
-      (let* ((dx (- tx x)) (dz (- tz z)) (len (max 0.3 (sqrt (+ (* dx dx) (* dz dz)))))
-             (k (/ life 0.18)))
-        (box (+ x (* 0.5 dx)) (* 0.5 (+ 1.6 (eye-height game) -0.25)) (+ z (* 0.5 dz))
-             (* 0.09 k) (* 0.09 k) len +red-glow+ (atan dx (- dz)) (* 14.0 k))))))
+      (let ((k (/ life 0.18)))
+        (beam-box x 1.64 z tx (- (eye-height game) 0.25) tz (* 0.09 k) +red-glow+ (* 14.0 k))))))
 
 (defun draw-water (game sector)
   (let ((top (water-height game)))

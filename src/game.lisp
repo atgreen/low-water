@@ -24,6 +24,8 @@ implementation can seed one; elsewhere a fresh random state."
   ;; dormant until the gate has been open that long. PHASE desynchronises weaving.
   (mode nil) (mode-time 0.0) (delay 0.0) (phase 0.0) (emerged nil) (alert nil)
   (waypoint nil) (repath 0.0) (drown 0.0)
+  ;; Sentinels: the heading a head sweeps about while it cannot see the runner.
+  (watch nil)
   ;; Eels: recent head positions (newest first) for the body to follow, and head height.
   (trail nil) (lift 0.0)
   ;; The rig: health of its three coolant cores, the core a round last struck,
@@ -231,7 +233,8 @@ nothing tall stands next to it: no hatch, gate or lock gate."
                                                  :phase (* 1.3 (+ row column)))
                                    machines))
                        (#\s (push (make-machine :kind :sentinel :x x :z z :health 6
-                                                 :attack-time 0.4) machines)))))
+                                                 :attack-time 0.4 :phase (* 1.1 (+ row column)))
+                                   machines)))))
     (assert (and start panel gate exit))
     (when locks
       ;; One chamber: the rectangle spanned by its tiles, machines' tiles included.
@@ -1823,13 +1826,29 @@ are gone), and from its second phase launches skitters from its bays."
   (and (> distance 0.01) (< distance 12.5) (or (plusp (game-sector-index game)) (< (game-z game) -5.0))
        (clear-line-p game (machine-x machine) 1.45 (machine-z machine) distance dx dz)))
 
-(defun update-sentinel (game machine dx dz distance)
+(defconstant +sentinel-turn-rate+ 4.0 "How fast a sentinel's head comes round, in radians a second.")
+
+(defun facing-error (machine dx dz)
+  "How far, in radians either way, MACHINE is turned from facing DX DZ."
+  (abs (- (mod (+ (- (atan dx (- dz)) (machine-yaw machine)) pi) (* 2 pi)) pi)))
+
+(defun update-sentinel (game machine dt dx dz distance)
   (let ((visible (sentinel-can-see-p game machine dx dz distance)))
     (when visible
-      (face-toward machine dx dz)
+      (setf (machine-watch machine) (atan dx (- dz)))
       ;; The laser stops tracking just before the shot: a sidestep then dodges it.
       (when (or (not (machine-charging machine)) (> (machine-attack-time machine) 0.22))
         (setf (machine-charge-x machine) (game-x game) (machine-charge-z machine) (game-z game))))
+    ;; The head comes round to its aim while charging, to the runner while it sees
+    ;; them, and otherwise sweeps slowly about where it last saw them.
+    (cond ((machine-charging machine)
+           (turn-toward machine (- (machine-charge-x machine) (machine-x machine))
+                        (- (machine-charge-z machine) (machine-z machine)) +sentinel-turn-rate+ dt))
+          (visible (turn-toward machine dx dz +sentinel-turn-rate+ dt))
+          (t (let* ((centre (or (machine-watch machine)
+                                (setf (machine-watch machine) (machine-yaw machine))))
+                    (sweep (+ centre (* 0.6 (sin (+ (* 0.5 (game-time game)) (machine-phase machine)))))))
+               (turn-toward machine (sin sweep) (- (cos sweep)) 1.2 dt))))
     (when (or visible (machine-charging machine)) (setf (game-intensity game) 2))
     (when (<= (machine-attack-time machine) 0)
       (cond ((machine-charging machine)
@@ -1843,7 +1862,7 @@ are gone), and from its second phase launches skitters from its bays."
                               (expt (- (game-z game) (machine-charge-z machine)) 2))
                            (* 0.6 0.6)))
                (damage-player game 14 (machine-x machine) (machine-z machine))))
-            (visible
+            ((and visible (< (facing-error machine dx dz) 0.3))
              (setf (machine-charging machine) t (machine-attack-time machine) 0.72)
              (emit-warning game machine :sentinel-warning))))))
 
@@ -1884,7 +1903,7 @@ are gone), and from its second phase launches skitters from its bays."
             (:eel (update-eel game machine dt dx dz distance))
             (:drone (update-drone game machine dt dx dz distance))
             (:rig (update-rig game machine dt dx dz distance))
-            (:sentinel (update-sentinel game machine dx dz distance))))))))
+            (:sentinel (update-sentinel game machine dt dx dz distance))))))))
 
 (defun hatch-locked-p (game)
   "Is the sector's exit hatch still held shut, by the finale or by machines?"
