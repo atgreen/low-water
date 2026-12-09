@@ -54,7 +54,33 @@
 ;;; ------------------------------------------------------------- dressing
 
 (defstruct dressing
-  boxes lights vents (ceiling 3.2) lamps)
+  boxes lights vents (ceiling 3.2) lamps
+  ;; Soft coloured fill lights in a grid over the floor, in the sector's accent colour.
+  keys)
+
+(defparameter +sector-accents+
+  #((0.30 0.62 0.70) (0.78 0.46 0.20) (0.40 0.66 0.40) (0.62 0.36 0.78)
+    (0.76 0.30 0.26) (0.34 0.46 0.86) (0.70 0.62 0.40))
+  "Key light colours; each sector takes one so neighbouring rooms feel different.")
+
+(defun sector-accent (sector)
+  (aref +sector-accents+ (mod (reduce #'+ (sector-label sector) :key #'char-code)
+                              (length +sector-accents+))))
+
+(defun sector-key-lights (sector top)
+  "A grid of soft fill lights about every 12 m, hung low enough to reach the floor
+and the undersides of the beams."
+  (let* ((floor (sector-floor sector))
+         (w (world-box-width floor)) (d (world-box-depth floor))
+         (nx (max 1 (round w 12.0))) (nz (max 1 (round d 12.0)))
+         (strength (if (open-sky-p sector) 0.0 (if (= (sector-theme sector) 7) 1.5 1.1))))
+    (when (plusp strength)
+      (destructuring-bind (r g b) (sector-accent sector)
+        (loop for i below nx
+              nconc (loop for j below nz
+                          for x = (+ (- (world-box-x floor) (/ w 2)) (* (/ w nx) (+ i 0.5)))
+                          for z = (+ (- (world-box-z floor) (/ d 2)) (* (/ d nz) (+ j 0.5)))
+                          collect (list x (* 0.6 top) z 13.0 (* strength r) (* strength g) (* strength b))))))))
 
 (defvar *dressing-cache* (make-hash-table))
 
@@ -121,7 +147,7 @@
                                    ((< roll 0.93) +amber-light+) (t +red-light+))
                              (+ 0.8 (* 1.6 roll))
                              (- (* 0.18 led) 0.27)))))
-              (on-face 0.3 2.55 length 0.08 0.5 +grate+))
+              (on-face 0.24 (- top 0.12) length 0.06 0.36 +grate+))
             (when (< (hash01 cx cz 11) 0.22)
               (on-face 0.07 0.40 length 0.12 0.04 +hazard+))
             ;; Steel pilaster at every other bay with a bolted cap.
@@ -174,7 +200,7 @@
              (count (floor (world-box-width floor) 3.0)))
         (loop for i from 1 below count
               for x = (+ x0 (* 3.0 i) -1.5)
-              do (push (list x (- top 0.18) (world-box-z floor) 0.28 0.36
+              do (push (list x (- top 0.1) (world-box-z floor) 0.24 0.2
                              (world-box-depth floor) +black-steel+ 0.0)
                        boxes))))
     ;; Walls.
@@ -258,6 +284,7 @@
               do (push (list x z) vents)
                  (push (list x (+ top 0.02) z 1.3 0.1 1.3 +grate+ 0.0) boxes)))
     (make-dressing :boxes (coerce (nreverse boxes) 'vector) :lights lights :vents vents
+                   :keys (sector-key-lights sector top)
                    :ceiling top)))
 
 (defun sector-dressing (sector)
@@ -562,10 +589,14 @@
           (light (flash-light-x l) (flash-light-y l) (flash-light-z l) (flash-light-radius l)
                  (* k (flash-light-r l)) (* k (flash-light-g l)) (* k (flash-light-b l)))))
       (dolist (l dynamic) (apply #'light l))
-      (let ((fixtures (sort (copy-list (dressing-lights (sector-dressing (current-sector game))))
-                            #'< :key (lambda (l) (- (+ (abs (- (first l) eye-x)) (abs (- (third l) eye-z)))
-                                                    (fourth l))))))
-        (dolist (l fixtures) (apply #'light l))))))
+      (flet ((nearest (lights)
+               (sort (copy-list lights)
+                     #'< :key (lambda (l) (- (+ (abs (- (first l) eye-x)) (abs (- (third l) eye-z)))
+                                             (fourth l))))))
+        (let ((dressing (sector-dressing (current-sector game))))
+          ;; The three nearest key lights always make the cut, ahead of the fixtures.
+          (loop for l in (nearest (dressing-keys dressing)) repeat 3 do (apply #'light l))
+          (dolist (l (nearest (dressing-lights dressing))) (apply #'light l)))))))
 
 ;;; ----------------------------------------------------------------- world
 
