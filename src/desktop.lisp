@@ -288,6 +288,8 @@ warden while still facing it, or NIL when the shot is already open."
   (elapsed 0d0) (split-start 0d0) (deaths 0) (kills 0) (shots 0) (hits 0)
   (outcome-time 0.0) (sway-x 0.0) (sway-y 0.0) (fx (make-fx)) (clock 0.0)
   (quit nil)
+  ;; Seconds left of the brief slow-down that lands each kill in human play.
+  (hitstop 0.0)
   ;; Campaign: the mission being played, the mission-select cursor, saved
   ;; progress (NIL in automated runs, which never write it), and the last result.
   (mission 0) (cursor 0) (progress (make-progress)) (save nil)
@@ -684,7 +686,8 @@ seconds, so a capture of one period loops seamlessly.")
                             (+ (* 0.85 (session-sway-x session)) (* 0.15 (max -0.04 (min 0.04 (* -0.0006 mx)))))
                             (session-sway-y session)
                             (+ (* 0.85 (session-sway-y session)) (* 0.15 (max -0.03 (min 0.03 (* 0.0006 my))))))
-                      (step-game game dt (input-axis input +input-forward+ +input-back+)
+                      (step-game game (if (plusp (session-hitstop session)) (* 0.1 dt) dt)
+                                 (input-axis input +input-forward+ +input-back+)
                                  (input-axis input +input-right+ +input-left+)
                                  mx my (logbitp +input-fire+ input) (logbitp +input-use+ input)
                                  :weapon (cond ((logbitp +input-weapon-1+ input) :sidearm)
@@ -700,6 +703,10 @@ seconds, so a capture of one period loops seamlessly.")
                                  :aim (logbitp +input-aim+ input))))
                    (t (setf (game-events game) nil (game-effects game) nil)))
                  (setf events (copy-list (game-events game)))
+                 (setf (session-hitstop session)
+                       (if (and (not smoke) (event-p game :machine-death))
+                           0.06
+                           (max 0.0 (- (session-hitstop session) dt))))
                  (tally-events session events)
                  (react-to-effects (session-fx session) game)
                  (when playtest
@@ -976,6 +983,13 @@ to cross-fade into the start. Lightning is held off so the loop has no jumps."
               (machine-charge-z (second (game-machines game))) -5.2
               (machine-yaw (second (game-machines game))) -2.4)
         (shot "02-lock-fight" game))
+      (let* ((game (sector-game 0 :open t :at '(4.0 -5.2) :yaw 0.35))
+             (crawler (first (game-machines game))))
+        ;; Down to a third of its health: it should smoke and spark.
+        (setf (machine-x crawler) 4.6 (machine-z crawler) -7.3 (machine-yaw crawler) 2.8
+              (gethash crawler (fx-full-health (session-fx session))) (machine-health crawler)
+              (machine-health crawler) 1)
+        (shot "02b-lock-wounded" game :frames 30))
       (shot "03-filter" (sector-game 1))
       (shot "04-filter-far" (sector-game 1 :open t :at '(15.0 -14.0) :yaw pi))
       (shot "05-racks" (sector-game 2))

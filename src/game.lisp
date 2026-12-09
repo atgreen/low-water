@@ -663,7 +663,7 @@ implementation can seed one; elsewhere a fresh random state."
   (intensity 0) events finale-phase (purge-time 0.0)
   checkpoint (checkpoint-message-time 0.0)
   (weapon :sidearm) (sidearm-rounds 8) (carbine-rounds 18) (scatter-rounds 5) has-scatter
-  (reload-time 0.0) (burst-left 0) (flash-time 0.0) (hit-time 0.0)
+  (reload-time 0.0) (burst-left 0) (flash-time 0.0) (hit-time 0.0) (kill-time 0.0)
   ;; Presentation and feel. EFFECTS carries visual-only events for the renderer.
   effects (time 0.0) (water-level 1.0) (gate-time 0.0) (shake 0.0)
   (damage-time 0.0) (damage-x 0.0) (damage-z 0.0) (calm-time 0.0)
@@ -1050,7 +1050,8 @@ sensor bar faces its prey; the sentinel's whole optic head is exposed."
 (defun destroy-machine (game machine)
   (setf (machine-health machine) 0 (machine-dead-time machine) 0.0
         (machine-charging machine) nil (machine-mode machine) nil
-        (game-shake game) (max (game-shake game) (if (eq (machine-kind machine) :skitter) 0.15 0.35)))
+        (game-shake game) (max (game-shake game) (if (eq (machine-kind machine) :skitter) 0.15 0.35))
+        (game-kill-time game) 0.4)
   (emit game :machine-death (machine-x machine) (machine-z machine))
   (effect game :explode (machine-x machine) (machine-z machine) (machine-kind machine))
   (drop-salvage game machine))
@@ -1267,6 +1268,7 @@ and the rig grows more desperate."
 (defun update-weapon (game dt fire weapon reload)
   (setf (game-flash-time game) (max 0.0 (- (game-flash-time game) dt))
         (game-hit-time game) (max 0.0 (- (game-hit-time game) dt))
+        (game-kill-time game) (max 0.0 (- (game-kill-time game) dt))
         (game-crit-time game) (max 0.0 (- (game-crit-time game) dt))
         (game-shot-time game) (max 0.0 (- (game-shot-time game) dt)))
   (when (or (and (eq weapon :scatter) (not (game-has-scatter game)))

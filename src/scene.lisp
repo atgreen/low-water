@@ -276,7 +276,9 @@
   (particles (make-array 0 :adjustable t :fill-pointer t))
   (lights nil) (rng (seeded-random-state 77))
   (storm-time 6.0) (flash 0.0) (thunder-delay -1.0) (drip-time 0.0)
-  (time 0.0) (beams nil) (bolts nil))
+  (time 0.0) (beams nil) (bolts nil)
+  ;; Each machine's health when first seen, to tell when it is badly hurt.
+  (full-health (make-hash-table :test 'eq)))
 
 (defun fx-random (fx range)
   (random range (fx-rng fx)))
@@ -423,7 +425,7 @@
         (when (< (particle-life p) (particle-span p))
           (let ((gravity (ecase (particle-kind p)
                            ((:spark :droplet) 9.0) (:debris 11.0) (:rain 0.0) (:drip 7.0)
-                           (:bubble -1.2))))
+                           (:bubble -1.2) (:smoke -0.6))))
             (decf (particle-vy p) (* gravity dt))
             (when (member (particle-kind p) '(:spark :debris))
               (let ((drag (- 1.0 (* 1.5 dt))))
@@ -500,6 +502,22 @@
             (spawn fx :droplet (+ (machine-x machine) ox) 1.2 (+ (machine-z machine) oz)
                    (- (fx-random fx 0.6) 0.3) (+ 1.5 (fx-random fx 1.0)) (- (fx-random fx 0.6) 0.3)
                    0.6 0.05 +rain-glow+))))
+      ;; Machines down to half health or less smoke and spit sparks.
+      (dolist (machine (game-machines game))
+        (let* ((health (machine-health machine))
+               (full (or (gethash machine (fx-full-health fx))
+                         (setf (gethash machine (fx-full-health fx)) health))))
+          (when (and (plusp health) (> full 1) (<= (* 2 health) full) (machine-active-p game machine)
+                     (not (eq (machine-kind machine) :eel)))
+            (let ((y (case (machine-kind machine) (:sentinel 2.1) (:skitter 0.5) (:drone 2.3) (:rig 2.4) (t 1.3))))
+              (when (< (fx-random fx 1.0) (* dt 9))
+                (spawn fx :smoke (+ (machine-x machine) (- (fx-random fx 0.3) 0.15)) y
+                       (+ (machine-z machine) (- (fx-random fx 0.3) 0.15))
+                       (- (fx-random fx 0.3) 0.15) (+ 0.5 (fx-random fx 0.4)) (- (fx-random fx 0.3) 0.15)
+                       (+ 0.8 (fx-random fx 0.6)) (+ 0.07 (fx-random fx 0.06)) +black-steel+))
+              (when (< (fx-random fx 1.0) (* dt 3))
+                (spray fx :spark 4 (machine-x machine) y (machine-z machine)
+                       :speed 1.8 :up 2.2 :span 0.35 :size 0.02))))))
       ;; Wrecks keep sparking.
       (dolist (machine (game-machines game))
         (when (and (not (plusp (machine-health machine))) (< (machine-dead-time machine) 30)
@@ -523,7 +541,11 @@
                    (particle-size p) +rain-glow+ 0.0 (* 0.55 (min 1.0 (* 3 fade)))))
              (:debris (box (particle-x p) (particle-y p) (particle-z p)
                            (particle-size p) (* 0.6 (particle-size p)) (particle-size p)
-                           (particle-material p) (particle-yaw p))))))
+                           (particle-material p) (particle-yaw p)))
+             ;; Chunky smoke puffs that swell, then shrink away as they rise.
+             (:smoke (let ((s (* (particle-size p) (+ 0.6 (* 1.6 (particle-life p))) (min 1.0 (* 3 fade)))))
+                       (box (particle-x p) (particle-y p) (particle-z p) s s s
+                            (particle-material p) (+ (particle-yaw p) (particle-life p))))))))
 
 ;;; ---------------------------------------------------------------- lights
 

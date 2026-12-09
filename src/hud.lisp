@@ -136,7 +136,16 @@ steady plate."
               do (rect (+ cx i) (+ cy i) size size c k)
                  (rect (- cx i 1) (+ cy i) size size c k)
                  (rect (+ cx i) (- cy i 1) size size c k)
-                 (rect (- cx i 1) (- cy i 1) size size c k))))))
+                 (rect (- cx i 1) (- cy i 1) size size c k))))
+    (when (plusp (game-kill-time game))
+      ;; Kill confirmation: a red X that flies outward and fades.
+      (let* ((k (/ (game-kill-time game) 0.4))
+             (near (round (+ 10 (* 14 (- 1.0 k))))) (far (+ near 10)))
+        (loop for i from near to far
+              do (rect (+ cx i) (+ cy i) 3 3 +red+ k)
+                 (rect (- cx i 2) (+ cy i) 3 3 +red+ k)
+                 (rect (+ cx i) (- cy i 2) 3 3 +red+ k)
+                 (rect (- cx i 2) (- cy i 2) 3 3 +red+ k))))))
 
 (defun draw-direction-marker (game source-x source-z color alpha &optional (radius 90))
   "A chevron on a ring around the crosshair pointing toward a world position."
