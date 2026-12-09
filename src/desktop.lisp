@@ -95,6 +95,10 @@
 (defvar *start-mission* 0
   "Mission played by --smoke and --screenshots runs, set with --mission N (1-based).")
 
+(defvar *start-sector* nil
+  "With --sector N (1-based), play starts straight in that sector of --mission's
+mission, skipping the title; NIL for a normal start.")
+
 (defstruct route-playback
   (sector-index -1) gate-open points)
 
@@ -364,7 +368,9 @@ and when they spell the credits code, roll the credits."
   (let ((game (begin-mission (session-mission session)
                              :difficulty (progress-difficulty (session-progress session))
                              :upgrades (progress-upgrades (session-progress session)))))
-    (when (zerop (session-mission session))
+    (when (and *start-sector* (= (session-mission session) *start-mission*))
+      (skip-to-sector game *start-sector*))
+    (when (and (zerop (session-mission session)) (zerop (game-sector-index game)))
       (setf (game-notice game) "THE SURGE IS RISING  -  RUN THE PUMPS" (game-notice-time game) 6.0))
     (setf (session-game session) game))
   (setf (session-mode session) :play (session-recorded session) nil (session-record session) nil
@@ -625,7 +631,8 @@ seconds, so a capture of one period loops seamlessly.")
 (defun run-frames (smoke timing vsync gc-count playtest screenshots)
   (let* ((automated (or smoke screenshots))
          (session (make-session :progress (if automated (make-progress) (load-progress))
-                                :save (not automated)))
+                                ;; A run started part-way through a mission sets no records.
+                                :save (not (or automated *start-sector*))))
          (mixer (let ((mixer (make-mixer)) (progress (session-progress session)))
                   (set-mixer-volumes mixer (progress-music-volume progress) (progress-effects-volume progress))
                   mixer))
@@ -635,7 +642,7 @@ seconds, so a capture of one period loops seamlessly.")
          heard-warning heard-sentinel-warning mixed-combat
          (previous (lw-ticks-ns)))
     (setf (session-mission session) *start-mission*)
-    (if (or smoke) (start-mission session) (enter-title session))
+    (if (or smoke *start-sector*) (start-mission session) (enter-title session))
     (when screenshots (enter-title session))
     (start-audio-thread mixer
                         (lambda () (if (menu-mode-p session)
@@ -874,15 +881,25 @@ seconds, so a capture of one period loops seamlessly.")
                    (count-if-not #'zerop *missions* :key (lambda (m) (length (mission-sectors m))))))
           (setf *start-mission* (1- number)
                 arguments (append (ldiff arguments tail) (cddr tail))))))
+    (let ((tail (member "--sector" arguments :test #'equal)))
+      (when tail
+        (let* ((sectors (length (mission-sectors (aref *missions* *start-mission*))))
+               (number (and (second tail) (parse-integer (second tail) :junk-allowed t))))
+          (unless (and one-mission number (<= 1 number sectors))
+            (error "--sector needs --mission M and a sector number of that mission (1 to ~D)." sectors))
+          (setf *start-sector* (1- number)
+                arguments (append (ldiff arguments tail) (cddr tail))))))
     (unless (every (lambda (argument) (member argument '("--smoke" "--timing" "--playtest" "--vsync" "--no-vsync") :test #'equal))
                    arguments)
-      (error "Usage: low-water [--smoke] [--screenshots DIR] [--record FILE] [--timing] [--playtest] [--vsync | --no-vsync]"))
+      (error "Usage: low-water [--smoke] [--screenshots DIR] [--record FILE] [--timing] [--playtest] [--vsync | --no-vsync] [--mission M [--sector N]]"))
     (when (and (member "--vsync" arguments :test #'equal)
                (member "--no-vsync" arguments :test #'equal))
       (error "Choose either --vsync or --no-vsync."))
     (when (and (or screenshots (member "--smoke" arguments :test #'equal))
                (member "--vsync" arguments :test #'equal))
       (error "Offscreen smoke checks require software pacing for the audio clock."))
+    (when (and *start-sector* (or screenshots gallery title-loop (member "--smoke" arguments :test #'equal)))
+      (error "--sector is for play; the automated runs drive whole missions."))
     (let* ((smoke (or screenshots (member "--smoke" arguments :test #'equal)))
            (timing (or smoke (member "--timing" arguments :test #'equal)))
            (playtest (member "--playtest" arguments :test #'equal)))

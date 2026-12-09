@@ -322,6 +322,15 @@
     (setf (game-status game) :lost)
     (assert (eq :hard (game-difficulty (retry-game game)))))
   (assert (mission-playable-p 0))
+  ;; --sector: straight into Surge Gallery, armed as a runner who got there.
+  (let* ((game (skip-to-sector (begin-mission 0) 3))
+         (sector (current-sector game)))
+    (assert (= 3 (game-sector-index game)))
+    (assert (equal (sector-start sector) (list (game-x game) (game-z game))))
+    (assert (= (length (sector-machines sector)) (length (game-machines game))))
+    (assert (and (game-has-scatter game) (plusp (game-scatter-reserve game))))
+    (assert (not (game-has-harpoon game))))
+  (assert (game-has-harpoon (skip-to-sector (begin-mission 1) 4)))
   (format t "Campaign progress, difficulty and mission start checks passed.~%"))
 
 (defun check-platforms ()

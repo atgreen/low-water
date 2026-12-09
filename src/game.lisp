@@ -823,6 +823,21 @@ back, and isolating the surge shuts it off."
 (defun last-sector-p (game)
   (= (1+ (game-sector-index game)) (sector-count game)))
 
+(defun skip-to-sector (game index)
+  "Move GAME to the start of sector INDEX (0-based) of its mission, carrying the
+weapons a runner would have recovered on the way."
+  (when (plusp index)
+    (setf (game-sector-index game) (1- index))
+    (advance-sector game)
+    (let ((mission (current-mission game)))
+      (when (and (mission-scatter-sector mission) (> index (mission-scatter-sector mission))
+                 (not (game-has-scatter game)))
+        (setf (game-has-scatter game) t (game-scatter-reserve game) 10))
+      (when (and (mission-harpoon-sector mission) (> index (mission-harpoon-sector mission))
+                 (not (game-has-harpoon game)))
+        (setf (game-has-harpoon game) t (game-harpoon-reserve game) 6))))
+  game)
+
 (defun begin-mission (index &key (difficulty :standard) upgrades)
   "A fresh game at the start of mission INDEX, carrying any UPGRADES earned."
   (if (zerop index)

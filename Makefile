@@ -21,8 +21,9 @@ $(BINARY_DIR)/low-water: package.lisp $(LISP_SOURCES) | deps
 	$(SBCL) --noinform --script $< $@.tmp
 	mv $@.tmp $@
 
+# make play MISSION=1 SECTOR=4 starts straight in that sector (no records are saved).
 play: | deps
-	$(SBCL) --noinform --script launch.lisp
+	$(SBCL) --noinform --script launch.lisp $(if $(MISSION),--mission $(MISSION)) $(if $(SECTOR),--sector $(SECTOR))
 
 # make record plays normally and saves the session, with its audio, to build/playthrough.mp4.
 record: | deps
