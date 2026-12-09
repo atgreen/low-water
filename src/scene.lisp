@@ -63,9 +63,15 @@
     (0.76 0.30 0.26) (0.34 0.46 0.86) (0.70 0.62 0.40))
   "Key light colours; each sector takes one so neighbouring rooms feel different.")
 
+(defparameter +accent-paints+
+  (vector +sea-green+ +yellow-paint+ +verdigris+ +blue-paint+ +red-paint+ +blue-paint+ +enamel+)
+  "The wall band paint that goes with each accent colour.")
+
+(defun accent-index (sector)
+  (mod (reduce #'+ (sector-label sector) :key #'char-code) (length +sector-accents+)))
+
 (defun sector-accent (sector)
-  (aref +sector-accents+ (mod (reduce #'+ (sector-label sector) :key #'char-code)
-                              (length +sector-accents+))))
+  (aref +sector-accents+ (accent-index sector)))
 
 (defun sector-key-lights (sector top)
   "A grid of soft fill lights about every 12 m, hung low enough to reach the floor
@@ -150,6 +156,11 @@ and the undersides of the beams."
               (on-face 0.24 (- top 0.12) length 0.06 0.36 +grate+))
             (when (< (hash01 cx cz 11) 0.22)
               (on-face 0.07 0.40 length 0.12 0.04 +hazard+))
+            ;; A painted band in the sector's colour runs round the room; in the core it
+            ;; sits above the cabinets.
+            (if (= (sector-theme sector) 7)
+                (on-face 0.2 2.32 length 0.12 0.03 (aref +accent-paints+ (accent-index sector)))
+                (on-face 0.07 1.05 length 0.14 0.03 (aref +accent-paints+ (accent-index sector))))
             ;; Steel pilaster at every other bay with a bolted cap.
             (when (evenp (round (+ (/ cx 1.5) (/ cz 1.5))))
               (on-face 0.09 (/ top 2) 0.32 top 0.18 +black-steel+ 0.0 (- (/ length 2)))
@@ -179,6 +190,69 @@ and the undersides of the beams."
                  ;; Vertical conduit.
                  (on-face 0.1 (/ top 2) 0.09 top 0.09 +gunmetal+ 0.0 0.3))))))))
     (values boxes lights)))
+
+(defun sector-number (sector)
+  "SECTOR's 1-based place in its mission."
+  (loop for mission across *missions*
+        for index = (position sector (mission-sectors mission))
+        when index return (1+ index)
+        finally (return 1)))
+
+(defun stencil (boxes text x y z nx nz pixel material)
+  "Paint TEXT centred on the wall face at X Y Z whose normal is NX NZ, as boxes of
+PIXEL metres per glyph dot. Returns BOXES with the dots pushed on."
+  (let* ((rx nz) (rz (- nx))            ; the reader's right, facing the wall
+         (width (* pixel (1- (* 6 (length text)))))
+         (left (- (/ width 2))))
+    (loop for char across text for i from 0
+          for index = (position char +glyph-chars+)
+          when index
+            do (let ((glyph (aref +glyphs+ index)))
+                 (dotimes (row 7)
+                   (let ((bits (aref glyph row)) (col 0))
+                     (loop while (< col 5)
+                           do (if (not (logbitp (- 4 col) bits))
+                                  (incf col)
+                                  (let ((run col))
+                                    (loop while (and (< col 5) (logbitp (- 4 col) bits)) do (incf col))
+                                    (let ((along (+ left (* pixel (+ (* 6 i) run (/ (- col run) 2.0)))))
+                                          (length (* pixel (- col run))))
+                                      (push (list (+ x (* rx along)) (- y (* pixel (- row 3))) (+ z (* rz along))
+                                                  (if (zerop nx) length 0.02) pixel (if (zerop nx) 0.02 length)
+                                                  material 0.0)
+                                            boxes)))))))))
+    boxes))
+
+(defun stencil-faces (sector text-width)
+  "Wall faces with a clear run long enough for a stencil TEXT-WIDTH wide: lists of
+the face point and its normal, at least 10 m apart."
+  (let (faces)
+    (dolist (wall (sector-walls sector))
+      (when (and (> (world-box-height wall) 2.0) (/= (world-box-material wall) +hidden-material+))
+        (loop for (nx nz) in '((1 0) (-1 0) (0 1) (0 -1))
+              for half = (/ (if (zerop nx) (world-box-width wall) (world-box-depth wall)) 2)
+              for fx = (+ (world-box-x wall) (* nx (/ (world-box-width wall) 2)))
+              for fz = (+ (world-box-z wall) (* nz (/ (world-box-depth wall) 2)))
+              when (and (> (* 2 half) (+ text-width 1.0))
+                        (loop for k from -0.5 to 0.5 by 0.1
+                              for along = (* k (+ text-width 0.6))
+                              always (open-point-p sector (+ fx (* nz along) (* nx 0.45))
+                                                   (+ fz (* (- nx) along) (* nz 0.45))))
+                        (notany (lambda (kind)
+                                  (multiple-value-bind (hx hz) (sector-hatch sector kind)
+                                    (< (+ (expt (- fx hx) 2) (expt (- fz hz) 2)) (expt 4.0 2))))
+                                '(:exit :entry))
+                        ;; Keep clear of anything the runner has to find and use.
+                        (notany (lambda (point)
+                                  (and point (< (+ (expt (- fx (first point)) 2) (expt (- fz (second point)) 2))
+                                                (expt (+ 2.0 (/ text-width 2)) 2))))
+                                (list* (sector-panel sector) (sector-valve sector) (sector-terminal sector)
+                                       (sector-breakers sector)))
+                        (notany (lambda (face) (< (+ (expt (- fx (first face)) 2) (expt (- fz (second face)) 2))
+                                                  (expt 10.0 2)))
+                                faces))
+                do (push (list fx fz nx nz) faces))))
+    (nreverse faces)))
 
 (defun sector-lamp-points (sector)
   (or (mapcar (lambda (fitting) (list (world-box-x fitting) (world-box-z fitting)))
@@ -259,6 +333,23 @@ and the undersides of the beams."
             (push (list (- x (* w 0.32)) (* h 0.82) (- z (/ d 2) 0.012) 0.08 0.08 0.02
                         +green-light+ 2.0)
                   boxes))))))))
+    ;; Wayfinding: the sector's number and name stencilled large on up to three walls.
+    (let* ((text (format nil "~2,'0D  ~A" (sector-number sector) (sector-label sector)))
+           (pixel 0.07)
+           (width (* pixel (1- (* 6 (length text))))))
+      (loop for (fx fz nx nz) in (stencil-faces sector width) repeat 3
+            do ;; A dark board, edged in the sector's paint, carries the lettering.
+               (push (list (+ fx (* nx 0.21)) 1.55 (+ fz (* nz 0.21))
+                           (if (zerop nx) (+ width 0.5) 0.03) 0.85 (if (zerop nx) 0.03 (+ width 0.5))
+                           +black-steel+ 0.0)
+                     boxes)
+               (dolist (dy '(-0.46 0.46))
+                 (push (list (+ fx (* nx 0.215)) (+ 1.55 dy) (+ fz (* nz 0.215))
+                             (if (zerop nx) (+ width 0.5) 0.03) 0.07 (if (zerop nx) 0.03 (+ width 0.5))
+                             (aref +accent-paints+ (accent-index sector)) 0.0)
+                       boxes))
+               (setf boxes (stencil boxes text (+ fx (* nx 0.23)) 1.55 (+ fz (* nz 0.23)) nx nz pixel
+                                    (if (= (sector-theme sector) 7) +yellow-paint+ +enamel+)))))
     ;; Ceiling lamps over the marked route; out on the deck, lamp posts instead.
     (dolist (point (sector-lamp-points sector))
       (destructuring-bind (x z) point

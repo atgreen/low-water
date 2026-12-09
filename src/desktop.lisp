@@ -991,6 +991,12 @@ to cross-fade into the start. Lightning is held off so the loop has no jumps."
               (machine-health crawler) 1)
         (shot "02b-lock-wounded" game :frames 30))
       (shot "03-filter" (sector-game 1))
+      (let* ((sector (aref (mission-sectors (aref *missions* 0)) 1))
+             (face (first (stencil-faces sector 6.2))))
+        ;; Stand back from the first stencilled wall and face it.
+        (destructuring-bind (fx fz nx nz) face
+          (shot "03b-filter-stencil" (sector-game 1 :at (list (+ fx (* 6 nx)) (+ fz (* 6 nz)))
+                                                    :yaw (atan (- nx) nz)))))
       (shot "04-filter-far" (sector-game 1 :open t :at '(15.0 -14.0) :yaw pi))
       (shot "05-racks" (sector-game 2))
       (shot "06-surge" (sector-game 3 :at '(9.0 -21.0) :yaw (* 0.8 pi)))
