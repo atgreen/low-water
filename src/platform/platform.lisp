@@ -584,11 +584,15 @@ never holds pointers from the build."
       (gl:depth-mask t)
       (gl:disable :blend)
       (when (plusp (batch-count *weapon*))
+        ;; The weapon's frame has z forward, a mirror of the world's, which flips the
+        ;; winding: cull front faces so the near side of each part is the one drawn.
         (gl:enable :cull-face)
+        (gl:cull-face :front)
         (gl:clear :depth-buffer-bit)
         (gl:uniformi (uniform p "viewModel") 1)
         (gl:uniformf (uniform p "torch") 0f0)
         (draw-batch *weapon* 36)
+        (gl:cull-face :back)
         (gl:uniformi (uniform p "viewModel") 0)))
     (gl:disable :cull-face)
     (gl:disable :depth-test)

@@ -113,6 +113,8 @@ void main() {
   vec3 edgeAxes = abs(N.y) > .5 ? vec3(a.x, a.z, 0) : (abs(N.x) > .5 ? vec3(a.z, a.y, 0) : vec3(a.x, a.y, 0));
   vec2 halfSpan = abs(N.y) > .5 ? vSize.xz*.5 : (abs(N.x) > .5 ? vSize.zy*.5 : vSize.xy*.5);
   float edge = min((1.0-edgeAxes.x)*halfSpan.x, (1.0-edgeAxes.y)*halfSpan.y);
+  // Edge wear is sized for the world; the held weapon's parts are a few centimetres.
+  if (viewModel != 0) edge *= 6.0;
   float n1 = fbm(uv * 1.7), n2 = noise(uv * 11.0);
   vec3 albedo = lin(base); float gloss = 24.0, specular = .25, alpha = 1.0, wet = 0.0;
   if (kind == 0) {
@@ -196,7 +198,16 @@ void main() {
     diffuse += tc * max(dot(N, L), 0.0) * att;
     spec += tc * pow(max(dot(N, L), 0.0), gloss) * att * .6;
   }
+  if (viewModel != 0) {
+    // The held weapon: a warm key from high on the left and a cool rim from behind.
+    vec3 K = normalize(vec3(0.0, 1.0, 0.0)*.8 - rightAxisV*.45 - lookAxis*.35);
+    diffuse += vec3(.30, .27, .23) * max(dot(N, K), 0.0);
+    spec += vec3(.45, .42, .38) * pow(max(dot(N, normalize(K + V)), 0.0), gloss);
+    diffuse += vec3(.05, .07, .09) * pow(1.0 - max(dot(N, V), 0.0), 4.0);
+  }
   vec3 color = albedo * diffuse + spec * specular * (.2 + .8*max(wet, kind == 6 ? 1.0 : .4));
+  // Bevelled edges catch the light on the held weapon.
+  if (viewModel != 0) color += albedo * .35 * (1.0 - smoothstep(.0, .009, edge));
   if (vGlow > 0.0 && kind != 7) color += vec3(1.0, .85, .7) * vGlow;
   vec3 outline = vec3(0.0);
   if (hostile) {
