@@ -239,17 +239,17 @@ implementation can seed one; elsewhere a fresh random state."
    (sector-from-map
     "FILTER HALL" "FIND THE FILTER BYPASS" "CROSS THE DRAINED FILTER BED" "OPEN FILTER BYPASS"
     '("###########"
-      "# a  X    #"
-      "#  B    c #"
-      "# w~ +   w#"
-      "# ~ B   ~ #"
-      "#####G#####"
-      "# P  +    #"
-      "# +B   B $#"
-      "# +    B  #"
-      "#  T S    #"
+      "#X   a  ~ #"
+      "#   ~~  c #"
+      "#3333333  #"
+      "#     w~ w#"
+      "##G########"
+      "# +     P #"
+      "# + B    $#"
+      "#     B   #"
+      "#  T   S  #"
       "###########")
-    '((2 9) (2 6)) '((5 6) (5 3) (5 1))
+    '((7 9) (8 6)) '((2 4) (8 3) (8 1) (1 1))
     :log '("SHIFT LOG 01:52  -  SURGE ALARM.  THE CORE WANTS A FULL SEAL."
            "01:58  -  THE MAINTENANCE UNITS ARE IGNORING CREW BADGES."
            "02:03  -  REYES WENT FOR THE PUMPS.  NO ANSWER SINCE."))
@@ -275,17 +275,17 @@ implementation can seed one; elsewhere a fresh random state."
    (sector-from-map
     "SURGE GALLERY" "REACH THE SURGE ISOLATOR" "REACH THE CONTROL LOCK" "ISOLATE THE SURGE"
     '("#############"
-      "#  d  X  c  #"
-      "# c   +  B  #"
-      "#   B +   d #"
-      "# w ~ + ~ w #"
-      "######G######"
-      "#     +  P  #"
-      "# BBB    +  #"
-      "#  K    KB  #"
+      "#  d  w  c  #"
+      "# c  ~3   d #"
+      "#  B  3  w~X#"
+      "#     3     #"
+      "##G##########"
+      "# +      P  #"
+      "# + B     B #"
+      "#  K  B  K  #"
       "#  S  T     #"
       "#############")
-    '((3 8) (8 8) (8 6) (9 6)) '((6 6) (6 2) (6 1)) :theme 2
+    '((3 8) (9 8) (9 6)) '((2 4) (2 1) (10 1) (10 2) (11 3)) :theme 2
     :log '("BREAKERS WEST, THEN EAST, OR THE ISOLATOR WILL NOT TAKE."
            "THE CORE RE-ARMS THE SEALS FASTER THAN WE CAN TRIP THEM."))
    (sector-from-map
@@ -347,8 +347,8 @@ implementation can seed one; elsewhere a fresh random state."
     '("###############"
       "#X            #"
       "#   ######### #"
-      "# s #LLLLLLL# #"
-      "#   #LcLWLcL# #"
+      "#   #LLLLLLL# #"
+      "# s #LcLWLcL# #"
       "#   #LLLLLLL# #"
       "#   ####D#### #"
       "#     V       #"
@@ -364,18 +364,18 @@ implementation can seed one; elsewhere a fresh random state."
    (sector-from-map
     "VALVE GALLERY" "REACH THE GALLERY CONTROL" "CLEAR THE VALVE GALLERY" "RELEASE THE GALLERY"
     '("#############"
-      "#    X      #"
-      "#  c      c #"
-      "#           #"
-      "#    B+     #"
-      "#  W  +     #"
+      "#  c     X  #"
+      "#   33333 c #"
+      "#   33333   #"
+      "#  W B+     #"
+      "#     +     #"
       "######G######"
       "#     3333Q3#"
       "#  B  3  e $#"
       "#  S 123  T #"
       "#############")
     '((4 9) (6 9) (6 7) (10 7))
-    '((6 5) (6 2) (5 1)) :theme 5
+    '((6 5) (10 4) (10 1) (9 1)) :theme 5
     :log '("WARDENS TURN SLOWLY.  GET BEHIND THEM."
            "THEY VENT AFTER THEY STRIKE.  THAT IS YOUR WINDOW."))
    (sector-from-map
@@ -417,33 +417,33 @@ implementation can seed one; elsewhere a fresh random state."
    (sector-from-map
     "CREST ACCESS" "OPEN THE CREST BULKHEAD" "CROSS THE CREST" "OPEN THE BULKHEAD"
     '("#############"
-      "%     X     %"
-      "%  c  f     %"
-      "%       B c %"
-      "%    B+     %"
-      "######G######"
-      "%  P  +     %"
-      "%  B      T %"
+      "%X      c   %"
+      "%%%%%%%%  f %"
+      "%    B    c %"
+      "%           %"
+      "###G#########"
+      "%  +     P  %"
+      "%     B   T %"
       "%     S     %"
       "#############")
-    '((6 6) (3 6)) '((6 4) (6 2) (6 1)) :theme 6
+    '((9 6)) '((3 4) (9 3) (9 1) (1 1)) :theme 6
     :log '("THE CREST WALK IS THE ONLY DRY ROUTE LEFT TO THE CORE."
            "KEEP LOW BEHIND THE PARAPETS.  THE WIND WILL TRY TO TAKE YOU."))
    (sector-from-map
     "WAVE BREAK" "OPEN THE BREAKWATER GATE" "CROSS THE WAVE BREAK" "OPEN THE BREAKWATER"
     '("###############"
-      "%      X      %"
+      "%  X          %"
       "% B    d   B  %"
       "%   B      d  %"
       "%     f    B  %"
-      "%  B   +B     %"
-      "#######G#######"
-      "%   +     P   %"
-      "%   +  B      %"
+      "%  B      B   %"
+      "###########G###"
+      "%   P      +  %"
+      "%      B   +  %"
       "%  B      T  $%"
-      "%   S         %"
+      "%          S  %"
       "###############")
-    '((4 8) (4 7) (10 7)) '((7 5) (7 3) (7 1)) :theme 6
+    '((4 7)) '((11 5) (3 1)) :theme 6
     :log '("WAVES ARE BREAKING CLEAN OVER THE DECK NOW."
            "GET BEHIND A BREAKWATER BLOCK WHEN THE HORN SOUNDS."))
    (sector-from-map
@@ -465,19 +465,19 @@ implementation can seed one; elsewhere a fresh random state."
    (sector-from-map
     "SPRAY LINE" "OPEN THE SPRAY GATE" "HOLD THE SPRAY LINE" "OPEN THE SPRAY GATE"
     '("#############"
-      "%     X   s %"
-      "% s         %"
-      "%  B  +     %"
-      "% d   +  B  %"
-      "%    B+   d %"
-      "######G######"
-      "%     +  P  %"
+      "%  s      X %"
+      "%   %%%%%%%%%"
+      "%  d      s %"
+      "%%%%%%%%%   %"
+      "%       d   %"
+      "###G#########"
+      "%  +     P  %"
       "%     T  B  %"
       "%  S        %"
       "#############")
-    '((3 7) (9 7)) '((6 5) (6 1)) :theme 6
+    '((3 7) (9 7)) '((3 5) (10 5) (10 3) (2 3) (2 1) (10 1)) :theme 6
     :log '("THE CORE SHAFT IS PAST THE NEXT BULKHEAD."
-           "THE SENTRIES WATCH THE SPRAY LINE.  MOVE BETWEEN THE BLOCKS."))
+           "THE SENTRIES WATCH THE WHOLE LINE.  DO NOT STOP MOVING."))
    (sector-from-map
     "CORE SHAFT" "ARM THE SHAFT HOIST" "HOLD THE SHAFT HEAD" "ARM THE SHAFT HOIST"
     '("#############"
@@ -530,31 +530,31 @@ implementation can seed one; elsewhere a fresh random state."
    (sector-from-map
     "COOLANT SHAFT" "OPEN THE COOLANT SHAFT" "CLIMB ABOVE THE COOLANT" "OPEN THE SHAFT GATE"
     '("#############"
-      "#33333Y33333#"
-      "#3   e e   3#"
-      "#2    W    2#"
-      "#1   B     1#"
-      "######G######"
-      "#  P  +   e #"
-      "#  +  B     #"
+      "#33333333333#"
+      "#3  e   e  3#"
+      "#2    W    Y#"
+      "#1      B   #"
+      "#########G###"
+      "#  P     +e #"
+      "#  +  B  +  #"
       "#  S     T  #"
       "#############")
-    '((3 6)) '((6 4) (2 4) (1 4) (1 2) (1 1) (6 1)) :theme 7
+    '((3 6)) '((9 4) (2 4) (1 4) (1 2) (1 1) (11 1) (11 2) (11 3)) :theme 7
     :log '("THE COOLANT SHAFT IS FULL OF THE THINGS FROM THE LOCKS."
            "THEY FOLLOW THE WATER UP.  KEEP ABOVE IT."))
    (sector-from-map
     "MASTER BUS" "OPEN THE MASTER BUS" "CROSS THE MASTER BUS" "OPEN THE BUS GATE"
     '("#############"
-      "#33333Y33333#"
-      "#3  s   s  3#"
-      "#2  B      2#"
-      "#1 c  +B  c1#"
-      "######G######"
-      "#    +  3Q33#"
-      "#$ B +  3333#"
+      "#Y3333333333#"
+      "#  s    s  3#"
+      "#   B   c  2#"
+      "#      c   1#"
+      "###G#########"
+      "#  +    3Q33#"
+      "#$ +  B 3333#"
       "#  T  S 1233#"
       "#############")
-    '((7 8) (8 8) (10 8) (10 7) (9 6)) '((6 4) (2 4) (1 4) (1 2) (1 1) (6 1)) :theme 7
+    '((7 8) (8 8) (10 8) (10 7) (9 6)) '((3 4) (11 4) (11 2) (11 1) (1 1)) :theme 7
     :log '("THE MAINTENANCE RIG IS IN THE CORE ROOM.  IT BUILT HALF OF THIS PLACE."
            "THE MASTER BREAKER IS BEHIND IT.  THERE IS NO OTHER WAY."))
    (sector-from-map
