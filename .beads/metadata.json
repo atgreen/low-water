@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "low_water",
+  "project_id": "2ada3c00-33db-4e3e-9da3-24e24dca233e"
+}
