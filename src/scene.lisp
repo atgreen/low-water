@@ -61,12 +61,36 @@
 
 (defparameter +sector-accents+
   #((0.30 0.62 0.70) (0.78 0.46 0.20) (0.40 0.66 0.40) (0.62 0.36 0.78)
-    (0.76 0.30 0.26) (0.34 0.46 0.86) (0.70 0.62 0.40))
-  "Key light colours; each sector takes one so neighbouring rooms feel different.")
+    (0.76 0.30 0.26) (0.34 0.46 0.86) (0.74 0.34 0.48))
+  "Key light colours; each sector takes one so neighbouring rooms feel different. None
+is warm white, which is kept for the way forward.")
 
 (defparameter +accent-paints+
-  (vector +sea-green+ +yellow-paint+ +verdigris+ +violet-paint+ +red-paint+ +blue-paint+ +enamel+)
+  (vector +sea-green+ +yellow-paint+ +verdigris+ +violet-paint+ +red-paint+ +blue-paint+ +dark-red+)
   "The wall band paint that goes with each accent colour.")
+
+(defun way-forward (game)
+  "Where the runner should head now, as X Z: the next breaker, then the gate
+control, then the exit hatch, set a metre out from its wall."
+  (let ((sector (current-sector game)))
+    (cond ((next-breaker game) (values-list (next-breaker game)))
+          ((not (game-gate-open game)) (values-list (sector-panel sector)))
+          (t (multiple-value-bind (x z nx nz) (sector-hatch sector :exit)
+               (values (+ x nx) (+ z nz)))))))
+
+(defparameter +way-forward-light+ '(3.4 3.0 2.2)
+  "Warm white, kept for the way forward: no sector accent uses it.")
+
+(defun draw-way-forward-lamp (game)
+  "A caged work lamp over the way forward: hung from the ceiling indoors, on a
+mast out on the open deck."
+  (multiple-value-bind (x z) (way-forward game)
+    (let ((top (dressing-ceiling (sector-dressing (current-sector game)))))
+      (if (open-sky-p (current-sector game))
+          (box (+ x 0.6) 1.6 z 0.1 3.2 0.1 +black-steel+)
+          (box x (- top 0.25) z 0.04 0.5 0.04 +black-steel+))
+      (box x 2.95 z 0.7 0.12 0.4 +black-steel+)
+      (box x 2.88 z 0.6 0.04 0.3 +white-light+ 0.0 3.4))))
 
 (defun sector-place (sector)
   "The index of SECTOR's mission and its 0-based index within that mission."
@@ -102,7 +126,12 @@ and the undersides of the beams."
               nconc (loop for j below nz
                           for x = (+ (- (world-box-x floor) (/ w 2)) (* (/ w nx) (+ i 0.5)))
                           for z = (+ (- (world-box-z floor) (/ d 2)) (* (/ d nz) (+ j 0.5)))
-                          collect (list x (* 0.6 top) z 13.0 (* strength r) (* strength g) (* strength b))))))))
+                          ;; Fainter towards the walls, so the middle of the room and the
+                          ;; way forward stand out.
+                          for edge = (max (abs (/ (- x (world-box-x floor)) (/ w 2)))
+                                          (abs (/ (- z (world-box-z floor)) (/ d 2))))
+                          for k = (* strength (- 1.0 (* 0.5 edge)))
+                          collect (list x (* 0.6 top) z 13.0 (* k r) (* k g) (* k b))))))))
 
 (defvar *dressing-cache* (make-hash-table))
 
@@ -684,6 +713,9 @@ the face point and its normal, at least 10 m apart."
                (incf count)
                (lw-light (float x 1.0) (float y 1.0) (float z 1.0) (float radius 1.0)
                          (float r 1.0) (float g 1.0) (float b 1.0)))))
+      ;; The way forward always makes the cut, even mid-fight.
+      (multiple-value-bind (x z) (way-forward game)
+        (apply #'light x 2.7 z 10.0 +way-forward-light+))
       (dolist (l (fx-lights fx))
         (let ((k (/ (flash-light-life l) (flash-light-span l))))
           (light (flash-light-x l) (flash-light-y l) (flash-light-z l) (flash-light-radius l)
@@ -1242,6 +1274,7 @@ head, three glowing coolant cores on pods, and its sweeping cutting beam."
                     (* 3.0 (fx-flash fx)) (* 3.4 (fx-flash fx)) (* 4.2 (fx-flash fx)))
               (car dynamic))))
     (draw-markers sector time)
+    (draw-way-forward-lamp game)
     (draw-gate game sector time dynamic)
     (draw-controls game sector time dynamic)
     (draw-water game sector)

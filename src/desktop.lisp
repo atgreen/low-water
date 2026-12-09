@@ -1006,6 +1006,8 @@ to cross-fade into the start. Lightning is held off so the loop has no jumps."
               (machine-health crawler) 1)
         (shot "02b-lock-wounded" game :frames 30))
       (shot "03-filter" (sector-game 1))
+      ;; From the start, turned toward the gate control under its way-forward lamp.
+      (shot "03c-filter-way" (sector-game 1 :yaw (* 1.2 pi)))
       (let* ((sector (aref (mission-sectors (aref *missions* 0)) 1))
              (face (first (stencil-faces sector 6.2))))
         ;; Stand back from the first stencilled wall and face it.
