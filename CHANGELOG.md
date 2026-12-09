@@ -7,6 +7,49 @@ All notable changes to Low Water are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-09
+
+A level-design release: sectors no longer share one floor plan, rooms rise
+and fall, the way forward is lit, and the first set pieces arrive.
+
+### Added
+
+- Ceilings vary: each indoor sector has a tall bay, 5.6 to 8 m, over its
+  combat room, with a railed gallery ledge, ribs and lamps high on the walls,
+  and a low crawlway in its start room.
+- A warm caged work lamp hangs over the way forward (the next breaker, the
+  gate control, then the exit), and that colour is kept for it alone.
+- Set pieces: a burst water main pours into Surge Gallery's breaker room and
+  chokes back with each breaker reset; a great sluice wheel in Lock Approach
+  turns as the lock floods, beside depth marks and a counterweight; Drowning
+  Chamber has a tide line at the surge's highest level and an abandoned bank
+  of crew lockers.
+- `--mission M --sector N` (or `make play MISSION=M SECTOR=N`) starts play
+  straight in one sector, for testing; such runs save no records.
+- The version shows on the title screen; `--version` prints it and `--help`
+  lists the options.
+
+### Changed
+
+- Eight sectors are redrawn with off-centre gates and exits seen early but
+  reached the long way round; at most one sector per mission runs straight
+  from gate to exit.
+- Combat rooms have a foothold of cover just inside the gate, machines no
+  longer wait beside it, and mirrored rows of cover are broken up.
+- Fights use two kinds of machine, three at a mission's climax, and each new
+  kind first appears beside a familiar one.
+- No two sectors of a mission share an accent colour, coloured fill light
+  fades toward the walls, and floors, ceilings and concrete are lighter.
+- Sentinel heads turn smoothly, sweep while they cannot see you, and fire
+  only once they face you; their lasers slope from the lens to your height.
+- The campaign screen is spaced out and centred.
+- Storm deck gates sink into the deck instead of rising into the sky.
+
+### Fixed
+
+- `--help` and `--version` on the packaged executable were answered by the
+  SBCL runtime instead of the game.
+
 ## [1.1.0] - 2026-12-08
 
 A polish release: machines, weapons and rooms read better, kills land harder,
@@ -128,5 +171,6 @@ rising.
   `CREDITS.md` records the origin and terms of every shipped asset and bundled
   library.
 
+[1.2.0]: https://github.com/atgreen/low-water/releases/tag/v1.2.0
 [1.1.0]: https://github.com/atgreen/low-water/releases/tag/v1.1.0
 [1.0.0]: https://github.com/atgreen/low-water/releases/tag/v1.0.0
