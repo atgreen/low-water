@@ -85,12 +85,18 @@ control, then the exit hatch, set a metre out from its wall."
   "A caged work lamp over the way forward: hung from the ceiling indoors, on a
 mast out on the open deck."
   (multiple-value-bind (x z) (way-forward game)
-    (let ((top (dressing-ceiling (sector-dressing (current-sector game)))))
-      (if (open-sky-p (current-sector game))
+    (let* ((sector (current-sector game))
+           (ceiling (or (ceiling-height sector x z) (dressing-ceiling (sector-dressing sector))))
+           (y (way-forward-lamp-height sector x z)))
+      (if (open-sky-p sector)
           (box (+ x 0.6) 1.6 z 0.1 3.2 0.1 +black-steel+)
-          (box x (- top 0.25) z 0.04 0.5 0.04 +black-steel+))
-      (box x 2.95 z 0.7 0.12 0.4 +black-steel+)
-      (box x 2.88 z 0.6 0.04 0.3 +white-light+ 0.0 3.4))))
+          (box x (/ (+ ceiling y) 2) z 0.04 (- ceiling y) 0.04 +black-steel+))
+      (box x y z 0.7 0.12 0.4 +black-steel+)
+      (box x (- y 0.07) z 0.6 0.04 0.3 +white-light+ 0.0 3.4))))
+
+(defun way-forward-lamp-height (sector x z)
+  "Hung at the usual height, or just under a crawlway ceiling."
+  (min 2.95 (- (or (ceiling-height sector x z) 9.0) 0.3)))
 
 (defun sector-place (sector)
   "The index of SECTOR's mission and its 0-based index within that mission."
@@ -297,6 +303,67 @@ the face point and its normal, at least 10 m apart."
               (sector-fittings sector))
       '((2.0 -2.0) (6.0 -2.0) (2.0 -7.2) (6.0 -7.2))))
 
+(defun dress-ceilings (sector boxes lights lamp-color)
+  "Ceiling slabs at each tile's own height. Round a tall bay the walls carry on up,
+ribbed, with a gallery ledge at the usual ceiling height and sodium lamps high on
+the walls; where a lower ceiling meets a higher one, a downstand closes the gap."
+  (let* ((grid (sector-ceilings sector))
+         (material (theme-wall-material (sector-theme sector))))
+    (destructuring-bind (rows columns) (array-dimensions grid)
+      (flet ((height (r c) (if (array-in-bounds-p grid r c) (aref grid r c) 0.0)))
+        (dotimes (r rows)
+          ;; One slab for each run of equal height along the row.
+          (let ((c 0))
+            (loop while (< c columns)
+                  do (let ((h (height r c)) (start c))
+                       (loop while (and (< c columns) (= (height r c) h)) do (incf c))
+                       (when (plusp h)
+                         (destructuring-bind (x0 z) (tile-point start r)
+                           (let ((x1 (first (tile-point (1- c) r))))
+                             (push (list (/ (+ x0 x1) 2) (+ h 0.1) z (+ (- x1 x0) 3.0) 0.2 3.0 +ceiling+ 0.0)
+                                   boxes))))))))
+        (dotimes (r rows)
+          (dotimes (c columns)
+            (let ((h (height r c)))
+              (when (plusp h)
+                (destructuring-bind (x z) (tile-point c r)
+                  (loop for (dc dr) in '((1 0) (-1 0) (0 1) (0 -1))
+                        for nx = (float dc 1.0) for nz = (float (- dr) 1.0)
+                        for beside = (height (+ r dr) (+ c dc))
+                        for wall = (not (plusp beside))
+                        for low = (if wall +room-height+ beside)
+                        when (> h (+ low 0.01))
+                          do (flet ((on-edge (out y along tall thick mat &optional (glow 0.0) (shift 0.0))
+                                      ;; A box on this edge, OUT metres beyond it (into the
+                                      ;; neighbour), SHIFT along it.
+                                      (let ((bx (+ x (* nx (+ 1.5 out)) (* nz shift)))
+                                            (bz (+ z (* nz (+ 1.5 out)) (* nx shift))))
+                                        (push (list bx y bz (if (zerop nx) along thick) tall
+                                                    (if (zerop nx) thick along) mat glow)
+                                              boxes))))
+                               (on-edge (if wall 0.1 0.0) (/ (+ low h) 2) (if wall 3.2 3.0) (- h low)
+                                        0.2 material)
+                               (when (and wall (> h (+ +room-height+ 1.5)))
+                                 ;; Rib, gallery ledge with its railing, and now and then a lamp.
+                                 (on-edge -0.1 (/ (+ low h) 2) 0.3 (- h low) 0.2 +black-steel+)
+                                 (on-edge -0.45 (- +room-height+ 0.05) 3.0 0.1 0.9 +grate+)
+                                 (on-edge -0.12 (- +room-height+ 0.2) 3.0 0.2 0.24 +black-steel+)
+                                 (on-edge -0.88 (+ +room-height+ 1.0) 3.0 0.05 0.05 +yellow-paint+)
+                                 (on-edge -0.88 (+ +room-height+ 0.5) 3.0 0.04 0.04 +black-steel+)
+                                 (on-edge -0.88 (+ +room-height+ 0.5) 0.05 1.0 0.05 +black-steel+)
+                                 (when (< (hash01 x z nx nz 17) 0.34)
+                                   (on-edge -0.12 (- h 1.2) 0.46 0.34 0.2 +black-steel+ 0.0 0.8)
+                                   (on-edge -0.22 (- h 1.2) 0.36 0.1 0.06 +orange-light+ 3.2 0.8)
+                                   (push (list (- (+ x (* nx 1.0)) (* nz -0.8)) (- h 1.4) (+ z (* nz 1.0) (* nx 0.8))
+                                               6.0 1.9 0.95 0.38)
+                                         lights)))))
+                  (when (and (> h (+ +room-height+ 1.5)) (evenp r) (evenp c))
+                    ;; Fill light up in the bay, so its height reads.
+                    (push (list x (- h 1.2) z (* 1.4 h)
+                                (* 0.9 (first lamp-color)) (* 0.9 (second lamp-color)) (* 0.9 (third lamp-color)))
+                          lights)))))))))
+    (values boxes lights)))
+
 (defun build-dressing (sector)
   (let* ((top (wall-top sector))
          (floor (sector-floor sector))
@@ -305,9 +372,11 @@ the face point and its normal, at least 10 m apart."
          boxes lights vents)
     ;; Ceiling slab and cross beams, unless this is the open deck.
     (unless (open-sky-p sector)
-      (push (list (world-box-x floor) (+ top 0.1) (world-box-z floor)
-                  (world-box-width floor) 0.2 (world-box-depth floor) +ceiling+ 0.0)
-            boxes)
+      (if (sector-ceilings sector)
+          (multiple-value-setq (boxes lights) (dress-ceilings sector boxes lights lamp-color))
+          (push (list (world-box-x floor) (+ top 0.1) (world-box-z floor)
+                      (world-box-width floor) 0.2 (world-box-depth floor) +ceiling+ 0.0)
+                boxes))
       (let* ((x0 (- (world-box-x floor) (/ (world-box-width floor) 2)))
              (count (floor (world-box-width floor) 3.0)))
         (loop for i from 1 below count
@@ -398,14 +467,22 @@ the face point and its normal, at least 10 m apart."
               (push (list (- px 0.7) 3.12 z 0.36 0.1 0.22 +white-light+ 2.0) boxes)
               (push (list (- px 0.7) 2.9 z 8.0 (first lamp-color) (second lamp-color) (third lamp-color))
                     lights))
-            (progn
-              (push (list x (- top 0.08) z 1.5 0.12 0.34 +black-steel+ 0.0) boxes)
-              (push (list x (- top 0.15) z 1.3 0.04 0.18 +white-light+ 2.2) boxes)
-              (push (list x (- top 0.45) z 7.5 (first lamp-color) (second lamp-color) (third lamp-color))
+            (let* ((ceiling (or (ceiling-height sector x z) top))
+                   (hang (min top ceiling)))
+              (when (> ceiling hang)
+                ;; Up in a tall bay the lamp hangs on a rod at the usual height.
+                (push (list x (/ (+ ceiling hang) 2) z 0.05 (- ceiling hang) 0.05 +black-steel+ 0.0) boxes))
+              (push (list x (- hang 0.08) z 1.5 0.12 0.34 +black-steel+ 0.0) boxes)
+              (push (list x (- hang 0.15) z 1.3 0.04 0.18 +white-light+ 2.2) boxes)
+              (push (list x (- hang 0.45) z 7.5 (first lamp-color) (second lamp-color) (third lamp-color))
                     lights)))))
     ;; Storm vents in the ceiling let lightning and rain in.
     (let ((spots (remove-if-not (lambda (point) (and (not (open-sky-p sector))
-                                                     (open-point-p sector (first point) (second point))))
+                                                     (open-point-p sector (first point) (second point))
+                                                     (< (abs (- (or (ceiling-height sector (first point) (second point))
+                                                                    top)
+                                                                top))
+                                                        0.01)))
                                 (loop for (x z) in (sector-lamp-points sector)
                                       collect (list (+ x 1.5) (- z 1.5))))))
       (loop for (x z) in spots for i from 0
@@ -639,8 +716,9 @@ the face point and its normal, at least 10 m apart."
         (setf (fx-drip-time fx) (+ 0.05 (fx-random fx 0.35)))
         (let* ((lamps (sector-lamp-points (current-sector game)))
                (lamp (nth (floor (fx-random fx (float (length lamps)))) lamps)))
-          (spawn fx :drip (+ (first lamp) (- (fx-random fx 3.0) 1.5)) (- (dressing-ceiling dressing) 0.2)
-                 (+ (second lamp) (- (fx-random fx 3.0) 1.5)) 0.0 -1.0 0.0 1.2 0.015 +rain-glow+)))
+          (let ((x (+ (first lamp) (- (fx-random fx 3.0) 1.5))) (z (+ (second lamp) (- (fx-random fx 3.0) 1.5))))
+            (spawn fx :drip x (- (or (ceiling-height (current-sector game) x z) (dressing-ceiling dressing)) 0.2)
+                   z 0.0 -1.0 0.0 1.2 0.015 +rain-glow+))))
       ;; Spray flung off a breaking wave's crest.
       (let ((front (game-wave-front game)))
         (when front
@@ -715,7 +793,8 @@ the face point and its normal, at least 10 m apart."
                          (float r 1.0) (float g 1.0) (float b 1.0)))))
       ;; The way forward always makes the cut, even mid-fight.
       (multiple-value-bind (x z) (way-forward game)
-        (apply #'light x 2.7 z 10.0 +way-forward-light+))
+        (apply #'light x (- (way-forward-lamp-height (current-sector game) x z) 0.25) z 10.0
+               +way-forward-light+))
       (dolist (l (fx-lights fx))
         (let ((k (/ (flash-light-life l) (flash-light-span l))))
           (light (flash-light-x l) (flash-light-y l) (flash-light-z l) (flash-light-radius l)

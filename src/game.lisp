@@ -48,10 +48,49 @@ implementation can seed one; elsewhere a fresh random state."
   ;; A crew log terminal, and the lines it shows.
   terminal log
   ;; Hidden salvage caches.
-  caches)
+  caches
+  ;; Ceiling height over each tile, indexed (row column), 0.0 under solid wall;
+  ;; NIL where the whole sector has the one ceiling on top of its walls.
+  ceilings)
 
 (defun tile-point (column row)
   (list (* 3.0 column) (* -3.0 row)))
+
+(defconstant +room-height+ 3.2 "Wall height, and the ceiling over most of a sector.")
+(defconstant +low-ceiling+ 2.4 "A crawlway ceiling: clear of a jump from the floor, no more.")
+
+(defun ceiling-height (sector x z)
+  "The ceiling over X Z, or NIL where SECTOR has no ceiling map or X Z is in a wall."
+  (let ((grid (sector-ceilings sector))
+        (row (round z -3.0)) (column (round x 3.0)))
+    (when (and grid (array-in-bounds-p grid row column))
+      (let ((h (aref grid row column)))
+        (and (plusp h) h)))))
+
+(defun ceiling-map (map regions)
+  "Heights over each tile of MAP: the room height, raised or lowered by REGIONS of
+(column row columns rows height). Under a low ceiling there is no climbing, and
+nothing tall stands next to it: no hatch, gate or lock gate."
+  (let* ((rows (length map)) (columns (length (first map)))
+         (grid (make-array (list rows columns) :element-type 'single-float :initial-element 0.0)))
+    (flet ((tile (row column) (char (nth row map) column)))
+      (dotimes (row rows)
+        (dotimes (column columns)
+          (unless (find (tile row column) "#%G")
+            (setf (aref grid row column) +room-height+))))
+      (loop for (column row columns* rows* height) in regions
+            do (loop for r from row below (+ row rows*)
+                     do (loop for c from column below (+ column columns*)
+                              when (plusp (aref grid r c))
+                                do (when (< height +room-height+)
+                                     (assert (not (find (tile r c) "123QYRLvDfSXG")) ()
+                                             "Low ceiling over ~A at ~D ~D." (tile r c) c r)
+                                     (loop for (dc dr) in '((1 0) (-1 0) (0 1) (0 -1))
+                                           do (assert (not (find (tile (+ r dr) (+ c dc)) "SXYGD")) ()
+                                                      "Low ceiling beside ~A at ~D ~D."
+                                                      (tile (+ r dr) (+ c dc)) c r)))
+                                   (setf (aref grid r c) (float height 1.0))))))
+    grid))
 
 (defconstant +walkway-material+ 38
   "Platforms and stairs; any wall lower than +STEP-HEIGHT+ above the feet can be stepped onto.")
@@ -76,7 +115,7 @@ implementation can seed one; elsewhere a fresh random state."
     (append (tile-point column row) (when action (list action)))))
 
 (defun sector-from-map (label objective approach prompt map panel-route exit-route
-                        &key (theme 1) log)
+                        &key (theme 1) log ceilings)
   (let* ((columns (length (first map)))
          (rows (length map))
          (floor (make-world-box :x (* 1.5 (1- columns)) :y -0.1 :z (* -1.5 (1- rows))
@@ -208,7 +247,8 @@ implementation can seed one; elsewhere a fresh random state."
                  ;; Route points are (column row) or (column row :use) to work a control there.
                  :panel-route (mapcar #'route-point panel-route)
                  :exit-route (mapcar #'route-point exit-route)
-                 :reserves (nreverse reserves) :breakers (nreverse breakers))))
+                 :reserves (nreverse reserves) :breakers (nreverse breakers)
+                 :ceilings (when ceilings (ceiling-map map ceilings)))))
 
 (defparameter *walls*
   (list (make-world-box :x 0 :y 1.5 :z -5 :width 0.4 :height 3 :depth 10 :material 1)
@@ -250,6 +290,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#  T   S  #"
       "###########")
     '((7 9) (8 6)) '((2 4) (8 3) (8 1) (1 1))
+    :ceilings '((1 1 9 4 6.4) (4 6 3 2 2.4))
     :log '("SHIFT LOG 01:52  -  SURGE ALARM.  THE CORE WANTS A FULL SEAL."
            "01:58  -  THE MAINTENANCE UNITS ARE IGNORING CREW BADGES."
            "02:03  -  REYES WENT FOR THE PUMPS.  NO ANSWER SINCE."))
@@ -269,6 +310,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#  S  T   +   #"
       "###############")
     '((10 11) (10 7)) '((3 7) (3 4) (12 4) (12 1)) :theme 1
+    :ceilings '((1 1 13 2 5.6) (5 4 5 2 2.4))
     :log '("THE SCREEN RACKS ARE CHOKED WITH STORM DEBRIS."
            "SKITTERS CLEAR THE BARS.  TONIGHT THEY ARE CLEARING US OUT."
            "I LEFT THE RACK SCATTERGUN BY THE HOIST.  TAKE IT."))
@@ -286,6 +328,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#  S  T     #"
       "#############")
     '((3 8) (9 8) (9 6)) '((2 4) (2 1) (10 1) (10 2) (11 3)) :theme 2
+    :ceilings '((1 1 11 4 7.2) (5 7 3 2 2.4))
     :log '("BREAKERS WEST, THEN EAST, OR THE ISOLATOR WILL NOT TAKE."
            "THE CORE RE-ARMS THE SEALS FASTER THAN WE CAN TRIP THEM."))
    (sector-from-map
@@ -304,6 +347,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#       T  S  #"
       "###############")
     '((2 11) (2 7)) '((12 7) (12 4) (2 4) (2 1)) :theme 2
+    :ceilings '((1 1 13 4 6.0) (3 8 5 3 2.4))
     :log '("IF THE MANIFOLD DOES NOT VENT, THE INTAKE WALL GOES."
            "THE OTHERS MADE THE CHANNEL.  I STAYED FOR THE LAST VALVE."))
    (sector-from-map
@@ -319,6 +363,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#  S   T    #"
       "#############")
     '((3 6)) '((6 6) (6 4) (6 2) (6 1)) :theme 3
+    :ceilings '((1 1 11 4 7.2) (8 6 4 3 2.4))
     :log '("THE CHANNEL OPENS FROM THIS DECK.  THE CORE WILL FIGHT FOR IT."
            "IT PURGES THE DECK WHEN THE RELAY ARMS.  RELOAD WHILE IT FLOODS."))))
 
@@ -340,6 +385,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#############")
     '((10 8) (8 8) (6 8) (6 7 :use) (4 7) (2 7) (2 6))
     '((2 4) (6 4) (6 2) (6 1)) :theme 5
+    :ceilings '((1 1 11 4 6.4) (9 6 3 2 2.4))
     :log '("LOCK CHAMBERS: FLOOD TO RISE, DRAIN TO FALL.  SIMPLE."
            "THE UPPER CONTROL CAN ONLY BE REACHED ON THE WATER."))
    (sector-from-map
@@ -359,6 +405,7 @@ implementation can seed one; elsewhere a fresh random state."
       "###############")
     '((3 9) (7 9))
     '((8 7) (6 7 :use) (2 7) (2 1) (1 1)) :theme 5
+    :ceilings '((1 1 3 7 7.2) (4 7 4 1 2.4))
     :log '("THREE UNITS ARE PARKED IN THE CHAMBER.  ITS VALVE IS OUTSIDE."
            "SALT WATER AND MOTORS DO NOT MIX."))
    (sector-from-map
@@ -376,6 +423,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#############")
     '((4 9) (6 9) (6 7) (10 7))
     '((6 5) (10 4) (10 1) (9 1)) :theme 5
+    :ceilings '((1 1 11 5 6.0) (1 7 4 1 2.4))
     :log '("WARDENS TURN SLOWLY.  GET BEHIND THEM."
            "THEY VENT AFTER THEY STRIKE.  THAT IS YOUR WINDOW."))
    (sector-from-map
@@ -393,6 +441,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#############")
     '((2 7) (4 7) (5 7) (6 7 :use) (8 7) (10 7) (10 6))
     '((10 4) (7 4) (7 1)) :theme 5
+    :ceilings '((1 1 11 4 6.4) (1 6 3 1 2.4))
     :log '("SOMETHING CAME IN WITH THE TIDE.  LONG.  FAST.  IT GLOWS."
            "THEY ONLY HUNT IN DEEP WATER.  STAY OUT OF IT WHEN YOU CAN."))
    (sector-from-map
@@ -409,6 +458,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#############")
     '((3 6))
     '((6 6) (6 4) (6 2) (6 1)) :theme 5
+    :ceilings '((1 1 11 4 7.2) (8 6 4 2 2.4))
     :log '("ARM THE SEA LOCK AND THE OUTER ROUTE TO THE CORE OPENS."
            "THE CORE IS LISTENING ON EVERY CHANNEL.  SO AM I."))))
 
@@ -509,6 +559,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#3321  T S  #"
       "#############")
     '((5 8) (4 8) (2 8) (2 6) (3 6)) '((6 4) (2 4) (1 4) (1 2) (1 1) (6 1)) :theme 7
+    :ceilings '((1 1 11 4 6.4) (9 6 3 1 2.4))
     :log '("THE PUMPS ARE DEAD.  THE CORE HAS OPENED ITS OWN FLOODGATES."
            "GET UP AND STAY UP.  THE FLOOR WILL NOT STAY DRY FOR LONG."))
    (sector-from-map
@@ -525,6 +576,7 @@ implementation can seed one; elsewhere a fresh random state."
       "# S          $#"
       "###############")
     '((9 9) (9 8) (8 8) (8 6) (11 6)) '((7 4) (12 4) (12 3) (12 1) (1 1)) :theme 7
+    :ceilings '((1 1 13 4 5.6) (1 6 3 2 2.4))
     :log '("EVERY RACK IN HERE IS RUNNING THE SAME ORDER: HOLD THE CORE."
            "IT IS NOT MALICE.  IT IS A FLOOD PLAN WITH NOBODY LEFT TO STOP IT."))
    (sector-from-map
@@ -540,6 +592,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#  S     T  #"
       "#############")
     '((3 6)) '((9 4) (2 4) (1 4) (1 2) (1 1) (11 1) (11 2) (11 3)) :theme 7
+    :ceilings '((1 1 11 4 8.0) (4 6 4 2 2.4))
     :log '("THE COOLANT SHAFT IS FULL OF THE THINGS FROM THE LOCKS."
            "THEY FOLLOW THE WATER UP.  KEEP ABOVE IT."))
    (sector-from-map
@@ -555,6 +608,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#  T  S 1233#"
       "#############")
     '((7 8) (8 8) (10 8) (10 7) (9 6)) '((3 4) (11 4) (11 2) (11 1) (1 1)) :theme 7
+    :ceilings '((1 1 11 4 6.4) (4 6 3 1 2.4))
     :log '("THE MAINTENANCE RIG IS IN THE CORE ROOM.  IT BUILT HALF OF THIS PLACE."
            "THE MASTER BREAKER IS BEHIND IT.  THERE IS NO OTHER WAY."))
    (sector-from-map
@@ -571,6 +625,7 @@ implementation can seed one; elsewhere a fresh random state."
       "#     S       #"
       "###############")
     '((3 8)) '((7 6) (2 6) (1 5) (1 3) (1 1) (6 1)) :theme 7
+    :ceilings '((1 1 13 6 8.0) (9 8 5 2 2.4))
     :log '("ITS COOLANT CORES ARE THE ONLY SOFT PARTS.  THREE OF THEM."
            "WHEN THE BEAM COMES ROUND, GET OVER IT OR GET UP HIGH."))))
 
@@ -1558,7 +1613,11 @@ sight for half a second, then fire a quick bolt, and keep moving."
     (when (< distance 6.0) (setf (game-intensity game) (max (game-intensity game) 2)))
     (decf (machine-mode-time machine) dt)
     (let* ((ux (/ dx distance)) (uz (/ dz distance))
-           (bob (+ 2.4 (* 0.25 (sin (+ (* 2.1 (game-time game)) (machine-phase machine))))))
+           (bob (min (+ 2.4 (* 0.25 (sin (+ (* 2.1 (game-time game)) (machine-phase machine)))))
+                     ;; Under a crawlway ceiling it drops to fly beneath it.
+                     (- (or (ceiling-height (current-sector game) (machine-x machine) (machine-z machine))
+                            9.0)
+                        0.5)))
            (eye (eye-height game))
            (visible (clear-line-p game (machine-x machine) (machine-lift machine) (machine-z machine)
                                   distance dx dz)))

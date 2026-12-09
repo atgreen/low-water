@@ -1018,6 +1018,9 @@ to cross-fade into the start. Lightning is held off so the loop has no jumps."
           (shot "03b-filter-stencil" (sector-game 1 :at (list (+ fx (* 6 nx)) (+ fz (* 6 nz)))
                                                     :yaw (atan (- nx) nz)))))
       (shot "04-filter-far" (sector-game 1 :open t :at '(6.5 -12.8) :yaw (* 0.85 pi)))
+      ;; Up into the filter bed's tall bay, and back along the crawlway from the control.
+      (shot "04b-filter-bay" (sector-game 1 :open t :at '(12.0 -12.5) :yaw (* 0.75 pi) :pitch 0.35))
+      (shot "04c-filter-low" (sector-game 1 :at '(24.0 -19.5) :yaw (* -0.5 pi)))
       (shot "05-racks" (sector-game 2))
       (shot "06-surge" (sector-game 3 :at '(9.0 -21.0) :yaw (* 0.8 pi)))
       (shot "07-surge-water" (sector-game 3 :open nil :at '(7.0 -12.8) :yaw (* 0.75 pi) :pitch -0.15))
