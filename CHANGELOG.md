@@ -7,7 +7,10 @@ All notable changes to Low Water are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-08
+
+A polish release: machines, weapons and rooms read better, kills land harder,
+and play sessions can be recorded with sound.
 
 ### Added
 
@@ -125,4 +128,5 @@ rising.
   `CREDITS.md` records the origin and terms of every shipped asset and bundled
   library.
 
+[1.1.0]: https://github.com/atgreen/low-water/releases/tag/v1.1.0
 [1.0.0]: https://github.com/atgreen/low-water/releases/tag/v1.0.0
