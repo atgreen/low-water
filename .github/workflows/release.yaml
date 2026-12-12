@@ -348,12 +348,13 @@ jobs:
           echo "$sbclPath" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
 
       - name: Fetch SDL 3
+        shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # The latest stable SDL 3 release's 64-bit Windows runtime.
           gh release download --repo libsdl-org/SDL --pattern 'SDL3-*-win32-x64.zip' --dir sdl
-          unzip -o sdl/SDL3-*-win32-x64.zip -d sdl
+          Expand-Archive -Path "sdl/SDL3-*-win32-x64.zip" -DestinationPath sdl -Force
           ls sdl
 
       - name: Build low-water.exe
