@@ -7,6 +7,14 @@ All notable changes to Low Water are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-12
+
+### Changed
+
+- The title theme opens with a softer solo violin an octave lower, with
+  more space between phrases. Horns take the lead in the second half,
+  and the storm recedes behind the orchestra.
+
 ## [1.2.0] - 2026-12-09
 
 A level-design release: sectors no longer share one floor plan, rooms rise
@@ -171,6 +179,7 @@ rising.
   `CREDITS.md` records the origin and terms of every shipped asset and bundled
   library.
 
+[1.2.1]: https://github.com/atgreen/low-water/releases/tag/v1.2.1
 [1.2.0]: https://github.com/atgreen/low-water/releases/tag/v1.2.0
 [1.1.0]: https://github.com/atgreen/low-water/releases/tag/v1.1.0
 [1.0.0]: https://github.com/atgreen/low-water/releases/tag/v1.0.0
