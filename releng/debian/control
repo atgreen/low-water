@@ -3,9 +3,8 @@ Section: games
 Priority: optional
 Maintainer: Anthony Green <green@moxielogic.com>
 Build-Depends: debhelper-compat (= 13),
-               sbcl,
-               make,
-               libgl1
+               egcl (>= 0.1.1),
+               make
 Standards-Version: 4.6.2
 Homepage: https://github.com/atgreen/low-water
 Vcs-Browser: https://github.com/atgreen/low-water

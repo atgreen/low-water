@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      game_version: ${{ steps.version.outputs.game_version }}
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -51,6 +52,7 @@ jobs:
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "game_version=$ASD_VERSION" >> "$GITHUB_OUTPUT"
 
   # ========================================
   # Vendor the Lisp libraries with ocicl, collect their licenses, run the tests
@@ -106,7 +108,7 @@ jobs:
   # Fedora RPM
   # ========================================
   build-rpm:
-    needs: [fetch-deps, extract-version]
+    needs: [extract-version]
     runs-on: ubuntu-latest
     container:
       image: fedora:latest
@@ -116,14 +118,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
-      - name: Download vendored dependencies and credits
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: deps
-          path: .
-
       - name: Install build dependencies
-        run: dnf install -y rpm-build rpmdevtools rpm-sign sbcl make libglvnd-glx tar gzip
+        run: |
+          dnf install -y rpm-build rpmdevtools rpm-sign make tar gzip ca-certificates
+          sh releng/install-egcl.sh rpm
 
       - name: Create source tarball
         run: |
@@ -174,7 +172,7 @@ jobs:
   # Debian/Ubuntu DEB
   # ========================================
   build-deb:
-    needs: [fetch-deps, extract-version]
+    needs: [extract-version]
     runs-on: ubuntu-latest
     container:
       image: debian:stable
@@ -184,16 +182,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
-      - name: Download vendored dependencies and credits
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: deps
-          path: .
-
       - name: Install build dependencies
         run: |
           apt-get update
-          apt-get install -y debhelper devscripts sbcl make libgl1 gpg debsigs
+          apt-get install -y debhelper devscripts make gpg debsigs curl ca-certificates
+          sh releng/install-egcl.sh deb
 
       - name: Check the runtime dependencies exist
         run: |
@@ -236,7 +229,7 @@ jobs:
   # Install the packages on clean systems: their dependencies must resolve
   # ========================================
   test-rpm-install:
-    needs: [build-rpm]
+    needs: [build-rpm, extract-version]
     runs-on: ubuntu-latest
     container:
       image: fedora:latest
@@ -247,15 +240,18 @@ jobs:
           name: rpm-packages
           path: .
       - name: Install
+        env:
+          VERSION: ${{ needs.extract-version.outputs.game_version }}
         run: |
           dnf install -y ./low-water-*.x86_64.rpm
           rpm -q --requires low-water | grep -E 'SDL3|libglvnd-glx'
-          test -x /usr/bin/low-water
+          test "$(tail -c 8 /usr/bin/low-water)" = EGCLAPP1
+          /usr/bin/low-water --version | grep -Fx "low-water $VERSION"
           test -f /usr/share/applications/low-water.desktop
           rpm -e low-water
 
   test-deb-install:
-    needs: [build-deb]
+    needs: [build-deb, extract-version]
     runs-on: ubuntu-latest
     container:
       image: debian:stable
@@ -266,11 +262,14 @@ jobs:
           name: deb-packages
           path: .
       - name: Install
+        env:
+          VERSION: ${{ needs.extract-version.outputs.game_version }}
         run: |
           apt-get update
           apt-get install -y ./low-water_*_amd64.deb
           dpkg -s low-water | grep -E '^Depends:.*libsdl3-0'
-          test -x /usr/games/low-water
+          test "$(tail -c 8 /usr/games/low-water)" = EGCLAPP1
+          /usr/games/low-water --version | grep -Fx "low-water $VERSION"
           test -f /usr/share/applications/low-water.desktop
           apt-get remove -y low-water
 
@@ -278,29 +277,30 @@ jobs:
   # Linux tarball (any distribution with SDL 3)
   # ========================================
   build-linux-tarball:
-    needs: [fetch-deps, extract-version]
+    needs: [extract-version]
     runs-on: ubuntu-latest
     container:
-      image: fedora:latest
+      image: debian:stable
     env:
       VERSION: ${{ needs.extract-version.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
-      - name: Download vendored dependencies and credits
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: deps
-          path: .
-
       - name: Install build dependencies
-        run: dnf install -y sbcl make libglvnd-glx tar gzip
+        run: |
+          apt-get update
+          apt-get install -y make curl ca-certificates
+          sh releng/install-egcl.sh deb
+
+      - name: Run the EGCL gameplay and mixer checks
+        run: make egcl-check
 
       - name: Build the archive
         run: |
-          make package OCICL=true
-          mv build/low-water-linux-x86_64.tar.gz low-water-${VERSION}-linux-x86_64.tar.gz
+          rm -rf .git
+          make egcl-package
+          mv build/egcl/low-water-linux-x86_64.tar.gz low-water-${VERSION}-linux-x86_64.tar.gz
 
       - name: Upload the archive
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

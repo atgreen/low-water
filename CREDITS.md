@@ -5,7 +5,7 @@
 
 Every asset and every piece of third-party software that ships with Low Water is
 listed here with where it came from and the terms it is distributed under. In
-release archives this file ends with the license texts of the bundled Common Lisp
+SBCL archives this file ends with the license texts of the bundled Common Lisp
 libraries, appended by `make` from `ocicl collect-licenses`.
 
 ## Game
@@ -47,15 +47,127 @@ The executables contain the software below; it is distributed under the licenses
 
 | Component | License | In |
 |---|---|---|
-| SBCL runtime and core | Public domain and BSD-style | Linux and Windows executables |
-| Common Lisp libraries pinned in `ocicl.csv` (alexandria, babel, bordeaux-threads, cffi, cl-opengl, documentation-utils, float-features, global-vars, static-vectors, trivial-features, trivial-garbage, trivial-indent) | Public domain, MIT, BSD and zlib | Linux and Windows executables |
+| [Evergreen Common Lisp 0.1.1](https://github.com/atgreen/evergreen/tree/v0.1.1) runtime and image | GPL-3.0-or-later with Classpath exception | Linux release executables |
+| SBCL runtime and core | Public domain and BSD-style | SBCL builds |
+| Common Lisp libraries pinned in `ocicl.csv` (alexandria, babel, bordeaux-threads, cffi, cl-opengl, documentation-utils, float-features, global-vars, static-vectors, trivial-features, trivial-garbage, trivial-indent) | Public domain, MIT, BSD and zlib | SBCL builds |
 | SDL 3 (`SDL3.dll`) | zlib | Windows archive only; on Linux the system's SDL 3 is used |
 
-The Common Lisp libraries' license texts are appended to this file in release
+The Common Lisp libraries' license texts are appended to this file in SBCL
 archives (`make credits` writes the combined file to `build/CREDITS.md`), so they
 always match the versions pinned in `ocicl.csv`.
 
 OpenGL drivers (`libGL`, `opengl32.dll`) and, on Linux, SDL 3 come from the player's system and are not distributed with the game.
+
+### Evergreen Common Lisp
+
+```
+EVERGREEN COMMON LISP — LICENSE EXCEPTION
+
+Evergreen Common Lisp is licensed under the GNU General Public License,
+version 3 or (at your option) any later version, as found in the file LICENSE,
+WITH the following exception — the "Classpath Exception", the same exception
+OpenJDK applies to the Java class library:
+
+
+                              THE EXCEPTION
+
+Linking this library statically or dynamically with other modules is making a
+combined work based on this library.  Thus, the terms and conditions of the GNU
+General Public License cover the whole combination.
+
+As a special exception, the copyright holders of this library give you
+permission to link this library with independent modules to produce an
+executable, regardless of the license terms of these independent modules, and
+to copy and distribute the resulting executable under terms of your choice,
+provided that you also meet, for each linked independent module, the terms and
+conditions of the license of that module.  An independent module is a module
+which is not derived from or based on this library.  If you modify this
+library, you may extend this exception to your version of the library, but you
+are not obligated to do so.  If you do not wish to do so, delete this exception
+statement from your version.
+
+
+                       THIRD-PARTY COMPONENTS
+
+Third-party material retains its own license, including:
+
+  lisp/asdf.lisp         ASDF (see the notice in the file)
+  lisp/case-table.lisp   Unicode data (see lisp/UNICODE-LICENSE.txt)
+```
+
+### ASDF (included in EGCL)
+
+```
+;;; (This is the MIT / X Consortium license as taken from
+;;;  http://www.opensource.org/licenses/mit-license.html on or about
+;;;  Monday; July 13, 2009)
+;;;
+;;; Copyright (c) 2001-2019 Daniel Barlow and contributors
+;;;
+;;; Permission is hereby granted, free of charge, to any person obtaining
+;;; a copy of this software and associated documentation files (the
+;;; "Software"), to deal in the Software without restriction, including
+;;; without limitation the rights to use, copy, modify, merge, publish,
+;;; distribute, sublicense, and/or sell copies of the Software, and to
+;;; permit persons to whom the Software is furnished to do so, subject to
+;;; the following conditions:
+;;;
+;;; The above copyright notice and this permission notice shall be
+;;; included in all copies or substantial portions of the Software.
+;;;
+;;; THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+;;; EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+;;; MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+;;; NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+;;; LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+;;; OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+;;; WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+;;;
+```
+
+### Unicode data (included in EGCL)
+
+```
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+```
 
 ### SBCL
 

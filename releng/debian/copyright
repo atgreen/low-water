@@ -13,6 +13,5 @@ License: GPL-3+
  .
  On Debian systems, the complete text of the GNU General Public License
  version 3 can be found in "/usr/share/common-licenses/GPL-3".
-Comment: The executable also contains SBCL and the Common Lisp libraries
- pinned in ocicl.csv; their licenses are listed in
- /usr/share/doc/low-water/CREDITS.md.
+Comment: The executable includes Evergreen Common Lisp. See
+ /usr/share/doc/low-water/CREDITS.md for its license and notices.
