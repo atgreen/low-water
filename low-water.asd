@@ -6,15 +6,18 @@
   :author "Anthony Green <green@moxielogic.com>"
   :license "GPL-3.0-or-later"
   :version "1.2.2"
-  :depends-on ("bordeaux-threads")
+  :depends-on (#-egcl "bordeaux-threads")
   :serial t
   :components ((:file "src/game") (:file "src/progress") (:file "src/audio")))
 
 ;; GL errors are checked once per frame (LW-SCENE-OK), not after every call.
-(pushnew :cl-opengl-no-check-error *features*)
+#-egcl (pushnew :cl-opengl-no-check-error *features*)
 
 (asdf:defsystem "low-water/desktop"
-  :depends-on ("low-water" "cffi" "static-vectors" "float-features" "cl-opengl")
+  :depends-on ("low-water" #-egcl "cffi" #-egcl "static-vectors"
+               #-egcl "float-features" #-egcl "cl-opengl")
   :serial t
-  :components ((:file "src/platform/data") (:file "src/platform/ffi") (:file "src/platform/platform")
+  :components ((:file "src/platform/data") (:file "src/platform/bindings")
+               #+egcl (:file "src/platform/egcl")
+               (:file "src/platform/ffi") (:file "src/platform/platform")
                (:file "src/input") (:file "src/scene") (:file "src/hud") (:file "src/desktop")))

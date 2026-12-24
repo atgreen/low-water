@@ -843,6 +843,11 @@ seconds, so a capture of one period loops seamlessly.")
       (when timing
         #+sbcl (setf sb-ext:*after-gc-hooks* (remove hook sb-ext:*after-gc-hooks*))))))
 
+#-egcl
+(defmacro with-driver-float-traps (&body body)
+  `(float-features:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
+     ,@body))
+
 (defun packaged-main ()
   (apply #'play (rest (uiop:raw-command-line-arguments))))
 
@@ -928,12 +933,12 @@ Usage: low-water [options]
         (ensure-directories-exist (uiop:ensure-directory-pathname (or gallery title-loop)))
         (setf smoke t))
       (when record
-        (unless (ignore-errors (sb-ext:run-program "ffmpeg" '("-version") :search t :output nil))
+        (unless (ignore-errors (progn (uiop:run-program '("ffmpeg" "-version") :output nil) t))
           (error "--record needs ffmpeg on the PATH."))
         (setf *record-path* record))
       (open-platform)
       ;; Native graphics drivers assume the default C floating-point environment.
-      (float-features:with-float-traps-masked (:invalid :divide-by-zero :overflow :underflow :inexact)
+      (with-driver-float-traps
         (let* ((requested-interval (if (member "--vsync" arguments :test #'equal) 1 0))
                (platform (lw-open (if smoke 1 0) requested-interval)))
           (when (zerop platform) (error "Unable to start Low Water."))

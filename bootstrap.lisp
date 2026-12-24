@@ -1,12 +1,13 @@
 ;;; SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
 ;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(require :asdf)
+#-egcl (require :asdf)
 
 (defparameter *low-water-project-directory*
   (uiop:pathname-directory-pathname *load-truename*))
 
-(defun load-low-water-system (system)
+#-egcl
+(defun configure-low-water-dependencies ()
   (let ((runtime (uiop:xdg-data-home "ocicl/" "ocicl-runtime.lisp"))
         (vendored (merge-pathnames "ocicl/" *low-water-project-directory*)))
     (cond ((or (find-package :ocicl-runtime) (probe-file runtime))
@@ -19,7 +20,10 @@
            ;; libraries that were vendored into ocicl/ through plain ASDF.
            (asdf:initialize-source-registry
             `(:source-registry (:tree ,vendored) :inherit-configuration)))
-          (t (error "Neither the ocicl runtime nor a vendored ocicl/ directory was found. Run ocicl setup and make deps.")))
-    (uiop:with-current-directory (*low-water-project-directory*)
-      (asdf:load-asd (merge-pathnames "low-water.asd" *low-water-project-directory*))
-      (asdf:load-system system))))
+          (t (error "Neither the ocicl runtime nor a vendored ocicl/ directory was found. Run ocicl setup and make deps.")))))
+
+(defun load-low-water-system (system)
+  #-egcl (configure-low-water-dependencies)
+  (uiop:with-current-directory (*low-water-project-directory*)
+    (asdf:load-asd (merge-pathnames "low-water.asd" *low-water-project-directory*))
+    (asdf:load-system system)))
