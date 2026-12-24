@@ -11,6 +11,28 @@ LISP_SOURCES := $(wildcard src/*.lisp) $(wildcard src/platform/*.lisp) $(wildcar
 
 all: binary
 
+# EGCL supplies its own FFI and threads. Keep this executable separate
+# from the SBCL release artifacts and pass game arguments to the image.
+EGCL ?= egcl
+EGCL_BINARY := build/egcl/low-water
+.PHONY: egcl egcl-play egcl-check egcl-smoke
+egcl: $(EGCL_BINARY)
+
+$(EGCL_BINARY): package.lisp $(filter-out ocicl.csv,$(LISP_SOURCES))
+	mkdir -p $(@D)
+	LOW_WATER_OUTPUT=$@.tmp $(EGCL) --no-init --load $<
+	mv -f $@.tmp $@
+
+egcl-play: egcl
+	$(EGCL_BINARY) $(if $(MISSION),--mission $(MISSION)) $(if $(SECTOR),--sector $(SECTOR))
+
+egcl-check:
+	$(EGCL) --no-init --load check.lisp
+
+egcl-smoke: egcl
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(EGCL_BINARY) --smoke $(if $(MISSION),--mission $(MISSION))
+
+
 deps:
 	$(OCICL) install
 
@@ -132,4 +154,5 @@ $(WINDOWS_DIR)/LICENSE: LICENSE
 	cp $< $@
 
 clean:
+	rm -f $(EGCL_BINARY) $(EGCL_BINARY).tmp
 	rm -rf $(BINARY_DIR) build/low-water-linux-x86_64.tar.gz build/windows $(WINDOWS_DIR) build/low-water-windows-x86_64.zip

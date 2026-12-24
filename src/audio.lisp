@@ -1220,7 +1220,7 @@ boss stem that replaces the combat layer in sector BOSS-SECTOR."
 (defconstant +voices+ 24)
 
 (defstruct (mixer (:constructor make-mixer ()))
-  (lock (bt:make-lock "mixer"))
+  (lock #+egcl (egcl-thread:make-mutex :name "mixer") #-egcl (bt:make-lock "mixer"))
   (thread nil) (running nil)
   (stems *mission-stems* :type simple-vector)
   (set (svref *music-sets* 0)) (boss nil) (boss-on nil) (game nil)
@@ -1298,7 +1298,7 @@ boss stem that replaces the combat layer in sector BOSS-SECTOR."
 in the world. Unknown or malformed events are ignored. Safe to call while the
 audio thread mixes."
   (when events
-    (bt:with-lock-held ((mixer-lock mixer))
+    (#+egcl egcl-thread:with-mutex #-egcl bt:with-lock-held ((mixer-lock mixer))
       (%queue-effects mixer events))))
 
 (defun drone-near-p (mixer x z)
@@ -1687,7 +1687,7 @@ placed at the rig and loudest as a beam points at the listener."
 
 (defun set-mixer-volumes (mixer music effects)
   "Apply volume settings (0 to 10) to MIXER. Safe while the audio thread mixes."
-  (bt:with-lock-held ((mixer-lock mixer))
+  (#+egcl egcl-thread:with-mutex #-egcl bt:with-lock-held ((mixer-lock mixer))
     (setf (mixer-music-volume mixer) (volume-gain music)
           (mixer-effects-volume mixer) (volume-gain effects))))
 
@@ -1695,7 +1695,7 @@ placed at the rig and loudest as a beam points at the listener."
   "Fill the interleaved stereo BUFFER with music, ambience and effects."
   (declare (type sample-buffer buffer))
   (let ((frames (floor (length buffer) 2)))
-    (bt:with-lock-held ((mixer-lock mixer))
+    (#+egcl egcl-thread:with-mutex #-egcl bt:with-lock-held ((mixer-lock mixer))
       (loop for offset from 0 below frames by +audio-block+
             do (mix-chunk mixer game buffer (* 2 offset) (min +audio-block+ (- frames offset)))))
     buffer))
@@ -1718,7 +1718,7 @@ makes the single-float mixing buffer from a sample count."
          (target (* bytes blocks)))
     (setf (mixer-running mixer) t
           (mixer-thread mixer)
-          (bt:make-thread
+          (#+egcl egcl-thread:make-thread #-egcl bt:make-thread
            (lambda ()
              (loop while (mixer-running mixer)
                    do (handler-case
@@ -1738,6 +1738,6 @@ makes the single-float mixing buffer from a sample count."
   "Stop and join the audio thread, if one is running."
   (let ((thread (mixer-thread mixer)))
     (setf (mixer-running mixer) nil (mixer-thread mixer) nil)
-    (when (and thread (bt:thread-alive-p thread))
-      (ignore-errors (bt:join-thread thread)))
+    (when (and thread (#+egcl egcl-thread:thread-alive-p #-egcl bt:thread-alive-p thread))
+      (ignore-errors (#+egcl egcl-thread:join-thread #-egcl bt:join-thread thread)))
     mixer))

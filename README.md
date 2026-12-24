@@ -37,11 +37,32 @@ make binary
 
 `make binary` builds the executable. Run `make play` to launch directly from source or `make package` to create `build/low-water-linux-x86_64.tar.gz`.
 
-The Lisp build and test targets run `make deps` to install the versions pinned in `ocicl.csv`. Low Water uses CFFI for SDL3 and OpenGL, bordeaux-threads for the audio thread, and float-features. Commit future changes to `ocicl.csv` and keep the downloaded `ocicl/` directory local.
+The SBCL build and test targets run `make deps` to install the versions pinned in `ocicl.csv`. Low Water uses CFFI for SDL3 and OpenGL, bordeaux-threads for the audio thread, and float-features. Commit future changes to `ocicl.csv` and keep the downloaded `ocicl/` directory local.
 
 To publish a release, add a section for the version to [CHANGELOG.md](CHANGELOG.md), then push a tag such as `v1.0.0`; that section becomes the release notes. The [release workflow](.github/workflows/release.yaml) vendors the Lisp libraries with ocicl, runs `make check`, then builds the Fedora RPM (`releng/low-water.spec`), the Debian package (`releng/debian/`), the Linux archive, and the Windows ZIP and NSIS installer (`releng/installer/low-water.nsi`, with the latest SDL 3 runtime), and attaches them with checksums and an SBOM to a GitHub release. If the repository has an `RPM_GPG_PRIVATE_KEY` secret (a base64-encoded private key), the RPMs and DEBs are signed. Run the workflow by hand with a version number for a dry run that builds everything without publishing.
 
 For the rootless Fedora build and audio workflow, see [Developing in multigr8](docs/multigr8.md).
+
+### Evergreen Common Lisp on Linux x86-64
+
+With EGCL 0.1.0, GNU Make, SDL 3.2+ and an OpenGL 3.3 driver installed, run:
+
+```sh
+make egcl
+./build/egcl/low-water
+```
+
+The EGCL build uses the runtime's FFI and threads directly. It needs neither
+SBCL nor ocicl. The executable includes the game and its audio assets. It
+loads `libSDL3.so.0` at startup and gets OpenGL entry points from SDL.
+Use `make egcl EGCL=/path/to/egcl` to select a compiler.
+
+`make egcl-play MISSION=1 SECTOR=1` starts in the first sector.
+`make egcl-check` runs the gameplay and mixer tests without a display.
+`make egcl-smoke` runs the offscreen campaigns with software rendering and
+dummy audio. Add `MISSION=2` to limit it to Tidal Locks. The EGCL renderer
+copies active vertex and audio data into foreign buffers because Lisp arrays
+can move during garbage collection. Frame timing on EGCL excludes GC counters.
 
 ## Controls and objective
 

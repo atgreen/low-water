@@ -3,12 +3,18 @@
 
 (in-package #:low-water)
 
-;;;; SDL3 through CFFI. OpenGL comes from cl-opengl, which finds its entry points
-;;;; through SDL_GL_GetProcAddress (see SETUP-RENDERER). Constants and structure
-;;;; offsets were read from the SDL3 headers.
+;;;; SDL3 through EGCL-FFI or CFFI. Constants and structure offsets were
+;;;; read from the SDL3 headers. SDL_GL_GetProcAddress supplies GL functions.
 
 ;;; ------------------------------------------------------------------ SDL3
 
+#+egcl
+(defmacro define-sdl (name c-name result &rest arguments)
+  `(progn
+     (pushnew ,c-name *sdl-names* :test #'equal)
+     (define-native ,name ,c-name ,result ,@arguments)))
+
+#-egcl
 (defmacro define-sdl (name c-name result &rest arguments)
   `(cffi:defcfun (,c-name ,name) ,result ,@arguments))
 
