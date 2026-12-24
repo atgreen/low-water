@@ -22,9 +22,13 @@ Download a package from the [releases page](https://github.com/atgreen/low-water
 | Debian 13 and Ubuntu with SDL 3 | `low-water_VERSION-1_amd64.deb` | `sudo apt install ./low-water_*_amd64.deb` |
 | Other Linux x86-64 | `low-water-VERSION-linux-x86_64.tar.gz` | Unpack and run `./low-water`; needs SDL 3.2+ and an OpenGL 3.3 driver from your distribution |
 
-Each release also carries `checksums.sha256` and a software bill of materials. The game is a single SBCL executable with its score built in; the whole game, including its SDL 3 and OpenGL platform layer, is Common Lisp, and it runs offline.
+Each release also carries `checksums.sha256` and a software bill of materials. Linux x86-64 packages use [Evergreen Common Lisp 0.1.1](https://github.com/atgreen/evergreen/releases/tag/v0.1.1) (EGCL). Windows packages use SBCL. Each executable includes the game and score and runs offline without a separate Lisp installation.
 
 ## Build from source
+
+For the Linux release build, follow the [EGCL instructions](#evergreen-common-lisp-on-linux-x86-64).
+
+### SBCL
 
 Build from source with SBCL, ocicl, make, SDL 3.2+ and an OpenGL 3.3 driver; there is no C to compile. Follow the [ocicl installation instructions](https://github.com/ocicl/ocicl#installation). On Fedora 44, install the other build dependencies and build the executable:
 
@@ -39,13 +43,13 @@ make binary
 
 The SBCL build and test targets run `make deps` to install the versions pinned in `ocicl.csv`. Low Water uses CFFI for SDL3 and OpenGL, bordeaux-threads for the audio thread, and float-features. Commit future changes to `ocicl.csv` and keep the downloaded `ocicl/` directory local.
 
-To publish a release, add a section for the version to [CHANGELOG.md](CHANGELOG.md), then push a tag such as `v1.0.0`; that section becomes the release notes. The [release workflow](.github/workflows/release.yaml) vendors the Lisp libraries with ocicl, runs `make check`, then builds the Fedora RPM (`releng/low-water.spec`), the Debian package (`releng/debian/`), the Linux archive, and the Windows ZIP and NSIS installer (`releng/installer/low-water.nsi`, with the latest SDL 3 runtime), and attaches them with checksums and an SBOM to a GitHub release. If the repository has an `RPM_GPG_PRIVATE_KEY` secret (a base64-encoded private key), the RPMs and DEBs are signed. Run the workflow by hand with a version number for a dry run that builds everything without publishing.
+To publish a release, add a section for the version to [CHANGELOG.md](CHANGELOG.md), then push a tag such as `v1.0.0`; that section becomes the release notes. The [release workflow](.github/workflows/release.yaml) checks both Lisp builds. It uses EGCL for the Fedora RPM, Debian package and Linux archive, and SBCL with ocicl for the Windows ZIP and NSIS installer. It publishes checksums and the SBOM for the ocicl dependencies. If the repository has an `RPM_GPG_PRIVATE_KEY` secret (a base64-encoded private key), the RPMs and DEBs are signed. Run the workflow by hand with a version number for a dry run that builds everything without publishing.
 
 For the rootless Fedora build and audio workflow, see [Developing in multigr8](docs/multigr8.md).
 
 ### Evergreen Common Lisp on Linux x86-64
 
-With EGCL 0.1.0, GNU Make, SDL 3.2+ and an OpenGL 3.3 driver installed, run:
+With EGCL 0.1.1, GNU Make, SDL 3.2+ and an OpenGL 3.3 driver installed, run:
 
 ```sh
 make egcl
@@ -56,6 +60,8 @@ The EGCL build uses the runtime's FFI and threads directly. It needs neither
 SBCL nor ocicl. The executable includes the game and its audio assets. It
 loads `libSDL3.so.0` at startup and gets OpenGL entry points from SDL.
 Use `make egcl EGCL=/path/to/egcl` to select a compiler.
+Run `make egcl-package` to create `build/egcl/low-water-linux-x86_64.tar.gz`.
+Stripping the executable removes the appended game image and breaks it.
 
 `make egcl-play MISSION=1 SECTOR=1` starts in the first sector.
 `make egcl-check` runs the gameplay and mixer tests without a display.

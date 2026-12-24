@@ -6,23 +6,22 @@
 	dh $@
 
 override_dh_auto_build:
-	# The Lisp libraries are vendored in ocicl/ in the source tree.
-	make binary OCICL=true
+	make egcl
 
 override_dh_auto_install:
-	install -D -m 0755 build/low-water-linux-x86_64/low-water debian/low-water/usr/games/low-water
+	install -D -m 0755 build/egcl/low-water debian/low-water/usr/games/low-water
 	install -D -m 0644 releng/low-water.desktop debian/low-water/usr/share/applications/low-water.desktop
 	install -D -m 0644 README.md debian/low-water/usr/share/doc/low-water/README.md
-	install -D -m 0644 build/CREDITS.md debian/low-water/usr/share/doc/low-water/CREDITS.md
+	install -D -m 0644 CREDITS.md debian/low-water/usr/share/doc/low-water/CREDITS.md
 
 override_dh_auto_test:
-	# make check runs in CI; the package build only saves the image.
+	# make egcl-check runs in CI; the package build only saves the image.
 
 override_dh_strip:
-	# Stripping an SBCL executable corrupts its appended core.
+	# Stripping an EGCL executable corrupts its appended image.
 
 override_dh_dwz:
-	# No DWARF to compress in an SBCL image.
+	# Keep the saved image intact.
 
 override_dh_auto_clean:
-	# Keep the vendored libraries and generated credits.
+	rm -rf build/egcl

@@ -5,7 +5,7 @@
   :description "Low Water: an original first-person shooter in Common Lisp"
   :author "Anthony Green <green@moxielogic.com>"
   :license "GPL-3.0-or-later"
-  :version "1.2.2"
+  :version "1.3.0"
   :depends-on (#-egcl "bordeaux-threads")
   :serial t
   :components ((:file "src/game") (:file "src/progress") (:file "src/audio")))

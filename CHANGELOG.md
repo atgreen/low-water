@@ -7,6 +7,18 @@ All notable changes to Low Water are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-24
+
+### Added
+
+- Low Water now runs on [Evergreen Common Lisp](https://github.com/atgreen/evergreen/releases/tag/v0.1.1) (EGCL) on Linux x86-64. The port uses EGCL's built-in foreign function interface and threads for graphics, input and audio.
+- Build from source with `make egcl` and run the gameplay and audio tests with `make egcl-check`. These targets need no ocicl dependencies.
+
+### Changed
+
+- The Fedora RPM, Debian package and Linux archive are built with EGCL 0.1.1. The executable includes the Lisp runtime and game assets. As before, Linux players need SDL 3.2+ and an OpenGL 3.3 driver.
+- The Windows installer and ZIP still use SBCL. The SBCL build also remains available from source on Linux.
+
 ## [1.2.2] - 2026-12-12
 
 - Includes the quieter title theme from 1.2.1, with softer strings and less storm noise.
@@ -184,6 +196,7 @@ rising.
   `CREDITS.md` records the origin and terms of every shipped asset and bundled
   library.
 
+[1.3.0]: https://github.com/atgreen/low-water/releases/tag/v1.3.0
 [1.2.2]: https://github.com/atgreen/low-water/releases/tag/v1.2.2
 [1.2.1]: https://github.com/atgreen/low-water/releases/tag/v1.2.1
 [1.2.0]: https://github.com/atgreen/low-water/releases/tag/v1.2.0

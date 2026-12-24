@@ -12,10 +12,10 @@ LISP_SOURCES := $(wildcard src/*.lisp) $(wildcard src/platform/*.lisp) $(wildcar
 all: binary
 
 # EGCL supplies its own FFI and threads. Keep this executable separate
-# from the SBCL release artifacts and pass game arguments to the image.
+# from the SBCL build and pass game arguments to the image.
 EGCL ?= egcl
 EGCL_BINARY := build/egcl/low-water
-.PHONY: egcl egcl-play egcl-check egcl-smoke
+.PHONY: egcl egcl-play egcl-check egcl-smoke egcl-package
 egcl: $(EGCL_BINARY)
 
 $(EGCL_BINARY): package.lisp $(filter-out ocicl.csv,$(LISP_SOURCES))
@@ -32,6 +32,10 @@ egcl-check:
 egcl-smoke: egcl
 	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 $(EGCL_BINARY) --smoke $(if $(MISSION),--mission $(MISSION))
 
+egcl-package: build/egcl/low-water-linux-x86_64.tar.gz
+
+build/egcl/low-water-linux-x86_64.tar.gz: $(EGCL_BINARY) README.md LICENSE CREDITS.md docs/multigr8.md
+	tar -czf $@ --mode='u+rw,go+rX' --transform='s,^build/egcl/,,' --transform='s,^,low-water-linux-x86_64/,' $^
 
 deps:
 	$(OCICL) install
@@ -69,7 +73,7 @@ $(BINARY_DIR)/README.md: README.md
 	cp $< $@
 
 # CREDITS.md with the license texts of the pinned Common Lisp libraries, as
-# ocicl collects them, appended: the one credits file shipped in each archive.
+# ocicl collects them, appended: the one credits file shipped in each SBCL archive.
 credits: build/CREDITS.md
 
 build/CREDITS.md: CREDITS.md ocicl.csv | deps

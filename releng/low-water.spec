@@ -11,8 +11,8 @@ URL:            https://github.com/atgreen/low-water
 Source0:        low-water-%{version}.tar.gz
 ExclusiveArch:  x86_64
 
-# The executable is an SBCL image with its core appended: stripping it, or
-# splitting out debug information, corrupts the core.
+# The executable is an EGCL application with its image appended: stripping it, or
+# splitting out debug information, corrupts the image.
 %global debug_package %{nil}
 %global _build_id_links none
 %global __strip /bin/true
@@ -20,10 +20,8 @@ ExclusiveArch:  x86_64
 %global __brp_strip_comment_note %{nil}
 %global __brp_strip_static_archive %{nil}
 
-BuildRequires:  sbcl
+BuildRequires:  egcl >= 0.1.1
 BuildRequires:  make
-# cl-opengl loads libGL when the image is built.
-BuildRequires:  libglvnd-glx
 
 # SDL 3 and OpenGL are loaded at run time, so rpm cannot discover them.
 Requires:       SDL3
@@ -40,13 +38,12 @@ OpenGL 3.3 and carries its orchestral score inside the executable.
 %autosetup
 
 %build
-# The Lisp libraries are vendored in ocicl/ in the source tarball.
-make binary OCICL=true
+make egcl
 
 %install
-install -D -m 0755 build/low-water-linux-x86_64/low-water %{buildroot}%{_bindir}/low-water
+install -D -m 0755 build/egcl/low-water %{buildroot}%{_bindir}/low-water
 install -D -m 0644 releng/low-water.desktop %{buildroot}%{_datadir}/applications/low-water.desktop
-install -D -m 0644 build/CREDITS.md %{buildroot}%{_datadir}/licenses/%{name}/CREDITS.md
+install -D -m 0644 CREDITS.md %{buildroot}%{_datadir}/licenses/%{name}/CREDITS.md
 
 %files
 %license LICENSE
