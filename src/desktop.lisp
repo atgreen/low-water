@@ -749,6 +749,8 @@ seconds, so a capture of one period loops seamlessly.")
                (let* ((updated (when timing (lw-ticks-ns)))
                       (mixed (progn
                                (queue-effects mixer events)
+                               #+egcl-js (receive-music mixer)
+                               (pump-audio mixer)
                                ;; The combat layer was selected on a bar line. (How far its fade-in gets
                                ;; depends on how long the autopilot's fights last in real time.)
                                (when (>= (mixer-bar-intensity mixer) 2) (setf mixed-combat t))

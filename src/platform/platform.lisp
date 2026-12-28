@@ -302,6 +302,8 @@ never holds pointers from the build."
   (dolist (batch (list *opaque* *translucent* *additive* *weapon* *rounded* *surfaces*))
     (setf (batch-data batch) (transfer-floats (* (batch-capacity batch) +instance-floats+)))))
 
+#-egcl-js
+(progn
 (defun lw-close ()
   (unless (null-sap-p *audio-stream*) (sdl-destroy-audio-stream *audio-stream*))
   (unless (null-sap-p *gl-context*)
@@ -438,7 +440,37 @@ never holds pointers from the build."
     (let ((buttons (sdl-get-mouse-state (lw-memory:null-pointer) (lw-memory:null-pointer))))
       (when (logtest buttons +button-lmask+) (setf input (logior input (ash 1 4))))
       (when (logtest buttons +button-rmask+) (setf input (logior input (ash 1 14)))))
-    input))
+    input)))
+
+#+egcl-js
+(progn
+(defun lw-close ()
+  (setf *page* nil *stream-end* 0)
+  (clrhash *page-methods*))
+
+(defun lw-open (smoke requested-interval)
+  "Start the page's half. The display always paces frames. Returns 2, or 0 on failure."
+  (declare (ignore requested-interval))
+  (setf *smoke-mode* (plusp smoke) *stream* (transfer-floats +stream-floats+) *stream-end* 0 *gl-names* 0)
+  (allocate-buffers)
+  (setf *page* (egcl-js:js-call (egcl-js:js-eval +worker-source+) (signatures-json)
+                               (format nil "~{~A~^ ~}" *tracks*)))
+  (cond ((/= 1 (page "ready")) 0)
+        (t (setup-renderer) 2)))
+
+(defun lw-capture-mouse (capture) (page "capture" (/= capture 0)) 1)
+(defun lw-print-graphics-info () (format t "WebGL 2, ~Dx~D~%" *window-width* *window-height*))
+(defun lw-window-events () 0)
+
+(defun lw-poll ()
+  "The input bits decoded by src/desktop.lisp, which the page makes."
+  (with-input-from-string (in (page "poll"))
+    (let ((input (read in)))
+      ;; Motion is in sixteenths of a pixel.
+      (setf *mouse-x* (/ (read in) 16f0) *mouse-y* (/ (read in) 16f0)
+            *window-width* (read in) *window-height* (read in)
+            *track* (read in) *track-samples* (read in))
+      input))))
 
 (defun lw-mouse-x () *mouse-x*)
 (defun lw-mouse-y () *mouse-y*)
@@ -456,9 +488,11 @@ never holds pointers from the build."
     (dotimes (i 3 v) (setf (aref v i) (float (aref theme (+ start i)) 1f0)))))
 
 (defun lw-begin (x y z yaw pitch zoom theme time flash water-level torch)
-  (sdl-get-window-size-in-pixels *window* *scratch* (lw-memory:inc-pointer *scratch* 4))
-  (setf *window-width* (lw-memory:mem-ref *scratch* :int32 0)
-        *window-height* (lw-memory:mem-ref *scratch* :int32 4))
+  #-egcl-js
+  (progn
+    (sdl-get-window-size-in-pixels *window* *scratch* (lw-memory:inc-pointer *scratch* 4))
+    (setf *window-width* (lw-memory:mem-ref *scratch* :int32 0)
+          *window-height* (lw-memory:mem-ref *scratch* :int32 4)))
   (let* ((yaw (float yaw 1f0)) (pitch (float pitch 1f0))
          (sy (sin yaw)) (cy (cos yaw)) (sp (sin pitch)) (cp (cos pitch)))
     (setf (aref *cam* 0) (float x 1f0) (aref *cam* 1) (float y 1f0) (aref *cam* 2) (float z 1f0)
@@ -719,6 +753,7 @@ then by YAW about the vertical."
 
 ;;; ----------------------------------------------------- checks and capture
 
+#-egcl-js
 (defun lw-read-pixel (x y)
   (lw-gl:bind-framebuffer :framebuffer 0)
   (setf (lw-memory:mem-ref *scratch* :uint32 0) 0)
@@ -730,6 +765,7 @@ then by YAW about the vertical."
 
 (defun lw-scene-ok () (if *last-scene-ok* 1 0))
 
+#-egcl-js
 (defun lw-screenshot (path)
   "Write the window to PATH as a binary PPM. Returns 1 on success."
   (let ((w *window-width*) (h *window-height*))
@@ -746,11 +782,23 @@ then by YAW about the vertical."
       1)))
 
 (defun lw-finish-drawing () (lw-gl:finish))
-(defun lw-present () (if (sdl-gl-swap-window *window*) 1 0))
-(defun lw-ticks-ns () (sdl-get-ticks-ns))
-(defun lw-delay-ns (delay) (sdl-delay-precise delay))
-(defun lw-audio-queued ()
-  (if (null-sap-p *audio-stream*) -1 (sdl-get-audio-stream-queued *audio-stream*)))
+#-egcl-js
+(progn
+  (defun lw-present () (if (sdl-gl-swap-window *window*) 1 0))
+  (defun lw-ticks-ns () (sdl-get-ticks-ns))
+  (defun lw-delay-ns (delay) (sdl-delay-precise delay))
+  (defun lw-audio-queued ()
+    (if (null-sap-p *audio-stream*) -1 (sdl-get-audio-stream-queued *audio-stream*))))
+#+egcl-js
+(progn
+  (defun lw-present () (send-commands) (page "present") 1)
+  (defun lw-audio-queued () (* 4 (page "queued")))
+  (defun lw-audio-push (samples bytes)
+    (declare (ignore bytes))
+    (let ((data (egcl-js:js-typed-array samples)))
+      (page "push" data)
+      (egcl-js:js-release data))
+    1))
 (defun lw-make-audio-buffer (samples)
   "The audio thread's mixing buffer."
   (transfer-floats samples))
@@ -778,6 +826,8 @@ then by YAW about the vertical."
 (defvar *recorder* nil)
 (defvar *record-path* nil "Where --record should write; recording starts on the first frame.")
 
+#-egcl-js
+(progn
 (defun record-encoder ()
   "Arguments for the fastest H.264 encoder this ffmpeg has, else MPEG-4 Part 2."
   (let ((encoders (uiop:run-program '("ffmpeg" "-hide_banner" "-encoders") :output :string)))
@@ -878,4 +928,10 @@ times as the wall clock calls for."
                    (format t "Recorded ~,1F s to ~A.~%" (/ (recorder-frames recorder) 60.0)
                            (recorder-path recorder)))
             (format t "Could not mux the recording; its parts are in ~A and ~A.~%"
-                    (recorder-video-path recorder) (recorder-audio-path recorder)))))))
+                    (recorder-video-path recorder) (recorder-audio-path recorder))))))))
+
+#+egcl-js
+(progn
+  (defun lw-record-frame ())
+  (defun lw-record-audio (samples) (declare (ignore samples)))
+  (defun lw-record-stop ()))

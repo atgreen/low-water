@@ -70,6 +70,25 @@ dummy audio. Add `MISSION=2` to limit it to Tidal Locks. The EGCL renderer
 copies active vertex and audio data into foreign buffers because Lisp arrays
 can move during garbage collection. Frame timing on EGCL excludes GC counters.
 
+### In a web browser
+
+EGCL also builds the game for WebAssembly. It needs WebGL 2 and Memory64, which
+recent desktop versions of Chrome and Firefox have. Progress is not kept when you
+reload the page.
+
+```sh
+# In an Evergreen checkout (needs SBCL, Node 24+ and a nightly Rust with rust-src)
+runtime/wasm/build.sh
+
+# Here (also needs opusenc, from opus-tools)
+EGCL_SOURCE=path/to/evergreen tools/web-site.sh
+python3 -m http.server -d build/web/low-water 8000
+```
+
+Then open <http://localhost:8000/>. The page must come from a web server, over HTTPS
+or from `localhost`. `.github/workflows/pages.yaml` builds, tests and publishes the
+same files on GitHub Pages.
+
 ## Controls and objective
 
 The game opens on the title screen. Press **Enter** or click to begin.

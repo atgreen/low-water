@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: 2026 Anthony Green <green@moxielogic.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Build the browser game, play it in headless Chrome, and publish it on GitHub
+# Pages. The repository's Pages source must be "GitHub Actions".
+name: Browser game
+
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'web/**', 'assets/music/**', 'low-water.asd', 'package.lisp',
+            'tools/web-*', '.github/workflows/pages.yaml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  # No Evergreen release has a wasm64 build yet, so build this commit.
+  EGCL_COMMIT: 4ef45c8f94278c451f9607f7f86630d597fd293b
+  RUSTUP_TOOLCHAIN: nightly-2026-12-28
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Checkout Evergreen Common Lisp
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: atgreen/evergreen
+          ref: ${{ env.EGCL_COMMIT }}
+          path: build/evergreen
+
+      - name: Look for this Evergreen from an earlier run
+        id: egcl
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/evergreen/target/wasm64-unknown-unknown/release/egcl
+          key: egcl-wasm64-${{ env.EGCL_COMMIT }}
+
+      - name: Install the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends opus-tools sbcl
+          # Memory64 needs Node 24, which the image has beside its default.
+          ls -d /opt/hostedtoolcache/node/24.*/x64/bin | tail -1 >>"$GITHUB_PATH"
+
+      - name: Build Evergreen for WebAssembly
+        if: ${{ steps.egcl.outputs.cache-hit != 'true' }}
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src
+          build/evergreen/runtime/wasm/build.sh
+
+      - name: Build the game
+        run: EGCL_SOURCE=build/evergreen tools/web-site.sh build/web/low-water
+
+      - name: Play it in Chrome
+        run: |
+          npm install --no-audit --no-fund --no-save puppeteer-core@24.43.1
+          node tools/web-smoke.mjs "$(command -v google-chrome)" build/web/low-water
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: build/web/low-water
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
