@@ -1142,20 +1142,23 @@ bubbles and a 70 BPM lub-dub heartbeat (exactly seven beats per loop)."
                     (let ((v (u16 (+ start (* 2 k)))))
                       (setf (aref out k) (if (>= v 32768) (- v 65536) v))))))))))))
 
+;; In a browser the page fetches the score while the game runs. RECEIVE-MUSIC
+;; (src/platform/browser.lisp) puts it here, and until then there is none.
 (defstruct (music-set (:constructor make-music-set (prefix bar-length bars &key boss-sector)))
   "A mission's looping stems (exploration, tension, combat) and, optionally, a
 boss stem that replaces the combat layer in sector BOSS-SECTOR."
   prefix (bar-length 0 :type fixnum) (bars 0 :type fixnum) (stems #() :type simple-vector) boss boss-sector)
 
 (defun load-music-set (set)
+  #-egcl-js
   (let ((frames (* (music-set-bar-length set) (music-set-bars set))) (prefix (music-set-prefix set)))
     (setf (music-set-stems set)
           (vector (read-music (format nil "~A-exploration" prefix) frames)
                   (read-music (format nil "~A-tension" prefix) frames)
                   (read-music (format nil "~A-combat" prefix) frames)))
     (when (music-set-boss-sector set)
-      (setf (music-set-boss set) (read-music (format nil "~A-boss" prefix) frames)))
-    set))
+      (setf (music-set-boss set) (read-music (format nil "~A-boss" prefix) frames))))
+  set)
 
 (defun music-set-frames (set) (* (music-set-bar-length set) (music-set-bars set)))
 
@@ -1171,10 +1174,14 @@ boss stem that replaces the combat layer in sector BOSS-SECTOR."
   (music-set-stems (svref *music-sets* 0)))
 
 (defparameter *mission-stems* (make-stems))
-(defparameter *title-cue* (read-music "title"))
-(defparameter *victory-cue* (read-music "victory"))
-(defparameter *defeat-cue* (read-music "defeat"))
-(defparameter *credits-cue* (read-music "credits") "Played instead of the stinger when the campaign is complete.")
+(defun load-cue (name)
+  #+egcl-js (progn name (make-array 0 :element-type '(signed-byte 16)))
+  #-egcl-js (read-music name))
+
+(defparameter *title-cue* (load-cue "title"))
+(defparameter *victory-cue* (load-cue "victory"))
+(defparameter *defeat-cue* (load-cue "defeat"))
+(defparameter *credits-cue* (load-cue "credits") "Played instead of the stinger when the campaign is complete.")
 
 ;;; ------------------------------------------------------------------
 ;;; Positional panning
@@ -1372,6 +1379,7 @@ audio thread mixes."
             (pos (if (zerop which) (mixer-main-pos mixer) (mixer-fade-pos mixer))))
         (declare (type single-float gain step) (type fixnum pos))
         (cond
+          ((and (eq source :mission) (zerop (length (music-set-stems (mixer-set mixer)))))) ; not here yet
           ((eq source :mission)
            (let* ((set (mixer-set mixer))
                   (stems (music-set-stems set))
@@ -1716,28 +1724,40 @@ makes the single-float mixing buffer from a sample count."
   (let* ((buffer (funcall buffer-function (* 2 +audio-block+)))
          (bytes (* 4 (length buffer)))
          (target (* bytes blocks)))
-    (setf (mixer-running mixer) t
-          (mixer-thread mixer)
-          (#+egcl egcl-thread:make-thread #-egcl bt:make-thread
-           (lambda ()
-             (loop while (mixer-running mixer)
-                   do (handler-case
-                          (loop for queued = (funcall queued-function)
-                                while (and (mixer-running mixer) (<= 0 queued) (< queued target))
-                                do (mix-block mixer (funcall game-function) buffer)
-                                   (let ((ok (funcall push-function buffer bytes)))
-                                     (when (or (null ok) (eql ok 0)) (return))))
-                        (error (condition)
-                          (warn "Audio thread: ~A" condition)
-                          (sleep 0.05)))
-                      (sleep period)))
-           :name "low-water audio"))
+    (flet ((top-up ()
+             (loop for queued = (funcall queued-function)
+                   while (and (mixer-running mixer) (<= 0 queued) (< queued target))
+                   do (mix-block mixer (funcall game-function) buffer)
+                      (let ((ok (funcall push-function buffer bytes)))
+                        (when (or (null ok) (eql ok 0)) (return))))))
+      (setf (mixer-running mixer) t
+            (mixer-thread mixer)
+            ;; WebAssembly has no Lisp threads. PUMP-AUDIO mixes there.
+            #+egcl-js #'top-up
+            #-egcl-js
+            (#+egcl egcl-thread:make-thread #-egcl bt:make-thread
+             (lambda ()
+               (loop while (mixer-running mixer)
+                     do (handler-case (top-up)
+                          (error (condition)
+                            (warn "Audio thread: ~A" condition)
+                            (sleep 0.05)))
+                        (sleep period)))
+             :name "low-water audio")))
+    #+egcl-js period
     mixer))
+
+(defun pump-audio (mixer)
+  "Mix from the game's loop where there is no audio thread."
+  #+egcl-js (when (mixer-running mixer) (funcall (mixer-thread mixer)))
+  #-egcl-js mixer)
 
 (defun stop-audio-thread (mixer)
   "Stop and join the audio thread, if one is running."
   (let ((thread (mixer-thread mixer)))
     (setf (mixer-running mixer) nil (mixer-thread mixer) nil)
+    #+egcl-js thread
+    #-egcl-js
     (when (and thread (#+egcl egcl-thread:thread-alive-p #-egcl bt:thread-alive-p thread))
       (ignore-errors (#+egcl egcl-thread:join-thread #-egcl bt:join-thread thread)))
     mixer))
