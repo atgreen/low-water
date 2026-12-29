@@ -4,6 +4,7 @@
 // The page's half of src/platform/browser.lisp. Lisp runs in a worker. This
 // draws the commands that it sends, and gives it input and a place for sound.
 import { RING, SHOWN, WORDS, cost } from './shared.mjs';
+import { touchControls } from './touch.mjs';
 
 const [HELD, PRESSED, DX, DY, WIDTH, HEIGHT, DONE, , , READY, TRACK, SAMPLES] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const view = document.getElementById('view');
@@ -83,7 +84,7 @@ function frame() {
   }
   stats.draw += performance.now() - began;
   stats.frames++;
-  if (stats.frames === 1) say(audible() ? '' : 'Click or press a key to turn on the sound');
+  if (stats.frames === 1) say(audible() ? '' : touch?.shown ? 'Tap to turn on the sound' : 'Click or press a key to turn on the sound');
   Atomics.add(state, DONE, 1);
   Atomics.notify(state, DONE);
 }
@@ -135,12 +136,21 @@ globalThis.lowWaterQuit = () => press(CLOSE);
 
 function capture(on) {
   wanted = stats.mouse = on;
+  touch?.mode(on);
   if (!on) document.exitPointerLock();
-  // A browser may refuse until the next click.
-  else view.requestPointerLock()?.catch?.(() => {});
+  // A browser may refuse until the next click. A touch screen has no mouse.
+  else if (!touch?.shown) view.requestPointerLock()?.catch?.(() => {});
 }
 
+let touch = null;
 function listen() {
+  touch = touchControls({
+    press, hold, unlock,
+    look: (dx, dy) => {
+      Atomics.add(state, DX, Math.round(dx * 16));
+      Atomics.add(state, DY, Math.round(dy * 16));
+    },
+  });
   addEventListener('keydown', (event) => {
     if (event.metaKey || event.code === 'F5' || event.code === 'F12') return;
     if (event.code === 'F11') return;
@@ -171,7 +181,7 @@ function listen() {
     event.preventDefault();
     if (event.deltaY) press(event.deltaY < 0 ? WHEEL_UP : WHEEL_DOWN);
   }, { passive: false });
-  addEventListener('blur', () => { Atomics.store(state, HELD, 0); press(FOCUS_LOST); });
+  addEventListener('blur', () => { touch.reset(); Atomics.store(state, HELD, 0); press(FOCUS_LOST); });
   // The browser keeps the Escape that frees the mouse to itself.
   document.addEventListener('pointerlockchange', () => {
     if (!document.pointerLockElement && wanted) press(PAUSE);
