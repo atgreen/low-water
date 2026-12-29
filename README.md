@@ -73,8 +73,9 @@ can move during garbage collection. Frame timing on EGCL excludes GC counters.
 ### In a web browser
 
 EGCL also builds the game for WebAssembly. It needs WebGL 2 and Memory64, which
-recent desktop versions of Chrome and Firefox have. Progress is not kept when you
-reload the page.
+recent desktop versions of Chrome and Firefox have. The browser keeps your progress
+in the site's IndexedDB storage, so it is still there when you reload the page.
+A private window forgets it when it closes.
 
 ```sh
 # In an Evergreen checkout (needs SBCL, Node 24+ and a nightly Rust with rust-src)

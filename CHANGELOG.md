@@ -12,6 +12,7 @@ All notable changes to Low Water are recorded here. The format follows
 ### Added
 
 - The game runs in web browsers, built with EGCL for WebAssembly. `tools/web-site.sh` makes the site.
+- The browser game keeps campaign progress, best times and settings in IndexedDB, so a reload no longer loses them.
 
 ## [1.3.0] - 2026-12-24
 
