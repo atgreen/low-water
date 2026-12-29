@@ -12,6 +12,8 @@ All notable changes to Low Water are recorded here. The format follows
 ### Added
 
 - The game runs in web browsers, built with EGCL for WebAssembly. `tools/web-site.sh` makes the site.
+- The browser game keeps campaign progress, best times and settings in IndexedDB, so a reload no longer loses them.
+- Touch controls for phones and tablets held sideways: a stick that appears under the left thumb, drag to look, buttons for fire, aim, jump, crouch, use, reload and weapons, and a pad with OK and Back in menus.
 
 ## [1.3.0] - 2026-12-24
 
